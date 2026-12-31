@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 const PARTS: [&str; 10] = ["title", "description", "criteria", "comments", "notes", "questions", "links", "history", "files", "all"];
-const HAS: [&str; 24] = [
+pub(super) const HAS: [&str; 24] = [
     "parent",
     "children",
     "open-children",

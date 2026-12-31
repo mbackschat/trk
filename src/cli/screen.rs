@@ -181,6 +181,7 @@ impl Commands {
                 today,
                 filter: if wrong.is_some() { String::new() } else { filter.to_owned() },
                 remark: wrong.unwrap_or_else(|| missing.to_owned()),
+                options: issues::choosing(s, &desk.tracker),
                 tracker: desk.tracker.clone(),
                 issues: desk.all().map(|issue| Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
                 collected,

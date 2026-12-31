@@ -4,6 +4,7 @@ use crate::{
     rules::{Action, Issue, LabelMode, Moment, Reason, Waits},
     tracker::{Collected, Decided, Standing},
     tui::{
+        complete::complete,
         decide::{self, Check, Dialog, Matter, Means, Order, Pick, Set, What},
         keys::Plan,
     },
@@ -14,6 +15,7 @@ use tui_input::Input;
 
 /// How long a text can be only in the memory of this program. If the window closes, that much is lost.
 const KEEP: Duration = Duration::from_secs(1);
+const NO_TITLE: &str = "It needs a title. Esc closes this";
 /// From here on the columns of a board are wide enough to read.
 const BOARD: usize = 120;
 
@@ -272,7 +274,7 @@ impl App {
     pub(super) fn written_new(&mut self, what: &What, text: &str) -> Result<Vec<Effect>, String> {
         let mut effects = Vec::new();
         match what {
-            What::Title if text.trim().is_empty() => return Err("It needs a title. Esc closes this".into()),
+            What::Title if text.trim().is_empty() => return Err(NO_TITLE.into()),
             What::Title | What::Text => {
                 effects.extend(self.keep());
                 self.write(Vec::new(), if *what == What::Title { What::Text } else { What::Points });
@@ -286,6 +288,33 @@ impl App {
             }
         }
         Ok(effects)
+    }
+
+    /// `Tab` in a text. Where there is no other step and nothing to complete, it does nothing, and it is never part of the text.
+    pub(super) fn along(&mut self, forward: bool) -> Vec<Effect> {
+        const STEPS: [What; 3] = [What::Title, What::Text, What::Points];
+        let Some(Dialog::Write { what, input, wrong }) = &mut self.dialog else { return Vec::new() };
+        if *what == What::Filter && forward {
+            let Some(shown) = &self.shown else { return Vec::new() };
+            let at = input.value().char_indices().nth(input.cursor()).map_or(input.value().len(), |(at, _)| at);
+            let (before, after) = input.value().split_at(at);
+            let (now, offers) = complete(before, &shown.options);
+            let cursor = now.chars().count();
+            *input = Input::new(now + after).with_cursor(cursor);
+            self.message = Some(offers.join("  ")).filter(|offers| !offers.is_empty());
+            return Vec::new();
+        }
+        let Some(step) = STEPS.iter().position(|step| step == what) else { return Vec::new() };
+        // As with Enter: the other steps say nothing without it.
+        if *what == What::Title && input.value().trim().is_empty() {
+            *wrong = Some(NO_TITLE.into());
+            return Vec::new();
+        }
+        let next = STEPS[(step + if forward { 1 } else { STEPS.len() - 1 }) % STEPS.len()].clone();
+        let mut effects: Vec<_> = self.keep().into_iter().collect();
+        self.write(Vec::new(), next);
+        effects.extend(self.look_alike());
+        effects
     }
 
     pub(super) fn copy(&mut self) -> Vec<Effect> {
@@ -350,7 +379,11 @@ impl App {
         }
         let subject = if self.opened.is_empty() { last.or_else(|| self.subject()) } else { self.subject() };
         match subject {
-            Some(Item::Issue(number)) => vec![Effect::Undoable(number)],
+            Some(Item::Issue(number)) => {
+                // Its answer or question takes the place of this.
+                self.message = Some("looking for your last change …".into());
+                vec![Effect::Undoable(number)]
+            }
             _ => {
                 self.message = Some("there is nothing to take back".into());
                 Vec::new()

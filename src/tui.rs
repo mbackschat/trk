@@ -4,6 +4,7 @@
 //! fetches, so a slow network delays neither.
 
 mod app;
+mod complete;
 mod decide;
 mod draw;
 mod keys;
@@ -12,6 +13,7 @@ mod worker;
 
 pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown};
 use base64::{Engine, prelude::BASE64_STANDARD};
+pub use complete::complete;
 use crossterm::{
     cursor,
     event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},

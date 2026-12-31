@@ -16,6 +16,7 @@ use std::{
 };
 use tui_input::Input;
 
+mod answer;
 mod order;
 mod plan;
 
@@ -87,6 +88,8 @@ pub struct Shown {
     pub drafts: BTreeMap<String, String>,
     /// The options that have selected the work, or nothing if they were wrong.
     pub filter: String,
+    /// What can be written there.
+    pub options: super::complete::Known,
 }
 
 impl Shown {
@@ -207,7 +210,7 @@ pub enum Item {
 }
 
 /// One opened page over the list. Esc goes back to the one below.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Opened {
     pub item: Item,
     pub scroll: usize,
@@ -289,6 +292,8 @@ pub struct App {
     called: Option<Instant>,
     pub fetching: bool,
     fetched: bool,
+    /// The person has asked for it, so its end is said as well.
+    refreshed: bool,
     pub unused: bool,
     /// What the last drawing had room for, for a page up or down and the end of a text.
     pub height: usize,
@@ -339,6 +344,7 @@ impl Default for App {
             called: None,
             fetching: true,
             fetched: false,
+            refreshed: false,
             unused: false,
             height: 1,
             length: 0,
@@ -439,38 +445,12 @@ impl App {
     pub fn update(&mut self, message: Message) -> Vec<Effect> {
         match message {
             Message::Key(key) => {
-                self.message = None;
-                self.unused = false;
-                (self.due, self.left) = (None, None);
-                // A key in a dialog is about the issue of the dialog.
-                let gone = self.gone.take_if(|_| self.dialog.is_none());
-                let act = keys::act(self.place(), key);
-                let decides = matches!(
-                    act,
-                    Some(Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Plan(_) | Act::Mark | Act::Copy | Act::Document | Act::Release)
-                );
-                if let Some(gone) = gone.filter(|_| decides) {
-                    let now: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
-                    let now = self.shown.as_ref().map(|shown| crate::tui::draw::names(&shown.tracker, &now)).unwrap_or_default();
-                    // It can be back by now, such as an issue that was released and claimed again.
-                    if !now.is_empty() && now != gone {
-                        self.message = Some(format!("{gone} has just left the list. This is {now} now, so press the key again if you mean it"));
-                        return Vec::new();
-                    }
+                let (before, act) = (self.looks(), keys::act(self.place(), key));
+                let effects = self.key(key);
+                if let Some(why) = self.unanswered(&before, act, key, &effects) {
+                    self.message = Some(why);
                 }
-                if act != Some(Act::Quit) {
-                    self.leaving = None;
-                }
-                if let Some(act) = act {
-                    return self.act(act);
-                }
-                match self.dialog.as_mut().and_then(Dialog::typed) {
-                    Some(input) => {
-                        decide::write(input, key);
-                        self.look_alike()
-                    }
-                    None => Vec::new(),
-                }
+                effects
             }
             Message::Paste(text) => match self.dialog.as_mut().and_then(Dialog::typed) {
                 Some(input) => {
@@ -600,7 +580,8 @@ impl App {
                 if !std::mem::replace(&mut self.fetched, true) {
                     self.waited = None;
                 }
-                self.message = Some(result.unwrap_or_else(|why| why)).filter(|said| !said.is_empty()).or(self.message.take());
+                let done = std::mem::take(&mut self.refreshed).then(|| "fetched, this is the newest state".to_owned());
+                self.message = Some(result.unwrap_or_else(|why| why)).filter(|said| !said.is_empty()).or(self.message.take()).or(done);
                 let mut effects = self.leave();
                 effects.push(self.load(true));
                 effects
@@ -609,6 +590,39 @@ impl App {
                 self.unused = true;
                 Vec::new()
             }
+        }
+    }
+
+    fn key(&mut self, key: KeyEvent) -> Vec<Effect> {
+        self.message = None;
+        self.unused = false;
+        (self.due, self.left) = (None, None);
+        // A key in a dialog is about the issue of the dialog.
+        let gone = self.gone.take_if(|_| self.dialog.is_none());
+        let act = keys::act(self.place(), key);
+        let decides =
+            matches!(act, Some(Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Plan(_) | Act::Mark | Act::Copy | Act::Document | Act::Release));
+        if let Some(gone) = gone.filter(|_| decides) {
+            let now: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
+            let now = self.shown.as_ref().map(|shown| crate::tui::draw::names(&shown.tracker, &now)).unwrap_or_default();
+            // It can be back by now, such as an issue that was released and claimed again.
+            if !now.is_empty() && now != gone {
+                self.message = Some(format!("{gone} has just left the list. This is {now} now, so press the key again if you mean it"));
+                return Vec::new();
+            }
+        }
+        if act != Some(Act::Quit) {
+            self.leaving = None;
+        }
+        if let Some(act) = act {
+            return self.act(act);
+        }
+        match self.dialog.as_mut().and_then(Dialog::typed) {
+            Some(input) => {
+                decide::write(input, key);
+                self.look_alike()
+            }
+            None => Vec::new(),
         }
     }
 
@@ -672,6 +686,7 @@ impl App {
                     decide::paste(input, "\n");
                 }
             }
+            Act::Forward | Act::Backward => return self.along(act == Act::Forward),
             Act::Close => return self.close(),
             Act::Mark => return self.mark(),
             Act::Clear => self.selected.clear(),
@@ -689,7 +704,7 @@ impl App {
             Act::Suspend => return vec![Effect::Suspend],
             Act::Refresh if self.fetching => {}
             Act::Refresh => {
-                self.fetching = true;
+                (self.fetching, self.refreshed) = (true, true);
                 return vec![Effect::Fetch];
             }
             Act::Help => self.over = Some((Over::Help, 0)),
@@ -698,8 +713,13 @@ impl App {
                 self.opened.pop();
                 return self.look();
             }
-            Act::View(view) => {
-                self.view = view;
+            Act::View(_) | Act::NextView | Act::PreviousView => {
+                let views = self.chosen.len();
+                self.view = match act {
+                    Act::View(view) => view,
+                    Act::NextView => (self.view + 1) % views,
+                    _ => (self.view + views - 1) % views,
+                };
                 // What cannot be seen is not to be changed in passing.
                 self.selected.clear();
                 self.opened.clear();
@@ -796,6 +816,16 @@ impl App {
         let place = self.items().iter().take(self.row()).filter(|(item, _)| matches!(item, Item::Issue(_))).count();
         let row = if self.opened.is_empty() { self.rows().get(place).copied() } else { None };
         row.or_else(|| self.detail.iter().map(|detail| &detail.row).find(|row| row.issue.number == number))
+    }
+
+    /// Something is being stored at once, which takes as long as the network does.
+    pub fn is_storing(&self) -> bool {
+        self.running.is_some()
+    }
+
+    /// Asked for with S while something else has to end first.
+    pub fn goes_next(&self) -> bool {
+        self.wanted && !self.sending
     }
 
     pub fn collected(&self) -> &[Collected] {

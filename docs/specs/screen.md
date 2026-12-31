@@ -12,8 +12,11 @@
 | **4 Milestones** | The schedule, as [`trk milestone --steps`](issues.md#milestones) gives it: the open milestones in order, each with its progress, its date, what waits for a person or for work elsewhere, and its next 20 issues with what they wait for. An opened one lists all that is open by its steps. |
 
 - **Two sizes:** From 100 columns on, the chosen issue stands beside the list. Below, `Enter` opens it over the list. It needs 60 × 15 characters.
+- **Which side has the keys:** The highlight shows it. After `Enter` it moves from the row to the title of the issue, the list turns dim and the line between them thick, and `Esc` brings it back.
+- **Every key has a visible answer.** It changes something on the screen, or the last line says why nothing happens: the end of the list, a key that is not for milestones, an issue that is still being read. A key without a meaning says so too, except while somebody writes. Fetching, storing and what is held stay visible until they end, and `↑↓ more` says that a list or page goes on.
 - **The issue:** What an agent has handed over, or why it stopped, comes first. Then the text, the points with who has confirmed them, the commits that name the issue, what can start once it is done, progress, questions, and relations in both directions. `Tab` chooses an issue named there, `Enter` opens it and `Esc` goes back one step.
-- **Keys:** One table defines them for behavior, footer and the help under `?`.
+- **Keys:** `1` to `4` open a view. One table defines all keys for behavior, footer and the help under `?`.
+- **`Tab` goes on, `Shift-Tab` back,** wherever there is something to go to: the views, the issues named on a page, the choices and points of a dialog, the steps of a new issue. In the filter it completes. In any other text, in the help and before a yes there is only one thing, so it does nothing, and it never becomes part of a text.
 - **For people:** An agent is refused with the commands to use instead. So is a pipe.
 - **Colors:** The 16 of the terminal, or none with `NO_COLOR`. The chosen row also has `>`, and states are words.
 - **Texts of others:** Control characters and signs that turn the direction of reading are shown as a space or left out, so a title cannot steer the terminal.
@@ -51,8 +54,8 @@
 | `t` | The [sprint](sprints.md): the current one, one to come, or none. A batch and its parts go together. |
 | `w` | What has to be done before it |
 | `K` `J` | Up and down in the two lists that people order: by priority, and by hand. The order within a priority is the one that agents can follow. |
-| `n` | A new issue: title, reason and points, one after the other |
-| `/` | Shows only some work: words, or the options of [`trk ls`](finding.md), such as `--label Backend --all` or `--view mine`. Nothing shows everything again. |
+| `n` | A new issue: title, reason and points, one after the other. `Tab` and `Shift-Tab` go forward and back, and only `Enter` at the end stores it. |
+| `/` | Shows only some work: words, or the options of [`trk ls`](finding.md), such as `--label Backend --all` or `--view mine`. `Tab` completes options and names. Nothing shows everything again. |
 | `y` | Copies the command for an agent: `trk next 3 8` if all can be claimed, otherwise `trk show 3 8` |
 
 - **Lists of choices:** Letters search in the list of what can be chosen, and a number finds its issue. Labels and dependencies are lists with checks. What only some of the selected issues have is marked and stays as it is until somebody touches it, also what is decided about it and not sent. Of labels that exclude each other only one stays.
@@ -125,3 +128,5 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-15 | The milestones with their issues have the order and the numbers of `trk milestone --steps`, and say what waits for a person or for work elsewhere. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. |
 | UI-17 | Selected issues go into a sprint or out of it in one push, also parts of the same batch, and the sections by sprint have the issues of `trk ls --sprint`. Without a calendar the key says how to plan one, and no section mentions sprints. |
+| UI-18 | Whether the list or the issue has the keys is visible in every width, also without colors. |
+| UI-19 | Each key of the table, pressed in each place, on a small and a wide screen and while an issue is still being read, changes the screen or says why not. What takes time and what does not fit is visible. |

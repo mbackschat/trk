@@ -74,7 +74,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
             Over::Help => help(theme),
             Over::Commands => commands(app, theme, area.width.into()),
         };
-        text(frame, app, body, lines, scroll);
+        text(frame, app, theme, body, lines, scroll);
         return;
     }
     // What is asked stands below the evidence, so that both can be read.
@@ -103,8 +103,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     let beside = area.width >= WIDE;
     let (left, right) = if beside {
         let [left, line, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Length(2), Constraint::Min(1)]).areas(body);
-        let bar = vec![Line::from("│"); body.height.into()];
-        frame.render_widget(Paragraph::new(bar).style(theme.quiet()), line);
+        // Thick if the keys are for the issue.
+        let (sign, style) = if opened.is_some() { ("┃", theme.heading()) } else { ("│", theme.quiet()) };
+        frame.render_widget(Paragraph::new(vec![Line::from(sign); body.height.into()]).style(style), line);
         (Some(left), Some(right))
     } else if opened.is_some() {
         (None, Some(body))
@@ -113,24 +114,45 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     };
     if let Some(left) = left {
         let lines = list(app, shown, theme, left.width.into());
-        frame.render_widget(Paragraph::new(window(lines, app.row(), left.height.into())), left);
+        let style = if opened.is_some() { theme.quiet() } else { Style::new() };
+        let (lines, hidden) = window(lines, app.row(), left.height.into());
+        frame.render_widget(Paragraph::new(lines).style(style), left);
+        more(frame, theme, left, hidden);
     }
     if let Some(right) = right {
         let (scroll, link) = opened.unwrap_or_default();
-        let page = subject(app, shown, theme, link, right.width.into());
+        let mut page = subject(app, shown, theme, link, right.width.into());
+        if let Some(title) = page.lines.first_mut().filter(|_| opened.is_some()) {
+            title.push_span(" ".repeat(usize::from(right.width).saturating_sub(title.width())));
+            title.spans.iter_mut().for_each(|span| span.style = span.style.patch(theme.chosen()));
+        }
         // The chosen link stays in sight.
         let height = usize::from(right.height);
         let scroll = page.chosen.map_or(scroll, |at| scroll.max((at + 2).saturating_sub(height)).min(at));
         if let Some(opened) = app.opened.last_mut() {
             opened.scroll = scroll;
         }
-        text(frame, app, right, page.lines, scroll);
+        text(frame, app, theme, right, page.lines, scroll);
     }
 }
 
-fn text(frame: &mut Frame, app: &mut App, area: Rect, lines: Vec<Line<'static>>, scroll: usize) {
+/// Whether there is something above and below what is seen, in the rule over it. A list that ends at the edge looks complete otherwise.
+fn more(frame: &mut Frame, theme: Theme, area: Rect, hidden: (bool, bool)) {
+    let words = match hidden {
+        (false, false) => return,
+        (true, false) => " ↑ more ",
+        (false, true) => " ↓ more ",
+        (true, true) => " ↑↓ more ",
+    };
+    let width = Span::raw(words).width() as u16;
+    let place = Rect { x: area.right().saturating_sub(width + 1), y: area.y.saturating_sub(1), width, height: 1 };
+    frame.render_widget(Paragraph::new(words).style(Style::reset().patch(theme.title())), place);
+}
+
+fn text(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, lines: Vec<Line<'static>>, scroll: usize) {
     app.length = lines.len();
     let last = lines.len().saturating_sub(area.height.into());
+    more(frame, theme, area, (scroll.min(last) > 0, scroll < last));
     frame.render_widget(Paragraph::new(lines.into_iter().skip(scroll.min(last)).take(area.height.into()).collect::<Vec<_>>()), area);
 }
 
@@ -161,7 +183,7 @@ fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
             spans.push(Span::styled(words, style));
         }
         if app.fetching {
-            spans.push(Span::styled(" …", theme.quiet()));
+            spans.push(Span::styled(if short { " …" } else { "  fetching …" }, theme.quiet()));
         }
         Line::from(spans)
     };
@@ -217,7 +239,14 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
     if !app.selected.is_empty() {
         words.push(format!("{} selected", app.selected.len()));
     }
+    if app.is_storing() {
+        words.push("storing …".into());
+    }
+    if app.goes_next() {
+        words.push("sending next …".into());
+    }
     match (waiting, app.left, &app.problem) {
+        (0, ..) if app.hold => words.push("what you decide is held until S".into()),
         (0, ..) => {}
         (n, ..) if app.hold => words.push(format!("{n} held, S sends")),
         (n, Some(seconds), None) => words.push(format!("{n} not sent, {seconds} s")),
@@ -370,10 +399,12 @@ fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) 
             lines.push((Some(row), Line::styled(page::fit(&format!("    {words}"), width), style)));
         }
         let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(*area);
-        let head_words = page::fit(&format!("{left}{} · {}{right}", page::clean(&name), column.rows.len()), width);
-        frame.render_widget(Paragraph::new(head_words).style(theme.heading()), head);
         let row = if place == here { chosen } else { first[place] };
-        frame.render_widget(Paragraph::new(window(lines, row, body.height.into())), body);
+        let (lines, (up, down)) = window(lines, row, body.height.into());
+        let more = format!("{}{}{}", if up || down { " " } else { "" }, if up { "↑" } else { "" }, if down { "↓" } else { "" });
+        let head_words = page::fit(&format!("{left}{} · {}{more}{right}", page::clean(&name), column.rows.len()), width);
+        frame.render_widget(Paragraph::new(head_words).style(theme.heading()), head);
+        frame.render_widget(Paragraph::new(lines), body);
     }
 }
 
@@ -445,25 +476,28 @@ fn commands(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// The lines around the chosen row, which has as many lines as carry its place.
-fn window(lines: Vec<(Option<usize>, Line<'static>)>, row: usize, height: usize) -> Vec<Line<'static>> {
+/// The lines around the chosen row, which has as many lines as carry its place, and whether there are others above and below.
+fn window(lines: Vec<(Option<usize>, Line<'static>)>, row: usize, height: usize) -> (Vec<Line<'static>>, (bool, bool)) {
     let first = lines.iter().position(|(at, _)| *at == Some(row)).unwrap_or_default();
     let last = lines.iter().rposition(|(at, _)| *at == Some(row)).unwrap_or_default();
     let middle = usize::midpoint(first, last);
     let from = middle.saturating_sub(height / 2).min(lines.len().saturating_sub(height));
-    lines.into_iter().skip(from).take(height).map(|(_, line)| line).collect()
+    let hidden = (from > 0, from + height < lines.len());
+    (lines.into_iter().skip(from).take(height).map(|(_, line)| line).collect(), hidden)
 }
 
 /// Each line with the row it belongs to.
 fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usize>, Line<'static>)> {
     let mut lines = Vec::new();
     let chosen = app.row();
+    // The keys are for the opened issue then, and only one place is shown reversed.
+    let here = if app.opened.is_empty() { theme.chosen() } else { theme.title() };
     let mut row = 0;
     let mut add = |lines: &mut Vec<_>, one: Option<&Row>, texts: Vec<(String, String, Style)>| {
         for (index, (left, right, style)) in texts.into_iter().enumerate() {
-            let here = index == 0 && row == chosen;
-            let sign = one.filter(|_| index == 0).map_or_else(|| if here { "> ".into() } else { "  ".into() }, |one| sign(app, here, one));
-            let style = if index == 0 && row == chosen { theme.chosen() } else { style };
+            let is_here = index == 0 && row == chosen;
+            let sign = one.filter(|_| index == 0).map_or_else(|| if is_here { "> ".into() } else { "  ".into() }, |one| sign(app, is_here, one));
+            let style = if is_here { here } else { style };
             lines.push((Some(row), Line::styled(page::two(&format!("{sign}{left}"), &right, width), style)));
         }
         row += 1;

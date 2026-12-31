@@ -502,6 +502,58 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
     }
 }
 
+/// The views stand at the top like tabs, so people try Tab first.
+#[test]
+fn ui_08_tab_goes_round_the_views() {
+    let mut app = trk::tui::App::default();
+    for (key, views) in [("\t", [1, 2, 3, 0]), ("⇤", [3, 2, 1, 0])] {
+        for view in views {
+            deciding::press(&mut app, key);
+            assert_eq!(app.view, view, "{key:?}");
+        }
+    }
+    // It does not leave a text, and on the board it does the same as in a list.
+    deciding::press(&mut app, "n\t");
+    assert_eq!(app.view, 0);
+    let key = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Tab);
+    assert_eq!(trk::tui::act(trk::tui::Place::Board, key), trk::tui::act(trk::tui::Place::List, key));
+}
+
+/// In the filter as in a shell.
+#[test]
+fn ui_12_tab_completes_the_options_of_the_filter() {
+    let values = |words: &[&str]| Some(words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>());
+    let known = [
+        ("--all", None),
+        ("--label", values(&["Backend", "Backlog tool", "Web"])),
+        ("--lead", values(&["me"])),
+        ("--since", values(&[])),
+        ("--state", values(&["Todo", "In Progress", "Ben's"])),
+    ];
+    let known = known.map(|(name, values)| (name.to_owned(), values)).into_iter().collect();
+    for (before, after, offers) in [
+        ("", "--", "--all --label --lead --since --state"),
+        ("--a", "--all ", ""),
+        ("words --l", "words --l", "--label --lead"),
+        ("--s", "--s", "--since --state"),
+        ("--st", "--state ", ""),
+        ("--label ", "--label ", "Backend Backlog tool Web"),
+        ("--label b", "--label Back", "Backend Backlog tool"),
+        ("--label Web,backe", "--label Web,Backend ", ""),
+        ("--label=w", "--label=Web ", ""),
+        ("--state in", "--state 'In Progress' ", ""),
+        ("--state 'in pro", "--state 'In Progress' ", ""),
+        ("--state be", "--state \"Ben's\" ", ""),
+        ("--since ", "--since ", ""),
+        ("--all --s", "--all --s", "--since --state"),
+        ("refund", "refund", ""),
+        ("--x", "--x", ""),
+    ] {
+        let (now, found) = trk::tui::complete(before, &known);
+        assert_eq!((now.as_str(), found.join(" ").as_str()), (after, offers), "{before:?}");
+    }
+}
+
 /// A Git that hangs, as with a dead network, must not outlive the screen that has started it.
 #[test]
 fn ui_07_no_git_stays_behind_when_the_screen_ends() {
@@ -618,6 +670,8 @@ mod deciding {
             '\n' => KeyEvent::from(KeyCode::Enter),
             '\u{1b}' => KeyEvent::from(KeyCode::Esc),
             '↓' => KeyEvent::from(KeyCode::Down),
+            '\t' => KeyEvent::from(KeyCode::Tab),
+            '⇤' => KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
             c if c.is_uppercase() => KeyEvent::new(KeyCode::Char(c), KeyModifiers::SHIFT),
             c => KeyEvent::from(KeyCode::Char(c)),
         };
@@ -745,7 +799,31 @@ fn ui_03_a_decision_about_a_changed_issue_is_refused_with_both_values_and_the_ot
 
 /// What a screen of anna shows of this tracker now, with these decisions still kept on her computer.
 fn seen(world: &World, collected: Vec<Collected>) -> trk::tui::Message {
-    use trk::{rules::Queue, tui::Shown};
+    desk(world, |desk, now| loaded(desk, now, collected))
+}
+
+fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::tui::Message {
+    let shown = trk::tui::Shown {
+        now,
+        decisions: desk.decisions(&[]).unwrap(),
+        claims: desk.claims(Time(0)).unwrap(),
+        work: desk.issues(|_| true, Split::State).unwrap(),
+        loose: 0,
+        today: None,
+        milestones: Vec::new(),
+        remark: String::new(),
+        tracker: desk.tracker.clone(),
+        collected,
+        issues: desk.all().map(|issue| trk::tui::Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
+        drafts: BTreeMap::new(),
+        filter: String::new(),
+        options: BTreeMap::new(),
+    };
+    trk::tui::Message::Loaded(Ok(Box::new(shown)))
+}
+
+fn desk<T>(world: &World, look: impl FnOnce(&Desk, Time) -> T) -> T {
+    use trk::rules::Queue;
     let place = Place { tracker: "main".into(), directory: world.root.0.clone(), data: world.root.0.join("home/data/trk") };
     let backend = storage::open(json!({"backend": "sqlite", "path": world.root.0.join("home/data/trk/pay.db")}).as_object().unwrap(), &place).unwrap();
     let mut copy = Copy::in_memory();
@@ -761,22 +839,7 @@ fn seen(world: &World, collected: Vec<Collected>) -> trk::tui::Message {
     };
     let issues: Vec<Issue> = records.iter().filter(|(path, _)| path.starts_with("issues/")).map(|(_, record)| read(record)).collect();
     let desk = Desk::new(&copy, &context, tracker.clone(), issues, None::<&Queue>).unwrap();
-    let shown = Shown {
-        now,
-        decisions: desk.decisions(&[]).unwrap(),
-        claims: desk.claims(Time(0)).unwrap(),
-        work: desk.issues(|_| true, Split::State).unwrap(),
-        loose: 0,
-        today: None,
-        milestones: Vec::new(),
-        remark: String::new(),
-        tracker: tracker.clone(),
-        collected,
-        issues: desk.all().map(|issue| trk::tui::Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
-        drafts: BTreeMap::new(),
-        filter: String::new(),
-    };
-    trk::tui::Message::Loaded(Ok(Box::new(shown)))
+    look(&desk, now)
 }
 
 /// A screen of anna, and what the file on her computer keeps for it.
@@ -1528,19 +1591,22 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     assert!(head.contains("In Progress · 1"), "beside each other: {text}");
     // From one column to the next, and into an issue and out again. What it waits for can be opened too.
     screen.press("\r");
-    screen.shows("│ Waits for");
+    screen.shows("┃ Waits for");
     screen.press("\t\r");
-    screen.until("what it waits for", |text| text.contains("│ PAY-1  Table") && text.contains("Waits for this one"));
+    screen.until("what it waits for", |text| text.contains("┃ PAY-1  Table") && text.contains("Waits for this one"));
     screen.press("\u{1b}");
     std::thread::sleep(std::time::Duration::from_millis(200));
     screen.press("\u{1b}");
-    screen.until("the board again", |text| text.contains("> PAY-2") && !text.contains('│'));
+    screen.until("the board again", |text| text.contains("> PAY-2") && !text.contains(['│', '┃']));
     // Moving a claimed issue would end the claim.
     screen.press("\u{1b}[Cs");
     screen.shows("anna works on PAY-1. trk release 1 would end that");
     screen.press("vv/");
     screen.shows("Show only:");
-    screen.press("--no blockers --all\r");
+    // The options come from the command, and their values from the tracker.
+    screen.press("--lab\tb\t");
+    screen.shows("--label Backend");
+    screen.press("\u{15}--no blockers --all\r");
     let text = screen.until("the filter", |text| text.contains("only --no blockers --all") && !text.contains("PAY-2"));
     assert!(text.contains("PAY-1") && text.contains("PAY-3"), "{text}");
     screen.press("/ --lable x\r");
@@ -1795,6 +1861,173 @@ fn ui_11_a_text_is_forgotten_only_when_its_decision_is_kept() {
     board.app.update(Message::Collected(Ok(Vec::new())));
     deciding::press(&mut board.app, "n");
     assert_eq!(typed(&board), "");
+}
+
+/// Back and forth between title, reason and points, which Enter alone cannot do.
+#[test]
+fn ui_11_tab_goes_through_the_steps_of_a_new_issue() {
+    use trk::tui::Dialog;
+    let (world, _claude, _anna) = waiting("sqlite");
+    let mut board = Board::new(world);
+    let typed = |board: &Board| match &board.app.dialog {
+        Some(Dialog::Write { input, wrong, .. }) => (input.value().to_owned(), wrong.is_some()),
+        other => panic!("{other:?}"),
+    };
+    deciding::press(&mut board.app, "n\t");
+    assert_eq!(typed(&board), (String::new(), true), "a title is needed first");
+    deciding::press(&mut board.app, "export\tspring\tone");
+    assert_eq!(typed(&board).0, "one");
+    deciding::press(&mut board.app, "⇤");
+    assert_eq!(typed(&board).0, "spring");
+    // Round, and nothing is stored by it.
+    deciding::press(&mut board.app, "\t\t");
+    assert_eq!(typed(&board).0, "export");
+    deciding::press(&mut board.app, "⇤");
+    assert_eq!(typed(&board).0, "one");
+    let kept = deciding::press(&mut board.app, "\n");
+    let decided = kept.iter().find_map(|effect| if let trk::tui::Effect::Decide { decided, .. } = effect { decided.first() } else { None }).unwrap();
+    assert_eq!(json!([decided.row["title"], decided.row["description"], decided.row["criteria"]]), json!(["export", "spring", ["one"]]));
+}
+
+/// After the first trial of the owner: Enter on an issue that already stood beside the list changed nothing that could be seen.
+#[test]
+fn ui_18_it_is_visible_which_side_has_the_keys() {
+    use ratatui::{Terminal, backend::TestBackend, style::Modifier};
+    let (world, _claude, _anna) = waiting("sqlite");
+    let mut board = Board::new(world);
+    // Without colors, so that the signs have to be enough.
+    let look = |board: &mut Board, width: u16| {
+        let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
+        terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
+        let screen = terminal.backend().buffer().clone();
+        // The first two lines are the views and a rule.
+        let of = |columns: std::ops::Range<u16>, sign: Modifier| {
+            (2..28).flat_map(|y| columns.clone().map(move |x| (x, y))).filter(|at| screen[*at].modifier.contains(sign) && screen[*at].symbol() != " ").count()
+        };
+        let half = if width > 100 { width / 2 } else { 0 };
+        (
+            of(0..half, Modifier::REVERSED) > 0,
+            of(half..width, Modifier::REVERSED) > 0,
+            of(0..half, Modifier::DIM) > of(0..half, Modifier::empty()) / 2,
+            screen[(half, 5)].symbol() == "┃",
+        )
+    };
+    deciding::press(&mut board.app, "1");
+    let list = look(&mut board, 130);
+    assert_eq!(list, (true, false, false, false));
+    deciding::press(&mut board.app, "\n");
+    assert_eq!(look(&mut board, 130), (false, true, true, true));
+    // Where the issue covers the list, its title says the same.
+    assert!(look(&mut board, 80).1);
+    deciding::press(&mut board.app, "\u{1b}");
+    assert_eq!(look(&mut board, 130), list);
+}
+
+/// The owner after the first trial: feedback that can be seen matters. A key that changes nothing and says nothing looks broken.
+#[test]
+fn ui_19_every_key_has_a_visible_answer() {
+    use ratatui::{Terminal, backend::TestBackend};
+    use trk::tui::{App, Effect, Message, at};
+    let (world, claude, _anna) = waiting("sqlite");
+    claude.ok(&["new", "Next", "--state", "todo"]);
+    claude.ok(&["next", "5"]);
+    let picture = |app: &mut App, width: u16| {
+        let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
+        terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme { color: false })).unwrap();
+        terminal.backend().buffer().clone()
+    };
+    let silent = desk(&world, |desk, now| {
+        let shown = |way: &str, known: bool| {
+            let mut app = App::of("here".into());
+            app.update(Message::Fetched(Ok(String::new())));
+            app.update(loaded(desk, now, Vec::new()));
+            for key in way.chars() {
+                deciding::press(&mut app, &key.to_string());
+                if let Some(trk::tui::Item::Issue(number)) = app.subject().filter(|_| known) {
+                    app.update(Message::Issue(number, Ok(desk.issue(number).unwrap().map(Box::new))));
+                }
+            }
+            app
+        };
+        let mut silent = Vec::new();
+        // On a wide and a small screen, and also while an issue is still being read.
+        for (width, known) in [(80, true), (130, true), (130, false)] {
+            for way in ["1", "2", "3", "4", "3v", "1\n", "2\n", "3\n", "?", "c", "n", "/", "1r", "1↓a", "3s", "3p", "3m", "3l", "3w", "3o", "2x"] {
+                let mut app = shown(way, known);
+                let (place, before) = (app.place(), picture(&mut app, width));
+                for binding in at(place) {
+                    let mut app = shown(way, known);
+                    let effects = app.update(Message::Key(binding.events().next().unwrap()));
+                    // They leave the screen, which is an answer as well.
+                    let leaves = effects.iter().any(|effect| matches!(effect, Effect::Quit | Effect::Suspend | Effect::Edit(_)));
+                    if !leaves && app.message.is_none() && picture(&mut app, width) == before {
+                        silent.push(format!("{width} {way:?} {place:?}: {} {}", binding.sign, binding.words));
+                    }
+                }
+            }
+        }
+        silent
+    });
+    assert!(silent.is_empty(), "{}:\n{}", silent.len(), silent.join("\n"));
+}
+
+/// What takes time is seen until its end, and what does not fit is announced.
+#[test]
+fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
+    use ratatui::{Terminal, backend::TestBackend};
+    use trk::tui::Message;
+    let (world, _claude, anna) = waiting("sqlite");
+    for n in 0..12 {
+        anna.ok(&["new", &format!("More {n}"), "--state", "todo"]);
+    }
+    let mut board = Board::new(world);
+    let text = |board: &mut Board| {
+        let mut terminal = Terminal::new(TestBackend::new(110, 15)).unwrap();
+        terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
+        terminal.backend().to_string()
+    };
+    deciding::press(&mut board.app, "R");
+    assert!(text(&mut board).contains("fetching"));
+    board.app.update(Message::Fetched(Ok(String::new())));
+    let after = text(&mut board);
+    assert!(!after.contains("fetching") && after.contains("this is the newest state"), "{after}");
+    // One that was not asked for says nothing.
+    deciding::press(&mut board.app, "3");
+    board.app.update(Message::Fetched(Ok(String::new())));
+    let list = text(&mut board);
+    assert!(!list.contains("newest state") && list.contains("↓ more") && !list.contains("↑"), "{list}");
+    for _ in 0..20 {
+        deciding::press(&mut board.app, "↓");
+    }
+    let end = text(&mut board);
+    assert!(end.contains("↑ more") && end.contains("this is the end"), "{end}");
+    deciding::press(&mut board.app, "Hj");
+    assert!(text(&mut board).contains("held until S"));
+    deciding::press(&mut board.app, "z");
+    assert!(text(&mut board).contains("z does nothing here. ? shows all keys"));
+    // Whoever writes is not disturbed.
+    deciding::press(&mut board.app, "nz");
+    assert_eq!(board.app.message, None);
+}
+
+/// What a dialog offers is reached with Tab as well, and a text that has no other step stays as it is.
+#[test]
+fn ui_08_tab_moves_in_every_dialog() {
+    use trk::tui::Dialog;
+    let (world, _claude, _anna) = waiting("sqlite");
+    let mut board = Board::new(world);
+    let row = |board: &Board| match &board.app.dialog {
+        Some(Dialog::Choose { row, .. } | Dialog::Check { row, .. } | Dialog::Points { row, .. }) => *row,
+        other => panic!("{other:?}"),
+    };
+    for key in ["3p", "w"] {
+        deciding::press(&mut board.app, key);
+        deciding::press(&mut board.app, "\t\t⇤");
+        assert_eq!(row(&board), 1, "{key}");
+        deciding::press(&mut board.app, "\u{1b}");
+    }
+    deciding::press(&mut board.app, "1↓bno\tt");
+    assert!(matches!(&board.app.dialog, Some(Dialog::Write { input, .. }) if input.value() == "not"), "{:?}", board.app.dialog);
 }
 
 /// The review of 2026-12-31: a claim could not be ended, and the screen had closed without a word.

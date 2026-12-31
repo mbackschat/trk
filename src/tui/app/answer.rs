@@ -1,0 +1,87 @@
+//! What a key says that changes nothing. Without a word it would look broken (UI-19).
+use super::{App, Effect, Item, Over};
+use crate::{
+    tui::{
+        decide::{Dialog, What},
+        keys::Act,
+    },
+    work::Split,
+};
+use crossterm::event::{KeyCode, KeyEvent};
+use std::collections::BTreeSet;
+
+/// Everything of the screen that a key can change by itself.
+#[derive(PartialEq)]
+pub(super) struct Look {
+    view: usize,
+    split: Split,
+    board: bool,
+    /// Counted, because the first row is chosen also before anybody has said so.
+    row: usize,
+    opened: Vec<super::Opened>,
+    over: Option<(Over, usize)>,
+    /// Written out, because the field of the library cannot be compared.
+    dialog: String,
+    selected: BTreeSet<u64>,
+    filter: String,
+    hold: bool,
+    works: (bool, bool, bool, Option<u64>),
+}
+
+impl App {
+    pub(super) fn looks(&self) -> Look {
+        Look {
+            view: self.view,
+            split: self.split,
+            board: self.board,
+            row: self.row(),
+            opened: self.opened.clone(),
+            over: self.over,
+            dialog: format!("{:?}", self.dialog),
+            selected: self.selected.clone(),
+            filter: self.filter.clone(),
+            hold: self.hold,
+            works: (self.fetching, self.sending, self.wanted, self.running),
+        }
+    }
+
+    /// Why nothing has happened, or nothing if something has.
+    pub(super) fn unanswered(&self, before: &Look, act: Option<Act>, key: KeyEvent, effects: &[Effect]) -> Option<String> {
+        // These only read what is shown anyway. All others can be seen, or leave the screen.
+        let quiet = |effect: &Effect| matches!(effect, Effect::Issue(_) | Effect::Load { .. } | Effect::Commits | Effect::Alike(_) | Effect::Keep { .. });
+        if self.message.is_some() || !effects.iter().all(quiet) || *before != self.looks() {
+            return None;
+        }
+        let Some(act) = act else {
+            // Whoever writes sees what a key does to the text.
+            let writes = matches!(self.dialog, Some(Dialog::Write { .. } | Dialog::Choose { .. } | Dialog::Check { .. }));
+            let name = if let KeyCode::Char(c) = key.code { c.to_string() } else { "this key".into() };
+            let way = if self.dialog.is_some() || self.over.is_some() { "Esc closes this" } else { "? shows all keys" };
+            return (!writes).then(|| format!("{name} does nothing here. {way}"));
+        };
+        let is_empty = self.dialog.is_none() && self.over.is_none() && self.opened.is_empty() && self.items().is_empty();
+        let words = match act {
+            _ if self.shown.is_none() => "the tracker is still being read",
+            Act::View(_) => "you are here already",
+            Act::Clear => "nothing is selected",
+            Act::Refresh => "it is being fetched already",
+            Act::NextLink | Act::PreviousLink => "no other issue is named here",
+            Act::Open if !self.opened.is_empty() && !self.links().is_empty() => "Tab chooses an issue that is named here, and Enter opens it",
+            Act::Open if !self.opened.is_empty() => "no issue is named here",
+            Act::Forward if matches!(self.dialog, Some(Dialog::Write { what: What::Filter, .. })) => "no option or name begins with that",
+            Act::Forward | Act::Backward => "there is no other step here",
+            Act::Confirm | Act::Enter => "nothing is chosen",
+            _ if is_empty => "nothing is in this list",
+            Act::Down | Act::PageDown | Act::Last => "this is the end",
+            Act::Up | Act::PageUp | Act::First => "this is the beginning",
+            Act::Left => "this is the first column",
+            Act::Right => "this is the last column",
+            _ => match self.subject() {
+                Some(Item::Milestone(_)) => "this is a milestone, and that key is for issues",
+                Some(Item::Issue(_)) if self.about().is_none() => "this issue is still being read. Press the key again",
+                _ => "there is nothing to do",
+            },
+        };
+        Some(words.into())
+    }
+}

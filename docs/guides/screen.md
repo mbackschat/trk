@@ -2,7 +2,7 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-Start it in the checkout in which your agents work. It needs no setup, `?` shows all keys, and `q` leaves.
+Start it in the checkout in which your agents work. It needs no setup. `1` to `4` or `Tab` change the view, `?` shows all keys, and `q` leaves.
 
 ## A round in five minutes
 
@@ -28,7 +28,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |
 | Write down an idea | `n`. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
-| See only the work of one team | `/` and `--label payments`, or `--view payments`. `/` and `Enter` shows everything again. |
+| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. `/` and `Enter` shows everything again. |
 | See the work as a board | `v`, from 120 columns on. The arrows go through it, and `s` moves an issue. |
 | Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |
 | Repeat something in a script | `c` shows your decisions as commands |

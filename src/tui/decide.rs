@@ -229,9 +229,9 @@ impl What {
             Self::Cancel(_) => format!("Why is {name} not done?"),
             Self::Later => format!("When does {name} come back? 12h, 7d, 4w or a date like 2027-01-31"),
             Self::Title => "A new issue. What is it about?".into(),
-            Self::Text => "Why is it needed? Enter goes on, also without a text".into(),
+            Self::Text => "Why is it needed? Enter goes on, also without a text, and Shift-Tab back".into(),
             Self::Points => "When is it done? One point in each line, or none".into(),
-            Self::Filter => "Show only: words, or options of trk ls such as --label Backend --all. Nothing shows all".into(),
+            Self::Filter => "Show only: words, or options of trk ls such as --label Backend --all. Tab completes them. Nothing shows all".into(),
             Self::Document(question) => format!("In which file is the answer to question {question} of {name} proposed as a decision?"),
         }
     }

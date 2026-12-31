@@ -2185,6 +2185,37 @@ pub fn list(args: &List) -> Result<String, Exit> {
     if json.is_some() && !args.offline { s.present(&out, evidence, None) } else { Ok(out) }
 }
 
+/// They give a list another form or read it from elsewhere, so they do not choose issues.
+const FORMS: [&str; 16] =
+    ["json", "brief", "markdown", "tree", "steps", "together", "like", "export", "with", "replace", "count", "after", "before", "limit", "offline", "fresh"];
+
+/// The options of `trk ls` that choose issues, with their values as far as they are known, to complete what a person types.
+pub(super) fn choosing(s: &Session, tracker: &Tracker) -> std::collections::BTreeMap<String, Option<Vec<String>>> {
+    let names = |more: &[&str], found: &mut dyn Iterator<Item = String>| more.iter().map(|word| (*word).to_owned()).chain(found).collect::<Vec<_>>();
+    let members = || names(&["me", "none"], &mut tracker.members.iter().cloned());
+    let command = <List as Args>::augment_args(clap::Command::new("ls"));
+    let options = command.get_arguments().filter_map(|arg| Some((arg.get_long().filter(|name| !FORMS.contains(name))?, arg)));
+    let mut known: std::collections::BTreeMap<_, _> = options
+        .map(|(name, arg)| {
+            let listed = arg.get_possible_values().iter().map(|value| value.get_name().to_owned()).collect();
+            let values = match name {
+                "state" => tracker.states.iter().map(|state| state.name.clone()).collect(),
+                "priority" => names(&["urgent", "high", "medium", "low", "none"], &mut std::iter::empty()),
+                "assignee" | "lead" => members(),
+                "label" | "any-label" => tracker.label_names(&tracker.labels).into_iter().map(str::to_owned).collect(),
+                "milestone" => names(&["none"], &mut tracker.milestones.iter().filter(|one| one.is_listed()).map(rules::Milestone::name)),
+                "project" => names(&["none"], &mut tracker.projects().map(|project| project.name.clone())),
+                "sprint" => names(&["current", "next", "previous", "none"], &mut tracker.sprints().iter().map(rules::Sprint::name)),
+                "has" | "no" => filter::HAS.iter().map(|what| (*what).to_owned()).collect(),
+                _ => listed,
+            };
+            (format!("--{name}"), arg.get_action().takes_values().then_some(values))
+        })
+        .collect();
+    known.insert("--view".into(), Some(s.project.settings("views")));
+    known
+}
+
 /// What `trk ls` with these words would list, for a screen that shows it in its own form.
 pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<std::collections::BTreeSet<u64>, Exit> {
     let words = std::iter::once("ls".to_owned()).chain(super::views::split(words)?).collect();
