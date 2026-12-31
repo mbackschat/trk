@@ -1,0 +1,67 @@
+.TH TRK 1 "December 29, 2026" "trk" "User Commands"
+.SH NAME
+trk \- project task tracker for coding agents
+.SH SYNOPSIS
+.B trk
+.I command
+.RI [ arguments ]
+.br
+.B trk guide
+.RI [ topic
+.RB [ \-\-sections
+.RB | \-\-section
+.IR id ]]
+.SH DESCRIPTION
+A project can have several trackers.
+.B trk use
+lists them and shows the active one.
+Set
+.B TRK_TRACKER
+for one session or command.
+.B trk \-h
+lists commands.
+.B trk
+.I command
+.B \-\-help
+lists options.
+.SH WORK ON AN ISSUE
+.B trk next
+claims one ready issue and returns the work and acceptance criteria.
+Use
+.B trk note 17 "text"
+to record progress.
+If a decision blocks work, use
+.B trk stuck 17 "reason"
+and stop.
+After checking the numbered criteria, use
+.B trk finish 17 "summary" \-\-met 1,2
+to request handover.
+A reviewer can list submissions with
+.BR "trk ls \-\-state review" .
+.SH OFFLINE GUIDES
+Read a single section with its ID or omit the option to read the entire guide.
+.TP
+.B trk guide trackers
+Keep team and personal work separate.
+.TP
+.B trk guide plans \-\-section retry
+Recover a lost create-many reply.
+.TP
+.B trk guide cookbook \-\-sections
+Find recipes for containers and importing issues.
+.TP
+.B trk guide tour
+Follow a complete example.
+.TP
+.B trk guide scripts
+Process structured replies.
+.SH FILES
+.I .trk/config.toml
+lists shared trackers.
+.I .trk/local.toml
+holds checkout settings.
+Use the CLI to change issues.
+.SH EXIT STATUS
+0 for success, 1 for a refused operation, 2 for invalid usage,
+3 for unavailable storage or an uncertain result.
+For an uncertain write, preserve the original input and retry the same command.

@@ -1,0 +1,292 @@
+//! `trk tui`: finds the tracker and hands its facts to the screen, `docs/specs/screen.md`.
+use super::{
+    Exit, bulk, commits, decisions,
+    edit::{self, Edit},
+    issues,
+    session::{Session, here},
+};
+use crate::{
+    project,
+    rules::{self, Decision, Issue, Overlay, Time, View, progress, state},
+    tracker::{Collected, Decided, Decisions, Standing},
+    tui::{self, Delivery, Evidence, Known, Order, Shown, Source, Theme},
+    work::{Commit, Desk, Detail, Split},
+};
+use std::{collections::BTreeSet, time::Duration};
+
+/// After this long without news, whoever works on something is shown as quiet, as in `trk status --problems`.
+const QUIET: &str = "7d";
+
+pub fn run(silent: bool) -> Result<String, Exit> {
+    if project::agent().is_some() {
+        return Err(Exit::usage(
+            "trk tui is a screen for people. For you: trk next claims work, trk mine shows yours, trk ls finds issues, trk status --problems says what waits for a person",
+        ));
+    }
+    // What is wrong with the project is said before the screen opens.
+    let mut s = Session::open()?;
+    s.refresh(Duration::MAX)?;
+    s.tracker()?;
+    drop(s);
+    // https://no-color.org: any value but an empty one.
+    let color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    let left = tui::run(Commands::default, Theme { color }, silent)?;
+    let kept = match left.decisions {
+        0 => String::new(),
+        1 => "1 decision is not stored yet. It is kept here, and S in trk tui sends it\n".into(),
+        n => format!("{n} decisions are not stored yet. They are kept here, and S in trk tui sends them\n"),
+    };
+    let running =
+        left.running.map(|issue| format!("Nobody knows yet whether your last change of issue {issue} was stored. Look with trk show {issue} --fresh\n"));
+    Ok(kept + &running.unwrap_or_default())
+}
+
+/// Keeps the tracker open, because opening it asks Git for the name of the person. It opens it anew after a fetch and an edit, so a changed
+/// configuration or a moved tracker is noticed.
+#[derive(Default)]
+struct Commands {
+    open: Option<Open>,
+}
+
+struct Open {
+    session: Session,
+    decisions: Decisions,
+    /// The stamps of the local copy, of the waiting notes and of the collected decisions before they were read last.
+    seen: (i64, i64, i64),
+}
+
+impl Open {
+    fn new(session: Session) -> Result<Self, Exit> {
+        let mut open = Self { decisions: Decisions::open(&session.folder, &session.context.member)?, session, seen: (0, 0, 0) };
+        open.seen = open.stamps()?;
+        Ok(open)
+    }
+
+    fn stamps(&self) -> Result<(i64, i64, i64), Exit> {
+        Ok((self.session.copy.stamp()?, self.session.pending.stamp()?, self.decisions.stamp()?))
+    }
+
+    /// The desk with the notes that wait here, as if they were delivered (UI-05), and why some are missing.
+    fn desk<T>(&self, ask: impl FnOnce(&Desk, &str) -> Result<T, Exit>) -> Result<T, Exit> {
+        let s = &self.session;
+        let queue = s.queue(false)?;
+        // Before the copy: a note that is delivered in between is then in both, and its receipt keeps it from counting twice.
+        let (waiting, unread) = match s.pending.snapshot(|| s.queued())? {
+            Ok(waiting) => (waiting, None),
+            Err(exit) => (Vec::new(), Some(exit.reason)),
+        };
+        s.snapshot(|tracker| {
+            let (changes, refused) = match progress::foreseen(&s.copy, &s.context, &waiting) {
+                Ok(changes) => (changes, None),
+                Err(error) => (Vec::new(), Some(error.to_string())),
+            };
+            let view = Overlay { view: &s.copy, changes: &changes };
+            let issues = view.all_issues()?.into_iter().map(s.decoder()).collect::<Result<_, _>>()?;
+            let mut desk = Desk::new(&view, &s.context, tracker, issues, queue.as_ref())?;
+            desk.unsent = waiting.iter().map(|(run, notes)| (run.issue, notes.len())).collect();
+            ask(&desk, &unread.or(refused).unwrap_or_default())
+        })
+    }
+}
+
+/// Whether this changes what is planned and not what has happened or was said. Nothing typed is lost if it is refused at once.
+fn plans(decided: &Decided) -> bool {
+    !["state", "duplicate_of", "snooze", "answers"].iter().any(|field| decided.row.contains_key(*field))
+}
+
+impl Open {
+    /// Judges a new plan on what this computer knows, together with what was planned before and is not sent yet. A loop or a closed milestone is
+    /// so refused while the person still looks at it, and not five seconds later.
+    fn check(&self, instead_of: &[u64], decided: &[Decided]) -> Result<(), Exit> {
+        if !decided.iter().any(plans) {
+            return Ok(());
+        }
+        let waiting = self.decisions.all()?.into_iter().filter(|one| one.standing == Standing::Waiting && !instead_of.contains(&one.number));
+        let mut all: Vec<Decided> = waiting.map(|one| one.decision).filter(plans).collect();
+        // What was refused by now for other reasons is no fault of the new one.
+        if self.judged(&all)?.is_some() {
+            all.clear();
+        }
+        all.extend(decided.iter().filter(|one| plans(one)).cloned());
+        self.judged(&all)?.map_or(Ok(()), |why| Err(why.into()))
+    }
+
+    fn judged(&self, decided: &[Decided]) -> Result<Option<String>, Exit> {
+        if decided.is_empty() {
+            return Ok(None);
+        }
+        let named: Vec<_> = decided.iter().enumerate().map(|(place, one)| (format!("new{place}"), one.issue, &one.row)).collect();
+        for part in named.chunks(rules::MOST_EDITS) {
+            let edits = rules::Edits::read(&rules::joined("check", part))?;
+            if let Decision::Refuse(refusal) = rules::set_many(&self.session.copy, &self.session.context, &edits, true)? {
+                return Ok(Some(refusal.entries.first().map_or(refusal.reason, |(name, why)| {
+                    // A new issue has only the name that it was given above.
+                    let new = part.iter().any(|(own, issue, _)| own == name && issue.is_none());
+                    format!("{}: {why}", if new { "the new issue" } else { name })
+                })));
+            }
+        }
+        Ok(None)
+    }
+}
+
+impl Commands {
+    fn open(&mut self, anew: bool) -> Result<&mut Open, Exit> {
+        if anew {
+            self.open = None;
+        }
+        if self.open.is_none() {
+            self.open = Some(Open::new(Session::open()?)?);
+        }
+        Ok(self.open.as_mut().expect("opened above"))
+    }
+
+    fn shown(&mut self, anew: bool, split: Split, filter: &str) -> Result<Shown, Exit> {
+        let open = self.open(anew)?;
+        // First the stamps: what is stored while we read is then read again.
+        open.seen = open.stamps()?;
+        open.session.context.now = Time::now()?;
+        let s = &open.session;
+        let quiet = s.context.now.since(QUIET).map_err(Exit::usage)?;
+        let (collected, drafts) = (open.decisions.all()?, open.decisions.drafts()?);
+        open.desk(|desk, missing| {
+            // Wrong options do not count, so everything is shown with the reason.
+            let (chosen, wrong) = match (!filter.is_empty()).then(|| issues::listed(s, &desk.tracker, filter)).transpose() {
+                Ok(chosen) => (chosen, None),
+                Err(exit) => (None, Some(exit.reason)),
+            };
+            let planned = |issue: &Issue| match &chosen {
+                Some(chosen) => chosen.contains(&issue.number),
+                None => issue.is_open() && issue.state != state::BACKLOG,
+            };
+            let mut decisions = desk.decisions(&decisions::proposed(s, &desk.tracker)?)?;
+            // What was refused has to be decided again, also if the issue asks for nothing any more.
+            let listed = |number: &u64| decisions.sections.iter().flat_map(|section| &section.rows).any(|row| row.issue.number == *number);
+            let refused = collected.iter().filter(|one| matches!(one.standing, Standing::Refused(_))).filter_map(|one| one.decision.issue);
+            let refused: BTreeSet<u64> = refused.filter(|number| !listed(number)).collect();
+            if let Some(section) = decisions.sections.first_mut() {
+                section.rows.extend(desk.rows(refused)?);
+            }
+            let milestones = desk.milestones()?;
+            // Asked only if a date is shown, because it can take a process. Without an answer the date alone is shown.
+            let dated = milestones.iter().any(|progress| progress.milestone.closed.is_none() && progress.milestone.due.is_some());
+            let today = dated.then(|| issues::planning::today(s, &desk.tracker).ok()).flatten();
+            Ok(Shown {
+                now: s.context.now,
+                decisions,
+                claims: desk.claims(quiet)?,
+                work: desk.issues(planned, split)?,
+                milestones,
+                loose: desk.loose(),
+                today,
+                filter: if wrong.is_some() { String::new() } else { filter.to_owned() },
+                remark: wrong.unwrap_or_else(|| missing.to_owned()),
+                tracker: desk.tracker.clone(),
+                issues: desk.all().map(|issue| Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
+                collected,
+                drafts,
+            })
+        })
+    }
+}
+
+impl Source for Commands {
+    fn changed(&mut self) -> bool {
+        // What cannot be opened is tried again with the next fetch.
+        self.open.as_ref().is_some_and(|open| open.stamps().map_or(true, |now| now != open.seen))
+    }
+
+    fn load(&mut self, anew: bool, split: Split, filter: &str) -> Result<Shown, String> {
+        self.shown(anew, split, filter).map_err(|exit| {
+            self.open = None;
+            exit.reason
+        })
+    }
+
+    fn issue(&mut self, number: u64) -> Result<Option<Detail>, String> {
+        self.open(false).and_then(|open| open.desk(|desk, _| Ok(desk.issue(number)?))).map_err(|exit| exit.reason)
+    }
+
+    fn edit(&mut self, number: u64) -> Result<String, String> {
+        edit::edit(Edit::by_hand(number)).map_err(|exit| exit.reason)
+    }
+
+    fn fetch() -> Result<String, String> {
+        let remark = Session::open().and_then(|mut s| s.refresh(Duration::ZERO)).map_err(|exit| exit.reason)?;
+        Ok(remark.trim().trim_matches(['(', ')']).to_owned())
+    }
+
+    fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String> {
+        let keep = |open: &mut Open| {
+            open.check(instead_of, decided)?;
+            open.decisions.replace(screen, Time::now()?, instead_of, decided, texts)?;
+            Ok(open.decisions.all()?)
+        };
+        self.open(false).and_then(keep).map_err(|exit| exit.reason)
+    }
+
+    fn send(screen: Option<&str>) -> Result<Option<Delivery>, String> {
+        let send = |mut s: Session| {
+            let decisions = Decisions::open(&s.folder, &s.context.member)?;
+            bulk::send(&mut s, &decisions, screen)
+        };
+        Session::open().and_then(send).map_err(|exit| exit.reason)
+    }
+
+    fn keep(&mut self, place: &str, text: &str) -> Result<(), String> {
+        self.open(false).and_then(|open| Ok(open.decisions.draft(place, text)?)).map_err(|exit| exit.reason)
+    }
+
+    fn alike(&mut self, title: &str) -> Vec<u64> {
+        const MOST: usize = 3;
+        let all = self.open(false).and_then(|open| open.session.copy_all()).unwrap_or_default();
+        rules::alike(&all, title, None).iter().take(MOST).map(|one| one.number).collect()
+    }
+
+    fn undoable(&mut self, number: u64) -> Result<(rules::Moment, String), String> {
+        let look = |open: &mut Open| {
+            let s = &open.session;
+            match rules::undo(&s.copy, &s.context, &[number], &s.runs()?, None)? {
+                Decision::Refuse(refusal) => Err(Exit::from(refusal.reason)),
+                Decision::Change(_, undone) | Decision::Nothing(undone) => {
+                    let one = undone.first().ok_or("there is nothing to take back")?;
+                    Ok((one.change, format!("{} of {}", one.fields.join(", "), super::show::moment(one.change.0))))
+                }
+            }
+        };
+        self.open(false).and_then(look).map_err(|exit| exit.reason)
+    }
+
+    fn run(order: &Order) -> Result<String, String> {
+        let done = match order {
+            Order::Undo { issue, change } => issues::undone(&[issue.to_string()], Some(*change)),
+            Order::Release { issue, run } => issues::released(&issue.to_string(), Some(run)),
+            Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
+        };
+        // The screen shows it, and a command that is given again there is a new wish.
+        let (out, attempt) = done.map_err(|exit| exit.reason)?;
+        attempt.done();
+        Ok(out)
+    }
+
+    fn commits() -> Evidence {
+        let mut found = Evidence::default();
+        // Without a Git history there is no evidence of this kind, which is no fault.
+        let read = |project: project::Project| {
+            let entry = project.trackers.get(project.active()?).ok_or("no tracker")?;
+            let beside = commits::Beside::of(&project.root, entry, BTreeSet::new());
+            Ok((commits::read(&project.root, &entry.key, &commits::Where::Everywhere)?, beside.elsewhere(None), beside.unmerged()))
+        };
+        let (all, elsewhere, unmerged) = here().and_then(read).unwrap_or_default();
+        found.unmerged = unmerged;
+        found.elsewhere = elsewhere.into_iter().map(|(number, one)| (number, one.words())).collect();
+        for commit in all {
+            for number in commit.issues.keys() {
+                let one =
+                    Commit { hash: commit.hash.clone(), day: commit.day.clone(), subject: commit.subject.clone(), reverted_by: commit.reverted_by.clone() };
+                found.commits.entry(*number).or_default().push(one);
+            }
+        }
+        found
+    }
+}

@@ -1,0 +1,262 @@
+//! `trk tui`, a full screen for people: `docs/specs/screen.md`. This file only enters and leaves the terminal and passes messages on.
+//!
+//! The main thread draws and reads keys, because crossterm allows that to one thread only. Another reads the tracker, and a third
+//! fetches, so a slow network delays neither.
+
+mod app;
+mod decide;
+mod draw;
+mod keys;
+mod page;
+mod worker;
+
+pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown};
+use base64::{Engine, prelude::BASE64_STANDARD};
+use crossterm::{
+    cursor,
+    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    execute,
+    terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+};
+pub use decide::{Dialog, Order, What};
+pub use draw::{Theme, draw};
+pub use keys::{Act, KEYS, PLACES, Place, act, at};
+use ratatui::{Terminal, backend::CrosstermBackend};
+use signal_hook::{
+    consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP},
+    flag, low_level,
+};
+use std::{
+    io::{self, IsTerminal, Stdout, Write, stdout},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc::{Receiver, Sender, TryRecvError, channel},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+pub use worker::{Ask, Call, Delivery, Evidence, Source, work};
+
+/// How long a signal or an answer can wait for its effect. A key ends the pause at once.
+const PAUSE: Duration = Duration::from_millis(100);
+
+struct Screen(Terminal<CrosstermBackend<Stdout>>);
+
+impl Screen {
+    fn open() -> io::Result<Self> {
+        enter()?;
+        Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?))
+    }
+
+    /// The terminal as it was, for as long as something else needs it.
+    fn away<T>(&mut self, there: impl FnOnce() -> T) -> io::Result<T> {
+        leave();
+        let result = there();
+        // A new one draws everything again. Its own way to do that asks the terminal for the place of the cursor, and not each one answers.
+        enter()?;
+        self.0 = Terminal::new(CrosstermBackend::new(stdout()))?;
+        Ok(result)
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        leave();
+    }
+}
+
+fn enter() -> io::Result<()> {
+    enable_raw_mode()?;
+    execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All), EnableBracketedPaste, cursor::Hide)
+}
+
+/// Whatever fails here, the rest is still worth trying.
+fn leave() {
+    let _ = execute!(stdout(), DisableBracketedPaste, LeaveAlternateScreen, cursor::Show);
+    let _ = disable_raw_mode();
+    let _ = stdout().flush();
+}
+
+/// Returns when the person quits, with what is not certain to be stored. `source` is made in the thread that uses it.
+pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme, silent: bool) -> Result<Left, String> {
+    if !io::stdin().is_terminal() || !stdout().is_terminal() {
+        return Err("trk tui needs a terminal. For a pipe or a script use trk mine, trk ls or trk status".into());
+    }
+    let failed = |error: io::Error| format!("the terminal cannot be used: {error}");
+    // With NO_COLOR, crossterm replaces colors by a sequence that also ends bold and reversed, and the chosen row would vanish. The theme
+    // leaves colors out itself (seen with 0.29, 2026-12-31).
+    crossterm::style::force_color_output(true);
+    let (ended, paused) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    for signal in [SIGTERM, SIGINT] {
+        flag::register(signal, ended.clone()).map_err(failed)?;
+    }
+    flag::register(SIGTSTP, paused.clone()).map_err(failed)?;
+    // A closed window. crossterm would read from the missing terminal in a busy loop and never return, so nothing can wait for it.
+    let mut closed = signal_hook::iterator::Signals::new([SIGHUP]).map_err(failed)?;
+    thread::spawn(move || {
+        if closed.forever().next().is_some() {
+            crate::storage::stop_reading();
+            std::process::exit(128 + SIGHUP);
+        }
+    });
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        leave();
+        before(panic);
+    }));
+    let (ask, asked) = channel();
+    let (tell, told) = channel();
+    thread::spawn(move || work(source(), &asked, &tell));
+    // Channels of its own, so that the end of either thread is noticed.
+    let (call, called) = channel();
+    let (answer, answers) = channel();
+    thread::spawn(move || worker::call::<S>(&called, &answer));
+    let (evidence, found) = channel();
+    let commits = Box::new(move || {
+        let evidence = evidence.clone();
+        // A long history must delay neither the list nor the network, so nothing waits for this one.
+        thread::spawn(move || evidence.send(Message::Commits(S::commits())));
+    });
+    let mut screen = Screen::open().map_err(failed)?;
+    let result = turn(&mut screen, (theme, silent), &Threads { ask, told, call, answers, commits, found }, &ended, &paused);
+    drop(screen);
+    // Nothing that is still being read matters any more, and no process stays behind.
+    crate::storage::stop_reading();
+    if ended.load(Relaxed) {
+        // The caller learns that a signal has ended it.
+        let _ = low_level::emulate_default_handler(SIGTERM);
+    }
+    result
+}
+
+/// Into the clipboard of the person. A terminal that does not know the sequence ignores it, and the one of macOS is such a terminal. It only takes
+/// numbers and names of commands, so nothing in it can steer anything.
+fn copy(text: &str) -> io::Result<()> {
+    if cfg!(target_os = "macos") && std::env::var_os("SSH_CONNECTION").is_none() {
+        let program = std::process::Command::new("/usr/bin/pbcopy").stdin(std::process::Stdio::piped()).spawn();
+        if let Ok(mut program) = program {
+            // Without its input it would wait for ever.
+            let written = program.stdin.take().map(|mut input| input.write_all(text.as_bytes()));
+            if program.wait().is_ok_and(|status| status.success()) && matches!(written, Some(Ok(()))) {
+                return Ok(());
+            }
+        }
+    }
+    write!(stdout(), "\x1b]52;c;{}\x07", BASE64_STANDARD.encode(text))?;
+    stdout().flush()
+}
+
+/// The one that reads and stores on this computer, and the one that fetches.
+struct Threads {
+    ask: Sender<Ask>,
+    told: Receiver<Message>,
+    call: Sender<Call>,
+    answers: Receiver<Message>,
+    commits: Box<dyn Fn()>,
+    found: Receiver<Message>,
+}
+
+fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, ended: &AtomicBool, paused: &AtomicBool) -> Result<Left, String> {
+    const GONE: &str = "reading the tracker has ended unexpectedly";
+    let failed = |error: io::Error| format!("the terminal cannot be used: {error}");
+    let send = |question: Ask| threads.ask.send(question).map_err(|_| GONE.to_owned());
+    let call = |what: Call| threads.call.send(what).map_err(|_| GONE.to_owned());
+    let mut app = App::of(uuid::Uuid::new_v4().to_string());
+    // What this computer knows is there at once. What others have changed follows.
+    send(Ask::Load { anew: true, split: app.split, filter: String::new() })?;
+    call(Call::Fetch)?;
+    let mut pace = Pace::new(Instant::now());
+    let (mut changed, mut messages) = (true, Vec::new());
+    while !ended.load(Relaxed) {
+        if changed {
+            screen.0.draw(|frame| draw(frame, &mut app, theme)).map_err(failed)?;
+        }
+        changed = !messages.is_empty();
+        if event::poll(if changed { Duration::ZERO } else { PAUSE }).map_err(failed)? {
+            changed = true;
+            let message = match event::read().map_err(failed)? {
+                Event::Key(key) if key.kind != KeyEventKind::Release => Some(Message::Key(key)),
+                Event::Paste(text) => Some(Message::Paste(text)),
+                _ => None,
+            };
+            if let Some(message) = message {
+                messages.push(message);
+                pace.used(Instant::now());
+            }
+        }
+        for thread in [&threads.answers, &threads.told] {
+            loop {
+                match thread.try_recv() {
+                    Ok(message) => messages.push(message),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => return Err(GONE.into()),
+                }
+            }
+        }
+        messages.extend(threads.found.try_iter());
+        match pace.due(Instant::now()) {
+            Due::Fetch if !app.fetching => {
+                app.fetching = true;
+                pace.fetched(Instant::now());
+                call(Call::Fetch)?;
+            }
+            Due::Unused if !app.unused => messages.push(Message::Unused),
+            _ => {}
+        }
+        changed |= !messages.is_empty();
+        let mut effects: Vec<Effect> = std::mem::take(&mut messages).into_iter().flat_map(|message| app.update(message)).collect();
+        let left = app.left;
+        effects.extend(app.tick(Instant::now()));
+        changed |= app.left != left;
+        if app.calls(Instant::now()) {
+            changed = true;
+            // The bell. What it does is decided by the terminal: a sound, a mark on the tab or a jumping icon. No text leaves the program.
+            if !silent {
+                stdout().write_all(b"\x07").and_then(|()| stdout().flush()).map_err(failed)?;
+            }
+        }
+        if paused.swap(false, Relaxed) {
+            effects.push(Effect::Suspend);
+        }
+        for effect in effects {
+            match effect {
+                Effect::Quit => return Ok(app.leaves()),
+                Effect::Suspend => {
+                    screen.away(|| low_level::emulate_default_handler(SIGTSTP)).map_err(failed)?.map_err(failed)?;
+                    app.returned();
+                    changed = true;
+                }
+                Effect::Load { anew, split, filter } => send(Ask::Load { anew, split, filter })?,
+                Effect::Keep { place, text } => send(Ask::Keep { place, text })?,
+                Effect::Alike(title) => send(Ask::Alike(title))?,
+                Effect::Undoable(number) => send(Ask::Undoable(number))?,
+                Effect::Run(order) => call(Call::Run(order))?,
+                Effect::Copy(text) => copy(&text).map_err(failed)?,
+                Effect::Fetch => {
+                    pace.fetched(Instant::now());
+                    call(Call::Fetch)?;
+                }
+                Effect::Send { all } => call(Call::Send((!all).then(|| app.screen.clone())))?,
+                Effect::Decide { instead_of, decided, texts } => send(Ask::Decide { screen: app.screen.clone(), instead_of, decided, texts })?,
+                Effect::Commits => (threads.commits)(),
+                Effect::Issue(number) => send(Ask::Issue(number))?,
+                Effect::Edit(number) => {
+                    send(Ask::Edit(number))?;
+                    // Until its answer comes, the terminal and its keys belong to the editor.
+                    let until_edited = || {
+                        while let Ok(message) = threads.told.recv() {
+                            let last = matches!(message, Message::Edited(_));
+                            messages.push(message);
+                            if last {
+                                break;
+                            }
+                        }
+                    };
+                    screen.away(until_edited).map_err(failed)?;
+                }
+            }
+        }
+    }
+    Ok(app.leaves())
+}

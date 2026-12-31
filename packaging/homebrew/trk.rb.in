@@ -1,0 +1,48 @@
+# Written by packaging/distribution.py in https://github.com/mbackschat/trk.
+class Trk < Formula
+  desc "Project task tracker for coding agents"
+  homepage "{{homepage}}"
+  license "MIT"
+  # No version line: Homebrew reads {{version}} from each address and its audit refuses a second statement of it.
+{{revision}}
+  # trk needs git 2.31. macOS has it from Monterey on; a Linux system may be older.
+  uses_from_macos "git", since: :monterey
+
+  on_macos do
+    url "{{url}}/trk-{{version}}-aarch64-apple-darwin.tar.gz"
+    sha256 "{{sha256_aarch64-apple-darwin}}"
+    # An Intel Mac is refused with this requirement. Without an address Homebrew would only say that there is none.
+    depends_on arch: :arm64
+  end
+
+  on_linux do
+    on_intel do
+      url "{{url}}/trk-{{version}}-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "{{sha256_x86_64-unknown-linux-musl}}"
+      depends_on arch: :x86_64
+    end
+    on_arm do
+      url "{{url}}/trk-{{version}}-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "{{sha256_aarch64-unknown-linux-musl}}"
+      depends_on arch: :arm64
+    end
+  end
+
+  def install
+    bin.install "bin/trk"
+    man1.install Dir["share/man/man1/*.1"]
+    doc.install Dir["share/doc/trk/*"]
+  end
+
+  test do
+    assert_equal "trk #{version}\n", shell_output("#{bin}/trk --version")
+    assert_path_exists man1/"trk.1"
+    ENV["XDG_DATA_HOME"] = (testpath/"data").to_s
+    ENV["TRK_MEMBER"] = "brew"
+    system bin/"trk", "init", "demo", "--key", "PAY", "--backend", "sqlite"
+    system bin/"trk", "new", "Refund currency", "--criterion", "Receipt shows EUR", "--state", "todo"
+    system bin/"trk", "next", "1"
+    system bin/"trk", "finish", "1", "Checked EUR", "--met", "1"
+    assert_match "PAY-1 Review", shell_output("#{bin}/trk ls --state review")
+  end
+end

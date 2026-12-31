@@ -1,0 +1,229 @@
+//! Numbered requests, compact replies and the project queue (IS-14 to IS-16).
+use super::{
+    Exit, decisions, intent,
+    issues::{self, About},
+    session::Session,
+};
+use crate::{
+    rules::{self, Decision, Issue, Question, RunRef, View},
+    tracker::{Attempt, Shown},
+};
+use clap::Args;
+use serde_json::{Value, json};
+use std::fmt::Write;
+
+#[derive(Args)]
+pub struct Ask {
+    #[command(flatten)]
+    pub(super) about: About,
+    /// Stop this work in Needs Attention until a person answers
+    #[arg(long)]
+    pub(super) blocking: bool,
+}
+
+#[derive(Args)]
+pub struct Answer {
+    #[command(flatten)]
+    pub(super) about: About,
+    /// Answer only this question. Without it, comment and return the issue to Todo
+    #[arg(long, value_name = "Qn", value_parser = question)]
+    question: Option<usize>,
+    /// Replace the answer only if it still has this version
+    #[arg(long, requires = "question", value_name = "VERSION")]
+    revise: Option<std::num::NonZeroUsize>,
+    /// Propose the latest answer as a decision in this Markdown file, which is written if it does not exist
+    #[arg(long, requires = "question", conflicts_with = "revise", value_name = "FILE")]
+    pub(super) decision: Option<String>,
+    /// Not the latest answer but this one
+    #[arg(long, requires = "decision", value_name = "VERSION")]
+    version: Option<usize>,
+}
+
+fn question(word: &str) -> Result<usize, String> {
+    word.strip_prefix('Q').and_then(|n| n.parse::<usize>().ok()).filter(|n| *n > 0 && word == format!("Q{n}")).ok_or_else(|| {
+        match word.parse::<std::num::NonZeroUsize>() {
+            Ok(number) => format!("use --question Q{number}"),
+            Err(_) => "use --question Q1 or another positive question ID".into(),
+        }
+    })
+}
+
+#[derive(Args)]
+pub struct Queue {
+    /// Restrict the queue to this issue
+    pub(super) id: Option<String>,
+    /// Include answered questions and all previous answers
+    #[arg(long)]
+    pub(super) all: bool,
+    /// What is undecided, by issue: open questions, and documents from answers that are only proposed, outdated, moved or gone
+    #[arg(long)]
+    pub(super) review: bool,
+    #[arg(long)]
+    pub(super) fresh: bool,
+    #[arg(long)]
+    pub(super) json: bool,
+}
+
+pub fn ask(args: Ask) -> Result<String, Exit> {
+    let mut s = Session::open()?;
+    let (number, text) = issues::about(&s, "ask", args.about)?;
+    let name = s.issue_name(number);
+    let intent = intent::ask(number, &text, args.blocking, &s.context.by());
+    let run = if args.blocking { s.active_run(number)? } else { None };
+    let waiting = run.as_ref().map(|r| s.waiting(&r.id)).transpose()?.unwrap_or_default();
+    let mut original = None;
+    let ask = |copy: &dyn View, context: &rules::Context, attempt: &Attempt| {
+        // A lost reply can outlive a claim. Never bind its retry to a successor on the same machine.
+        if original.is_none() {
+            original = Some(attempt.original(|| Ok(run.as_ref().map(|r| (r.issue, r.id.clone()))), |_| true)?);
+        }
+        let bound = original.as_ref().and_then(Option::as_ref).map(|(n, id)| RunRef { issue: *n, id: id.clone() });
+        if bound != run {
+            return Ok(Decision::Refuse(format!("the original claim on {name} changed. Check trk questions {name} --all").into()));
+        }
+        let request = rules::Asking { text: &text, blocking: args.blocking, command: &attempt.id, run: bound.as_ref(), waiting: &waiting };
+        let decision = rules::ask(copy, context, number, &request)?;
+        if let Decision::Nothing(receipt) = &decision {
+            attempt.reference.set(Some(receipt.question));
+        }
+        Ok(decision)
+    };
+    let included = run.as_ref().map(|r| (r, waiting.as_slice()));
+    let (result, attempt) = s.recorded(&format!("questions {name} --all"), &intent, included, ask, |r| format!("{name}/Q{} asked", r.question))?;
+    // Repeated after a lost reply, the issue may have left the batch already. The first attempt has recorded whose feedback is due.
+    let run = match run {
+        None if args.blocking && attempt.repeated => {
+            let bound: Option<(u64, String)> = attempt.original(|| Ok(None), |_| false)?;
+            bound.map(|(issue, id)| RunRef { issue, id })
+        }
+        run => run,
+    };
+    report(&mut s, number, result, run.as_ref(), attempt)
+}
+
+pub fn answer(args: Answer) -> Result<String, Exit> {
+    let mut args = args;
+    // `PAY-7/Q2` is how lists name a question.
+    if let Some((id, q)) = args.about.id.clone().split_once('/') {
+        let q = question(q).map_err(Exit::usage)?;
+        if args.question.is_some_and(|other| other != q) {
+            return Err(Exit::usage(format!("{} and --question Q{} are two questions", args.about.id, args.question.unwrap_or_default())));
+        }
+        (args.about.id, args.question) = (id.to_owned(), Some(q));
+    }
+    let Some(q) = args.question else { return issues::answer(args.about) };
+    if let Some(file) = &args.decision {
+        if args.about.text.is_some() || args.about.file.is_some() {
+            return Err(Exit::usage("answer first, then propose the answer with --decision"));
+        }
+        return decisions::propose(&args.about.id, q, args.version, file);
+    }
+    let mut s = Session::open()?;
+    let (number, text) = issues::about(&s, "answer", args.about)?;
+    let name = s.issue_name(number);
+    let revision = args.revise.map(|i| i.get());
+    let intent = intent::answer_question(number, &text, q, revision, &s.context.by());
+    let (result, attempt) = s.once_with(
+        &format!("questions {name} --all"),
+        &intent,
+        |copy, context, attempt| rules::answer_question(copy, context, number, q, revision, &text, &attempt.id),
+        |_| format!("{name}/Q{q} answered"),
+    )?;
+    report(&mut s, number, result, None, attempt)
+}
+
+fn report(s: &mut Session, number: u64, result: Option<rules::Receipt>, run: Option<&RunRef>, attempt: Attempt) -> Result<String, Exit> {
+    let name = s.issue_name(number);
+    let mut out = if let Some(r) = result {
+        let action = if r.version == 0 { "asked".into() } else { format!("answered v{}", r.version) };
+        let mut out = format!("{name}/Q{} {action}. {}", r.question, s.tracker()?.state_name(&r.state));
+        if !r.left.is_empty() {
+            let parts = r.left.iter().map(|n| s.issue_name(*n)).collect::<Vec<_>>().join(", ");
+            out += &format!(". {parts} left the batch. Continue with the rest");
+        }
+        out
+    } else {
+        let issue = s.issue(number)?;
+        let existing = attempt.reference.get().filter(|n| attempt.no_change && (1..=issue.questions().len()).contains(n));
+        let q = issue.question_for(&attempt.id).or(existing).ok_or_else(|| format!("cannot identify the stored question. Check trk questions {name} --all"))?;
+        format!("{name}/Q{q} already stored")
+    };
+    out.push('\n');
+    // A blocking question takes parts out of the batch like trk stuck, so their feedback has to arrive as well (CL-35).
+    match run {
+        Some(run) => s.with_news_once(run, out, attempt),
+        None => Ok(super::reply(&out, attempt)),
+    }
+}
+
+fn json_question(q: &Question, n: usize) -> Value {
+    let answers = q.answers.iter().enumerate().map(|(i, a)| json!({"version": i + 1, "by": a.by, "at": a.at, "text": a.text})).collect::<Vec<_>>();
+    json!({"id": format!("Q{n}"), "blocking": q.blocking, "by": q.by, "at": q.at, "text": q.text, "answers": answers})
+}
+
+pub(super) fn projection(issue: &Issue) -> Value {
+    Value::Array(issue.questions().iter().enumerate().map(|(i, q)| json_question(q, i + 1)).collect())
+}
+
+fn write_question(out: &mut String, name: &str, n: usize, q: &Question, history: bool) {
+    let kind = if q.blocking { "blocking" } else { "advisory" };
+    let _ = writeln!(out, "{name}/Q{n} {kind} ({}) {}", q.by, q.text);
+    for (i, answer) in q.answers.iter().enumerate().filter(|(i, _)| history || i + 1 == q.answers.len()) {
+        let _ = writeln!(out, "  v{} ({}) {}", i + 1, answer.by, answer.text);
+    }
+}
+
+pub(super) fn latest(name: &str, issue: &Issue) -> String {
+    let mut out = String::new();
+    for (i, q) in issue.questions().iter().enumerate() {
+        write_question(&mut out, name, i + 1, q, false);
+    }
+    out
+}
+
+pub fn list(args: Queue) -> Result<String, Exit> {
+    if args.review {
+        return decisions::review(&args);
+    }
+    let mut s = Session::open()?;
+    let number = args.id.as_deref().map(|t| s.number(t)).transpose()?;
+    let mut out = s.refresh_for(number.as_slice(), args.fresh)?;
+    if args.json {
+        issues::current(&out)?;
+    }
+    let mut rows = Vec::new();
+    let mut shown = Vec::new();
+    s.snapshot(|tracker| {
+        let mut issues = match number {
+            Some(n) => vec![s.known(n)?.ok_or_else(|| rules::missing(&tracker.name(n)))?],
+            None if !tracker.has_questions() => Vec::new(),
+            None => s.copy_all()?,
+        };
+        issues.sort_by_key(|i| i.number);
+        for issue in issues {
+            let name = tracker.name(issue.number);
+            for (i, q) in issue.questions().iter().enumerate().filter(|(_, q)| args.all || q.answers.is_empty()) {
+                if args.json {
+                    let mut row = json_question(q, i + 1);
+                    row["issue"] = json!(name);
+                    rows.push(row);
+                } else {
+                    write_question(&mut out, &name, i + 1, q, true);
+                }
+            }
+            if args.all {
+                let answers = issue.decisions();
+                if !answers.is_empty() {
+                    shown.push((issue.number, Shown { answers, ..Shown::default() }));
+                }
+            }
+        }
+        Ok(())
+    })?;
+    if args.json {
+        out = Value::Array(rows).to_string();
+    } else if out.is_empty() {
+        out.push_str(if args.all { "No questions" } else { "No unanswered questions" });
+    }
+    s.present(&out, shown, None)
+}

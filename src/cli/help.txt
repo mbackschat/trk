@@ -1,0 +1,47 @@
+trk: project task tracker for coding agents
+
+These commands are enough for one issue. Reading more help is optional.
+
+  $ trk next
+  PAY-1 In Progress anna  Refund lacks currency
+  done when: [ ]1 receipts show it  [ ]2 a test covers it
+  (do the work, test it, commit)
+  $ trk finish 1 "Receipts show the currency, tested with EUR and JPY" --met 1,2
+  PAY-1 Review
+
+In other cases
+  Claim the next in the same push: trk finish ID "..." --next
+  Claim a certain issue: trk next ID. Read it again: trk show ID
+  By label: trk next --label db,cli for both, --any-label for either, --not label=ui
+  Review several: trk show 4 9 2 --json name,criteria
+  A decision or access is missing: trk stuck ID "what is needed", then stop on it
+  Your earlier session broke off: trk next ID --take-over
+  Work of several steps, or you have to stop midway:
+    trk note ID "what a successor must know" --plan "step" --plan "step"
+    trk note ID --tick 1 --next "next step"
+  Something else is worth doing: search with trk ls "text", then
+    trk new "title" --description "why, and open questions" --criterion "done when"
+    It waits for a person. Also: --blocked-by ID, --parent ID, several --criterion
+  Several issues: one call, since each costs a push. Same change: trk set 4 9 2 --priority high
+    Different: trk set-many FILE. Also create-many, finish-many. trk guide plans
+  Small issues claimed together: trk batch "title" ID ID
+
+All commands, details with trk COMMAND --help or trk guide TOPIC
+  next, show, note, finish, stuck, new, batch, create-many, set-many, finish-many
+  flush                confirm waiting notes, or note ID TEXT --flush
+  ls [text]            list issues; --ready, --waiting, --state, --priority, --all
+  mine, follow ID, draft, tui  yours; tui: for people
+  status, impact ID    progress; blockers and what would unlock
+  set ID..., edit ID   change fields; edit --old "text" --new "text"
+  ask, questions       ask ID [--blocking] "text". Answer one with answer ID --question Q1 "text"
+  comment, answer      a plain answer also returns it to Todo
+  release ID, undo ID  end a claim; last change
+  triage               apply your rules to new issues
+  label, state, milestone, project, sprint, points, relation, template, repeat, files  list or change
+  stats, changelog, commits ID  figures, notes, commits
+  doctor, upgrade      check data, compatibility
+  init, use, move, import, compact, serve, finish-state, settings  set up
+
+Instead of a text, - reads standard input and --file PATH reads a file.
+Errors are printed to standard output and name the way out. Exit codes: 1 refused,
+2 wrong usage, 3 tracker not reachable or outcome unknown; then repeat the command.

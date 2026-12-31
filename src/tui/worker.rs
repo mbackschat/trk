@@ -1,0 +1,154 @@
+//! Reads the tracker beside the screen, which therefore never waits for the network.
+use super::{
+    app::{MINUTE, Message, Shown},
+    decide::Order,
+};
+use crate::{
+    rules::{Moment, Unmerged},
+    tracker::{Collected, Decided, Sent},
+    work::{Commit, Detail, Split},
+};
+use std::{
+    collections::BTreeMap,
+    sync::mpsc::{Receiver, RecvTimeoutError, Sender},
+    time::{Duration, Instant},
+};
+
+/// How often to ask whether somebody has stored something on this computer. A change is to be seen within a second (UI-05).
+const LOOK: Duration = Duration::from_millis(500);
+
+/// Where the screen has its facts from. The commands supply it, so nothing here knows how a tracker is found or stored.
+pub trait Source {
+    /// Whether something was stored on this computer since the last load. Asked all the time, so it takes no process and no network.
+    fn changed(&mut self) -> bool;
+    /// What this computer knows. With `anew` also a changed configuration.
+    /// `filter` holds options of `trk ls`. If they are wrong, everything is shown, with the reason as a remark.
+    fn load(&mut self, anew: bool, split: Split, filter: &str) -> Result<Shown, String>;
+    fn issue(&mut self, number: u64) -> Result<Option<Detail>, String>;
+    /// Runs the editor in the terminal, which the screen has left.
+    fn edit(&mut self, number: u64) -> Result<String, String>;
+    /// Keeps decisions on this computer, in place of earlier ones, and returns all that are kept. None of them has left it yet. In the same step
+    /// it forgets the unfinished texts that they were made of.
+    fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String>;
+    /// Keeps a text that is not finished, or forgets it if it is empty.
+    fn keep(&mut self, place: &str, text: &str) -> Result<(), String>;
+    /// Issues that may be about the same as this title.
+    fn alike(&mut self, title: &str) -> Vec<u64>;
+    /// What the last change of this person to an issue was, or why it cannot be taken back.
+    fn undoable(&mut self, number: u64) -> Result<(Moment, String), String>;
+    /// Stores something at once, in the thread that uses the network, and returns what the command says.
+    fn run(order: &Order) -> Result<String, String>;
+    /// Gets what others have stored, in a thread of its own, and returns what a person should know about it.
+    fn fetch() -> Result<String, String>;
+    /// Sends the decisions of this screen, or all without one, in the same thread. None if there was nothing to do or another screen is at it.
+    fn send(screen: Option<&str>) -> Result<Option<Delivery>, String>;
+    /// What the commits of this clone say about issues, by a few Git processes for all of them.
+    fn commits() -> Evidence;
+}
+
+/// What the commits of this clone say about issues.
+#[derive(Clone, Debug, Default)]
+pub struct Evidence {
+    pub commits: BTreeMap<u64, Vec<Commit>>,
+    /// Finished work that this checkout does not have, in the words of `trk next`.
+    pub elsewhere: BTreeMap<u64, String>,
+    /// Files that the work on an issue has changed and that this checkout does not have so.
+    pub unmerged: BTreeMap<u64, Unmerged>,
+}
+
+/// What became of the decisions that were sent together.
+#[derive(Clone, Debug)]
+pub struct Delivery {
+    pub sent: Sent,
+    pub decisions: Vec<Collected>,
+}
+
+/// What needs the network.
+pub enum Call {
+    Fetch,
+    Send(Option<String>),
+    Run(Order),
+}
+
+pub enum Ask {
+    Load { anew: bool, split: Split, filter: String },
+    Keep { place: String, text: String },
+    Alike(String),
+    Undoable(u64),
+    Issue(u64),
+    Edit(u64),
+    Decide { screen: String, instead_of: Vec<u64>, decided: Vec<Decided>, texts: Vec<String> },
+}
+
+pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Message>) {
+    let (mut shown, mut loaded, mut looked) = ((Split::State, String::new()), Instant::now(), Instant::now());
+    loop {
+        let mut ask = match asked.recv_timeout(LOOK.saturating_sub(looked.elapsed())) {
+            Ok(ask) => ask,
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {
+                looked = Instant::now();
+                // Once a minute anyway, because the screen says how long ago something was.
+                if !source.changed() && loaded.elapsed() < MINUTE {
+                    continue;
+                }
+                Ask::Load { anew: false, split: shown.0, filter: shown.1.clone() }
+            }
+        };
+        // Whoever holds an arrow key down wants to see only the last issue, and whoever types only what is like the whole title.
+        let mut after = None;
+        while matches!(ask, Ask::Issue(_) | Ask::Alike(_)) {
+            match asked.try_recv() {
+                Ok(next) if std::mem::discriminant(&next) == std::mem::discriminant(&ask) => ask = next,
+                Ok(next) => {
+                    after = Some(next);
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        for ask in std::iter::once(ask).chain(after) {
+            let answer = match ask {
+                Ask::Load { anew, split, filter } => {
+                    let found = source.load(anew, split, &filter).map(Box::new);
+                    // Not again and again with options that are wrong.
+                    let filter = found.as_ref().map_or(filter, |found| found.filter.clone());
+                    (shown, loaded) = ((split, filter), Instant::now());
+                    Message::Loaded(found)
+                }
+                Ask::Keep { place, text } => match source.keep(&place, &text) {
+                    Ok(()) => Message::TextKept,
+                    Err(why) => Message::NotKept(why),
+                },
+                Ask::Alike(title) => {
+                    let found = source.alike(&title);
+                    Message::Alike(title, found)
+                }
+                Ask::Undoable(number) => Message::Undoable(number, source.undoable(number)),
+                Ask::Issue(number) => Message::Issue(number, source.issue(number).map(|detail| detail.map(Box::new))),
+                Ask::Edit(number) => Message::Edited(source.edit(number)),
+                Ask::Decide { screen, instead_of, decided, texts } => Message::Collected(source.decide(&screen, &instead_of, &decided, &texts)),
+            };
+            if told.send(answer).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Fetches and sends when asked. The other thread notices by itself what has arrived, so a slow network delays nothing that this computer knows.
+pub fn call<S: Source>(asked: &Receiver<Call>, told: &Sender<Message>) {
+    while let Ok(call) = asked.recv() {
+        let answer = match call {
+            Call::Fetch => Message::Fetched(S::fetch()),
+            Call::Send(screen) => Message::Sent(S::send(screen.as_deref())),
+            Call::Run(order) => {
+                let result = S::run(&order);
+                Message::Ran(order, result)
+            }
+        };
+        if told.send(answer).is_err() {
+            return;
+        }
+    }
+}

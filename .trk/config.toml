@@ -1,0 +1,6 @@
+default = "main"
+
+[trackers.main]
+key = "TRK"
+backend = "git"
+remote = "private"

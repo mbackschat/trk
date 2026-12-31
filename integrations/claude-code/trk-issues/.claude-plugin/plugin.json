@@ -1,0 +1,20 @@
+{
+  "name": "trk-issues",
+  "version": "0.1.0",
+  "description": "Shows above the prompt which trk issues this session works on, and has what you ask for recorded in trk",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "view": {
+      "type": "string",
+      "title": "View",
+      "description": "Also list the open issues of this view of the project, for example release. Empty: only the issues of the session",
+      "default": ""
+    },
+    "remind": {
+      "type": "boolean",
+      "title": "Remind",
+      "description": "Tell the agent with each of your messages to record in trk what you ask for. About 30 tokens a message",
+      "default": true
+    }
+  }
+}

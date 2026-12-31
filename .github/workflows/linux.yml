@@ -1,0 +1,27 @@
+# Tries a published release on real Linux. Started only by hand, once for each release (docs/packaging.md).
+name: Linux
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the release, such as 0.1.0
+        required: true
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        image: ["debian:trixie-slim", "fedora:latest", "alpine:latest"]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker run --rm --volume "$PWD/packaging:/packaging:ro" --env VERSION "$IMAGE" sh /packaging/smoke.sh "$VERSION"
+        env:
+          IMAGE: ${{ matrix.image }}
+          VERSION: ${{ inputs.version }}

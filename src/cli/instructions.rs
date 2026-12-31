@@ -1,0 +1,58 @@
+//! The lines about `trk` for `CLAUDE.md` or `AGENTS.md`, and whether a file has them as they are now (AI-03).
+use super::Exit;
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeSet, fs};
+
+pub const TEXT: &str = include_str!("agent-instructions.md");
+
+/// The first 12 digits of each text that an earlier version printed. Whoever changes the text adds the digest of the one before.
+const EARLIER: [&str; 8] = ["3e1aa639c48e", "ed763a5d911b", "a704689f86fe", "c5d5c459c1e3", "eeaba424dd64", "8b60cdef75eb", "ac0406d217bb", "1df04aed57c4"];
+
+fn digest(text: &str) -> String {
+    Sha256::digest(text.trim_end()).iter().take(6).map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The part of a file that begins with our heading and is about `trk`, up to the next heading of the same rank.
+fn part(file: &str) -> Option<String> {
+    // The second one is that of all texts until 2026-12-31.
+    let headings = [TEXT.lines().next().unwrap_or_default(), "## Tasks"];
+    let lines: Vec<_> = file.lines().map(str::trim_end).collect();
+    let ends = |line: &&&str| !(line.starts_with("# ") || line.starts_with("## "));
+    let starts = lines.iter().enumerate().filter(|(_, line)| headings.contains(line)).map(|(at, _)| at);
+    let parts = starts.map(|at| std::iter::once(&lines[at]).chain(lines[at + 1..].iter().take_while(ends)).copied().collect::<Vec<_>>().join("\n"));
+    parts.into_iter().find(|part| part.contains("`trk "))
+}
+
+/// Says what to do in one line, and which lines differ. It writes nothing, because the file belongs to the project.
+pub fn check(path: &str) -> Result<String, Exit> {
+    let text = fs::read_to_string(path).map_err(|e| Exit::usage(format!("{path}: {e}")))?;
+    let Some(found) = part(&text) else {
+        let own = if text.contains("trk next") { "has lines of its own about trk. Compare them" } else { "has no lines about trk. Add them" };
+        return Err(format!("{path} {own}: trk guide agents").into());
+    };
+    if EARLIER.contains(&digest(&found).as_str()) {
+        return Err(format!("{path} has the lines of an earlier version. Replace them: trk guide agents").into());
+    }
+    let lines = |text: &str| text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect::<BTreeSet<_>>();
+    let (theirs, ours) = (lines(&found), lines(TEXT));
+    // Their order and the space between them are up to the project.
+    if theirs == ours {
+        return Ok(format!("{path} has the current lines\n"));
+    }
+    let list = |sign: &str, lines: Vec<&String>| lines.iter().map(|line| format!("\n{sign} {line}")).collect::<String>();
+    // In the order of the texts, not of the alphabet.
+    let missing = list("-", ours.difference(&theirs).collect());
+    let more = list("+", theirs.difference(&ours).collect());
+    Err(format!("{path} has been changed. Take over what is missing (-) if it is not on purpose:{missing}{more}").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// If this fails, add the digest that is expected here to EARLIER, and then put the new one here.
+    #[test]
+    fn ai_03_an_earlier_text_stays_known() {
+        assert_eq!(digest(TEXT), "a6c743db1159");
+    }
+}

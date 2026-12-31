@@ -1,0 +1,6 @@
+{
+  "name": "trk",
+  "owner": { "name": "trk" },
+  "description": "Additions to Claude Code for trk",
+  "plugins": [{ "name": "trk-issues", "source": "./trk-issues", "description": "Shows above the prompt which trk issues this session works on" }]
+}

@@ -1,0 +1,1218 @@
+//! What is on the screen, and what a key or an answer changes about it. No terminal and no storage, so that a test can play it through.
+use super::{
+    decide::{self, Dialog, Matter, Order, Pick, What},
+    keys::{self, Act, Place},
+    worker::{Delivery, Evidence},
+};
+use crate::{
+    rules::{self, Action, Issue, Moment, Obstacle, Reason, SCHEDULED, Time, Tracker, Waits, state},
+    tracker::{Collected, Decided, Sent, Standing},
+    work::{Detail, Page, Progress, Row, Split},
+};
+use crossterm::event::KeyEvent;
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    time::{Duration, Instant},
+};
+use tui_input::Input;
+
+mod order;
+mod plan;
+
+/// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
+const THINK: Duration = Duration::from_secs(5);
+/// What arrives within this time after a signal waits for the next one.
+const CALLS_APART: Duration = Duration::from_secs(10);
+
+pub const MINUTE: Duration = Duration::from_secs(60);
+/// After this long without a key nobody is taken to look any more.
+const UNUSED: Duration = Duration::from_secs(5 * 60);
+
+/// When to fetch by itself: at most once a minute, and only while somebody uses the screen (UI-05).
+pub struct Pace {
+    used: Instant,
+    fetched: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Due {
+    No,
+    Fetch,
+    /// It would be time, but nobody is there.
+    Unused,
+}
+
+impl Pace {
+    pub fn new(now: Instant) -> Self {
+        Self { used: now, fetched: now }
+    }
+
+    pub fn used(&mut self, now: Instant) {
+        self.used = now;
+    }
+
+    pub fn fetched(&mut self, now: Instant) {
+        self.fetched = now;
+    }
+
+    pub fn due(&self, now: Instant) -> Due {
+        match () {
+            () if now.saturating_duration_since(self.fetched) < MINUTE => Due::No,
+            () if now.saturating_duration_since(self.used) < UNUSED => Due::Fetch,
+            () => Due::Unused,
+        }
+    }
+}
+
+/// One state of the tracker, as the views need it.
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub tracker: Tracker,
+    pub now: Time,
+    pub decisions: Page,
+    pub claims: Page,
+    pub work: Page,
+    pub milestones: Vec<Progress>,
+    /// Open issues in no milestone.
+    pub loose: usize,
+    /// Which day it is where the tracker plans, if a date is shown.
+    pub today: Option<String>,
+    /// Why something that waits here is missing in it.
+    pub remark: String,
+    /// What was decided and is not stored yet, also on other screens of this clone.
+    pub collected: Vec<Collected>,
+    /// All of them, to choose from.
+    pub issues: Vec<Known>,
+    /// Texts that were not finished, by what they are for.
+    pub drafts: BTreeMap<String, String>,
+    /// The options that have selected the work, or nothing if they were wrong.
+    pub filter: String,
+}
+
+impl Shown {
+    /// What somebody has begun and not finished: it is held or waits for a person.
+    pub fn begun(&self) -> Vec<&Issue> {
+        let rows = [&self.claims, &self.decisions].into_iter().flat_map(|page| &page.sections).flat_map(|section| &section.rows);
+        let all: BTreeMap<u64, &Issue> = rows.map(|row| (row.issue.number, &row.issue)).collect();
+        rules::begun(&all.into_values().collect::<Vec<_>>())
+    }
+
+    /// Each open milestone with the first of its issues, as `trk milestone --steps` lists them.
+    pub fn schedule(&self) -> impl Iterator<Item = (&Progress, &[Row])> {
+        let open = self.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
+        open.map(|progress| (progress, &progress.open[..progress.open.len().min(SCHEDULED)]))
+    }
+}
+
+/// An issue to choose from a list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Known {
+    pub number: u64,
+    pub title: String,
+    pub open: bool,
+}
+
+pub enum Message {
+    Key(KeyEvent),
+    Paste(String),
+    /// What is kept on this computer after a decision.
+    Collected(Result<Vec<Collected>, String>),
+    Sent(Result<Option<Delivery>, String>),
+    Commits(Evidence),
+    /// Issues that may be about the same as this title, the most similar first.
+    Alike(String, Vec<u64>),
+    /// What the last change of this person was, or why it cannot be taken back.
+    Undoable(u64, Result<(Moment, String), String>),
+    Ran(Order, Result<String, String>),
+    /// An unfinished text is safe on this computer.
+    TextKept,
+    /// Something that was typed could not be kept.
+    NotKept(String),
+    Loaded(Result<Box<Shown>, String>),
+    /// None if the issue has gone.
+    Issue(u64, Result<Option<Box<Detail>>, String>),
+    Edited(Result<String, String>),
+    Fetched(Result<String, String>),
+    /// Fetching has stopped until the next key.
+    Unused,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    Load {
+        anew: bool,
+        split: Split,
+        filter: String,
+    },
+    Fetch,
+    Issue(u64),
+    /// Give the terminal to the editor.
+    Edit(u64),
+    /// Keep these on this computer, in place of earlier ones.
+    Decide {
+        instead_of: Vec<u64>,
+        decided: Vec<Decided>,
+        /// The unfinished texts that have become these decisions.
+        texts: Vec<String>,
+    },
+    /// Those of this screen, or also what others have left.
+    Send {
+        all: bool,
+    },
+    Commits,
+    /// Keep a text that is not finished. An empty one is forgotten.
+    Keep {
+        place: String,
+        text: String,
+    },
+    Alike(String),
+    Undoable(u64),
+    /// Stores something at once.
+    Run(Order),
+    /// Into the clipboard.
+    Copy(String),
+    Suspend,
+    Quit,
+}
+
+/// What a person who has left has to know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Left {
+    /// How many decisions are still only on this computer.
+    pub decisions: usize,
+    /// The issue of a change that was being stored.
+    pub running: Option<u64>,
+}
+
+/// A change on its way into the file that keeps decisions.
+#[derive(Default)]
+struct Storing {
+    /// What it takes back, by number and in words.
+    takes: Option<(u64, String)>,
+    /// The texts it was made of, by place. If it is not kept, they are not finished again.
+    texts: Vec<(String, String)>,
+}
+
+/// A text over everything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    Help,
+    Commands,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Item {
+    Issue(u64),
+    Milestone(u64),
+}
+
+/// One opened page over the list. Esc goes back to the one below.
+#[derive(Clone, Debug)]
+pub struct Opened {
+    pub item: Item,
+    pub scroll: usize,
+    /// Which of the issues named on it is chosen.
+    pub link: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Leaving {
+    /// Once everything has been stored.
+    Stored,
+    /// Once it is safe on this computer.
+    Kept,
+    /// The person knows that something is not stored.
+    Warned,
+}
+
+pub struct App {
+    pub shown: Option<Box<Shown>>,
+    pub detail: Option<Box<Detail>>,
+    pub view: usize,
+    pub split: Split,
+    /// The chosen row of each view. It follows the issue, not the place, when the list changes. An issue can wait for several decisions and then
+    /// has as many rows, so they are counted.
+    chosen: [Option<(Item, usize)>; 4],
+    pub opened: Vec<Opened>,
+    /// With how far it is scrolled.
+    pub over: Option<(Over, usize)>,
+    pub message: Option<String>,
+    /// Tells its decisions from those of another screen in the same clone.
+    pub screen: String,
+    pub dialog: Option<Dialog>,
+    /// The issue of the dialog as it was when that was opened. What is decided there is bound to it, whatever has been loaded since (UI-03).
+    asked_about: Vec<Issue>,
+    /// Texts that are not finished, as they are kept on this computer.
+    drafts: BTreeMap<String, String>,
+    /// Since when the present text differs from that.
+    typed: Option<Instant>,
+    restored: bool,
+    /// The next key applies to all of them.
+    pub selected: BTreeSet<u64>,
+    /// The options of `trk ls` that say which work is shown.
+    pub filter: String,
+    board: bool,
+    /// Similar issues, and for which title.
+    pub alike: (String, Vec<u64>),
+    /// Something is being stored that was not collected first, and about which issue.
+    running: Option<u64>,
+    storing: VecDeque<Storing>,
+    /// Issues that were moved up or down while an earlier decision was still being kept.
+    moves: Vec<(Vec<u64>, bool)>,
+    /// How many texts are on their way into that file.
+    keeping: usize,
+    /// Asked for with S, and waiting until the network is free.
+    wanted: bool,
+    /// Something was decided after that S, which has its seconds to think again.
+    later: bool,
+    /// The chosen issue or the selected ones that have left the list since the last key, so that the next key would mean others.
+    gone: Option<String>,
+    pub sending: bool,
+    pub hold: bool,
+    /// Why the last attempt to send has reached nobody.
+    pub problem: Option<String>,
+    /// When to send by itself, and the seconds until then as they are shown.
+    due: Option<Instant>,
+    pub left: Option<u64>,
+    /// What was stored last from here, for its commands.
+    pub stored: Vec<Collected>,
+    /// The issues of these until the next look. That they leave the list then is no surprise.
+    own: BTreeSet<u64>,
+    leaving: Option<Leaving>,
+    /// By issue, and when they were read. A project can have a long history, so they are read again only for newer work.
+    pub commits: Option<Evidence>,
+    asked: BTreeSet<(u64, Option<Time>)>,
+    /// What waited for a person at the last look. None before the first one, which is no news.
+    waited: Option<BTreeSet<String>>,
+    /// Why to call the person, and when that was done last.
+    news: Vec<String>,
+    called: Option<Instant>,
+    pub fetching: bool,
+    fetched: bool,
+    pub unused: bool,
+    /// What the last drawing had room for, for a page up or down and the end of a text.
+    pub height: usize,
+    pub length: usize,
+    pub width: usize,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            shown: None,
+            detail: None,
+            view: 0,
+            split: Split::State,
+            chosen: [None; 4],
+            opened: Vec::new(),
+            over: None,
+            message: None,
+            screen: String::new(),
+            dialog: None,
+            asked_about: Vec::new(),
+            drafts: BTreeMap::new(),
+            typed: None,
+            restored: false,
+            selected: BTreeSet::new(),
+            filter: String::new(),
+            board: false,
+            alike: (String::new(), Vec::new()),
+            running: None,
+            storing: VecDeque::new(),
+            moves: Vec::new(),
+            keeping: 0,
+            wanted: false,
+            later: false,
+            gone: None,
+            sending: false,
+            hold: false,
+            problem: None,
+            due: None,
+            left: None,
+            stored: Vec::new(),
+            own: BTreeSet::new(),
+            leaving: None,
+            commits: None,
+            asked: BTreeSet::new(),
+            waited: None,
+            news: Vec::new(),
+            called: None,
+            fetching: true,
+            fetched: false,
+            unused: false,
+            height: 1,
+            length: 0,
+            width: 0,
+        }
+    }
+}
+
+impl App {
+    pub fn of(screen: String) -> Self {
+        Self { screen, ..Self::default() }
+    }
+
+    pub fn place(&self) -> Place {
+        match (&self.over, &self.dialog, self.opened.is_empty()) {
+            (Some(_), ..) => Place::Help,
+            (_, Some(Dialog::Write { .. }), _) => Place::Write,
+            (_, Some(Dialog::Points { .. }), _) => Place::Points,
+            (_, Some(Dialog::Choose { .. }), _) => Place::Choose,
+            (_, Some(Dialog::Check { .. }), _) => Place::Check,
+            (_, Some(Dialog::Sure { .. }), _) => Place::Sure,
+            (.., false) => Place::Issue,
+            _ if self.on_board() => Place::Board,
+            _ => Place::List,
+        }
+    }
+
+    /// The page of the present view. The schedule has a list of its own.
+    pub fn page(&self) -> Option<&Page> {
+        let shown = self.shown.as_ref()?;
+        [&shown.decisions, &shown.claims, &shown.work].get(self.view).copied()
+    }
+
+    /// The issues of the present list, from the first row to the last.
+    fn rows(&self) -> Vec<&Row> {
+        match self.page() {
+            Some(page) => page.sections.iter().flat_map(|section| &section.rows).collect(),
+            None => self.shown.iter().flat_map(|shown| shown.schedule()).flat_map(|(_, rows)| rows).collect(),
+        }
+    }
+
+    /// What the rows are about, each with how many before it are about the same.
+    pub fn items(&self) -> Vec<(Item, usize)> {
+        let issue = |row: &Row| Item::Issue(row.issue.number);
+        let items: Vec<_> = match self.page() {
+            Some(_) => self.rows().into_iter().map(issue).collect(),
+            None => {
+                let part = |(progress, rows): (&Progress, &[Row])| {
+                    std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
+                };
+                self.shown.iter().flat_map(|shown| shown.schedule()).flat_map(part).collect()
+            }
+        };
+        let mut counted = BTreeMap::new();
+        let mut before = |item: &Item| {
+            let seen = counted.entry(*item).or_insert(0);
+            *seen += 1;
+            *seen - 1
+        };
+        items.into_iter().map(|item| (item, before(&item))).collect()
+    }
+
+    /// The chosen row by its place in the list.
+    pub fn row(&self) -> usize {
+        self.place_of(&self.items())
+    }
+
+    fn place_of(&self, items: &[(Item, usize)]) -> usize {
+        items.iter().position(|item| Some(*item) == self.chosen[self.view]).unwrap_or_default()
+    }
+
+    /// What the page beside or over the list is about.
+    pub fn subject(&self) -> Option<Item> {
+        match self.opened.last() {
+            Some(opened) => Some(opened.item),
+            None => {
+                let items = self.items();
+                items.get(self.place_of(&items)).map(|(item, _)| *item)
+            }
+        }
+    }
+
+    /// The issues named on the present page, in the order in which they are drawn.
+    pub fn links(&self) -> Vec<u64> {
+        match self.subject() {
+            Some(Item::Milestone(number)) => {
+                let progress = self.shown.iter().flat_map(|shown| &shown.milestones).find(|progress| progress.milestone.number == number);
+                progress.iter().flat_map(|progress| &progress.open).map(|row| row.issue.number).collect()
+            }
+            Some(Item::Issue(number)) => {
+                let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
+                detail.iter().flat_map(|detail| &detail.relations).filter(|(.., other)| other.is_some()).map(|(_, n, _)| *n).collect()
+            }
+            None => Vec::new(),
+        }
+    }
+
+    pub fn update(&mut self, message: Message) -> Vec<Effect> {
+        match message {
+            Message::Key(key) => {
+                self.message = None;
+                self.unused = false;
+                (self.due, self.left) = (None, None);
+                // A key in a dialog is about the issue of the dialog.
+                let gone = self.gone.take_if(|_| self.dialog.is_none());
+                let act = keys::act(self.place(), key);
+                let decides = matches!(
+                    act,
+                    Some(Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Plan(_) | Act::Mark | Act::Copy | Act::Document | Act::Release)
+                );
+                if let Some(gone) = gone.filter(|_| decides) {
+                    let now: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
+                    let now = self.shown.as_ref().map(|shown| crate::tui::draw::names(&shown.tracker, &now)).unwrap_or_default();
+                    // It can be back by now, such as an issue that was released and claimed again.
+                    if !now.is_empty() && now != gone {
+                        self.message = Some(format!("{gone} has just left the list. This is {now} now, so press the key again if you mean it"));
+                        return Vec::new();
+                    }
+                }
+                if act != Some(Act::Quit) {
+                    self.leaving = None;
+                }
+                if let Some(act) = act {
+                    return self.act(act);
+                }
+                match self.dialog.as_mut().and_then(Dialog::typed) {
+                    Some(input) => {
+                        decide::write(input, key);
+                        self.look_alike()
+                    }
+                    None => Vec::new(),
+                }
+            }
+            Message::Paste(text) => match self.dialog.as_mut().and_then(Dialog::typed) {
+                Some(input) => {
+                    decide::paste(input, &text);
+                    self.look_alike()
+                }
+                None => Vec::new(),
+            },
+            Message::Collected(kept) => {
+                let stored = self.storing.pop_front().unwrap_or_default();
+                let mut effects = Vec::new();
+                match (kept, &mut self.shown) {
+                    (Ok(kept), Some(shown)) => {
+                        if let Some((number, words)) = stored.takes {
+                            let still = kept.iter().any(|one| one.number == number);
+                            self.message = Some(if still { "it is on its way and cannot be taken back now".into() } else { format!("taken back: {words}") });
+                        }
+                        shown.collected = kept;
+                        self.arrange();
+                        effects.extend(self.reorder());
+                    }
+                    (Err(why), _) => {
+                        self.moves.clear();
+                        let again = if stored.texts.is_empty() { "" } else { ". Your text is still there when you press the same key again" };
+                        self.message = Some(format!("this was not kept: {why}{again}"));
+                        self.leaving = None;
+                        effects.extend(self.unfinish(stored.texts));
+                    }
+                    _ => {}
+                }
+                effects.extend(self.leave());
+                effects
+            }
+            Message::Sent(result) => self.sent(result),
+            Message::Alike(title, numbers) => {
+                self.alike = (title, numbers);
+                Vec::new()
+            }
+            Message::Undoable(number, words) => {
+                self.undoable(number, words);
+                Vec::new()
+            }
+            Message::Ran(order, result) => self.ran(&order, result),
+            Message::TextKept => {
+                self.keeping = self.keeping.saturating_sub(1);
+                self.leave()
+            }
+            Message::NotKept(why) => {
+                self.keeping = self.keeping.saturating_sub(1);
+                // Whoever leaves now would lose it.
+                self.leaving = None;
+                self.message = Some(format!("what you type is not kept: {why}"));
+                Vec::new()
+            }
+            Message::Commits(commits) => {
+                self.commits = Some(commits);
+                Vec::new()
+            }
+            Message::Loaded(Ok(shown)) => {
+                let (row, before) = (self.row(), self.items().get(self.row()).map(|(item, _)| *item));
+                let mut own = std::mem::take(&mut self.own);
+                own.extend(self.collected().iter().filter(|one| one.standing == Standing::Sent).filter_map(|one| one.decision.issue));
+                // What an edit or a fetch has just said is worth more.
+                self.message = self.message.take().or_else(|| Some(shown.remark.clone()).filter(|remark| !remark.is_empty()));
+                // Whoever has asked for another list is not surprised by it.
+                let asked = self.shown.as_ref().is_some_and(|before| before.filter != shown.filter);
+                // Wrong options do not count.
+                self.filter.clone_from(&shown.filter);
+                self.shown = Some(shown);
+                self.arrange();
+                self.notice();
+                self.restore();
+                // A selected issue that is not there any more must not give its key to the row that happens to be chosen.
+                let listed: BTreeSet<u64> = self.rows().iter().map(|row| row.issue.number).collect();
+                let lost: Vec<u64> = self.selected.difference(&listed).copied().collect();
+                self.selected.retain(|number| listed.contains(number));
+                if let Some(shown) = self.shown.as_ref().filter(|_| !lost.is_empty()) {
+                    self.gone = Some(crate::tui::draw::names(&shown.tracker, &lost));
+                }
+                // An issue that has left the list gives its place to the next one.
+                let items = self.items();
+                if !items.iter().any(|item| Some(*item) == self.chosen[self.view]) {
+                    self.chosen[self.view] = items.get(row.min(items.len().saturating_sub(1))).copied();
+                    if let (Some(Item::Issue(number)), Some(shown)) = (before.filter(|_| self.opened.is_empty()), &self.shown)
+                        && !asked
+                        && !own.contains(&number)
+                        && self.subject() != before
+                    {
+                        self.gone = Some(shown.tracker.name(number));
+                    }
+                }
+                let mut effects = self.look();
+                if self.leaving == Some(Leaving::Warned) && !self.unfinished() {
+                    effects.push(Effect::Quit);
+                }
+                effects
+            }
+            Message::Loaded(Err(why)) | Message::Issue(_, Err(why)) => {
+                self.message = Some(why);
+                Vec::new()
+            }
+            Message::Issue(number, Ok(detail)) => {
+                // The person may have gone on in the meantime.
+                if self.subject() == Some(Item::Issue(number)) {
+                    if detail.is_none() {
+                        self.message = Some("this issue does not exist any more".into());
+                    }
+                    let link = self.link_number();
+                    self.detail = detail;
+                    // The chosen name stays chosen, also when another one has come before it.
+                    let place = link.and_then(|number| self.links().iter().position(|other| *other == number));
+                    if let Some(opened) = self.opened.last_mut() {
+                        opened.link = place;
+                    }
+                    return self.evidence();
+                }
+                Vec::new()
+            }
+            Message::Edited(result) => {
+                self.message = Some(result.unwrap_or_else(|why| why).trim().to_owned());
+                self.returned();
+                vec![self.load(true)]
+            }
+            Message::Fetched(result) => {
+                self.fetching = false;
+                // What others did before the screen was opened is on it now.
+                if !std::mem::replace(&mut self.fetched, true) {
+                    self.waited = None;
+                }
+                self.message = Some(result.unwrap_or_else(|why| why)).filter(|said| !said.is_empty()).or(self.message.take());
+                let mut effects = self.leave();
+                effects.push(self.load(true));
+                effects
+            }
+            Message::Unused => {
+                self.unused = true;
+                Vec::new()
+            }
+        }
+    }
+
+    /// The person was somewhere else, so the time to think again about a decision begins anew.
+    pub fn returned(&mut self) {
+        (self.due, self.left) = (None, None);
+    }
+
+    fn load(&self, anew: bool) -> Effect {
+        Effect::Load { anew, split: self.split, filter: self.filter.clone() }
+    }
+
+    fn link_number(&self) -> Option<u64> {
+        self.links().get(self.opened.last()?.link?).copied()
+    }
+
+    /// Asks for what the page needs and the lists do not have.
+    fn look(&self) -> Vec<Effect> {
+        match self.subject() {
+            Some(Item::Issue(number)) => vec![Effect::Issue(number)],
+            _ => Vec::new(),
+        }
+    }
+
+    fn act(&mut self, act: Act) -> Vec<Effect> {
+        let page = self.height.saturating_sub(1).max(1);
+        match act {
+            Act::Quit => {
+                // Once more means it.
+                self.leaving = Some(if self.leaving.is_some() { Leaving::Kept } else { Leaving::Stored });
+                return self.leave();
+            }
+            Act::Leave => {
+                self.leaving = Some(Leaving::Kept);
+                return self.leave();
+            }
+            Act::Accept => return self.accept(),
+            Act::SendBack => return self.send_back(),
+            Act::Answer => return self.answer(),
+            Act::Sort => return self.sort(),
+            Act::TakeBack => return self.take_back(),
+            Act::SendNow => return self.send_now(),
+            Act::Hold => {
+                self.hold = !self.hold;
+                self.wanted = false;
+                self.message = Some(if self.hold { "decisions are held until S" } else { "decisions are sent by themselves again" }.into());
+            }
+            Act::Commands => self.over = Some((Over::Commands, 0)),
+            Act::Enter => return self.enter(),
+            Act::Confirm => {
+                if let Some(Dialog::Points { own, row, .. }) = &mut self.dialog
+                    && let Some((.., checked)) = own.get_mut(*row)
+                {
+                    *checked = !*checked;
+                } else {
+                    self.toggle();
+                }
+            }
+            Act::NewLine => {
+                if let Some(Dialog::Write { input, .. }) = &mut self.dialog {
+                    decide::paste(input, "\n");
+                }
+            }
+            Act::Close => return self.close(),
+            Act::Mark => return self.mark(),
+            Act::Clear => self.selected.clear(),
+            Act::Plan(what) => return self.plan(what),
+            Act::Raise => return self.shift(true),
+            Act::Lower => return self.shift(false),
+            Act::New => return self.begin_new(),
+            Act::Copy => return self.copy(),
+            Act::Document => return self.document(),
+            Act::Release => return self.release(),
+            Act::Filter => self.write(Vec::new(), What::Filter),
+            Act::Board => return self.switch_board(),
+            Act::Left => return self.across(-1),
+            Act::Right => return self.across(1),
+            Act::Suspend => return vec![Effect::Suspend],
+            Act::Refresh if self.fetching => {}
+            Act::Refresh => {
+                self.fetching = true;
+                return vec![Effect::Fetch];
+            }
+            Act::Help => self.over = Some((Over::Help, 0)),
+            Act::Back if self.over.is_some() => self.over = None,
+            Act::Back => {
+                self.opened.pop();
+                return self.look();
+            }
+            Act::View(view) => {
+                self.view = view;
+                // What cannot be seen is not to be changed in passing.
+                self.selected.clear();
+                self.opened.clear();
+                return self.look();
+            }
+            Act::Split => {
+                self.split = match self.split {
+                    Split::State => Split::Milestone,
+                    Split::Milestone if self.shown.as_ref().is_some_and(|shown| !shown.tracker.sprints().is_empty()) => Split::Sprint,
+                    Split::Milestone | Split::Sprint => Split::Step,
+                    Split::Step => Split::Priority,
+                    Split::Priority => Split::Hand,
+                    Split::Hand => Split::State,
+                };
+                self.show_work();
+                return vec![self.load(false)];
+            }
+            Act::Edit => match self.subject() {
+                Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
+                Some(Item::Milestone(_)) => self.message = Some("a milestone has no text to edit here. trk milestone M1 --description changes it".into()),
+                None => {}
+            },
+            Act::Open => {
+                let subject = match self.opened.last() {
+                    Some(opened) => opened.link.and_then(|link| self.links().get(link).copied()).map(Item::Issue),
+                    None => self.subject(),
+                };
+                if let Some(item) = subject {
+                    self.opened.push(Opened { item, scroll: 0, link: None });
+                    return self.look();
+                }
+            }
+            Act::NextLink => self.link(1),
+            Act::PreviousLink => self.link(-1),
+            Act::Down => return self.go(1),
+            Act::Up => return self.go(-1),
+            Act::PageDown => return self.go(page as isize),
+            Act::PageUp => return self.go(-(page as isize)),
+            Act::First => return self.go(isize::MIN),
+            Act::Last => return self.go(isize::MAX),
+        }
+        Vec::new()
+    }
+
+    fn link(&mut self, step: isize) {
+        let count = self.links().len();
+        let Some(opened) = self.opened.last_mut().filter(|_| count > 0) else { return };
+        opened.link = Some(match opened.link {
+            None if step > 0 => 0,
+            None => count - 1,
+            Some(now) => (now as isize + step).rem_euclid(count as isize) as usize,
+        });
+    }
+
+    /// Moves the chosen row, or scrolls the text that has the keys.
+    fn go(&mut self, by: isize) -> Vec<Effect> {
+        let moved = |now: usize, last: usize| (now as isize).saturating_add(by).clamp(0, last as isize) as usize;
+        let last = self.length.saturating_sub(self.height);
+        if let Some((_, scroll)) = &mut self.over {
+            *scroll = moved(*scroll, last);
+            return Vec::new();
+        }
+        match &mut self.dialog {
+            Some(Dialog::Points { own, row, .. }) => {
+                *row = moved(*row, own.len().saturating_sub(1));
+                return Vec::new();
+            }
+            Some(dialog @ (Dialog::Choose { .. } | Dialog::Check { .. })) => {
+                let last = dialog.visible().len().saturating_sub(1);
+                if let Dialog::Choose { row, .. } | Dialog::Check { row, .. } = dialog {
+                    *row = moved(*row, last);
+                }
+                return Vec::new();
+            }
+            _ => {}
+        }
+        if let Some(opened) = self.opened.last_mut() {
+            opened.scroll = moved(opened.scroll, last);
+            opened.link = None;
+            return Vec::new();
+        }
+        let items = self.items();
+        if items.is_empty() {
+            return Vec::new();
+        }
+        self.chosen[self.view] = Some(items[moved(self.place_of(&items), items.len() - 1)]);
+        self.look()
+    }
+
+    /// The issue that a key is about, with what can be done with it. On a page it is that one, in a list the chosen row.
+    fn about(&self) -> Option<&Row> {
+        let Some(Item::Issue(number)) = self.subject() else { return None };
+        // An issue with two questions has two rows, and the chosen one is meant.
+        let place = self.items().iter().take(self.row()).filter(|(item, _)| matches!(item, Item::Issue(_))).count();
+        let row = if self.opened.is_empty() { self.rows().get(place).copied() } else { None };
+        row.or_else(|| self.detail.iter().map(|detail| &detail.row).find(|row| row.issue.number == number))
+    }
+
+    pub fn collected(&self) -> &[Collected] {
+        self.shown.as_ref().map_or(&[], |shown| &shown.collected)
+    }
+
+    pub fn leaves(&self) -> Left {
+        Left { decisions: self.collected().len(), running: self.running }
+    }
+
+    fn waiting(&self) -> bool {
+        self.collected().iter().any(|one| one.standing == Standing::Waiting && one.screen == self.screen)
+    }
+
+    /// Why this cannot be done now, in words for somebody at a screen.
+    fn refuse(&mut self, reason: &Reason, number: u64) {
+        let Some(shown) = &self.shown else { return };
+        let (tracker, name) = (&shown.tracker, shown.tracker.name(number));
+        self.message = Some(match reason {
+            Reason::NotFinished => format!("nobody has handed {name} over yet"),
+            Reason::NothingAsked => format!("{name} has no open question"),
+            Reason::NotClaimed => format!("nobody works on {name}"),
+            Reason::OpenPoints(_) => format!("{name} has open points"),
+            Reason::Obstacle(Obstacle::Held { member, .. }) => format!("{member} works on {name}. trk release {number} would end that"),
+            Reason::Obstacle(Obstacle::Question(question)) => format!("question {question} of {name} needs its answer first: r"),
+            Reason::Obstacle(Obstacle::PartOf(batch)) => format!("{name} is decided with its batch {}", tracker.name(*batch)),
+            Reason::Obstacle(other) => other.text(tracker, number, 3),
+        });
+    }
+
+    /// What is shown of an issue is from before the decision that is on its way, and a second one would be bound to that and refused.
+    fn is_free(&mut self, number: u64) -> bool {
+        let sent = self.collected().iter().any(|one| one.decision.issue == Some(number) && one.standing == Standing::Sent);
+        if let Some(shown) = self.shown.as_ref().filter(|_| sent) {
+            self.message = Some(format!("the last decision about {} is still on its way. Try again when it is stored", shown.tracker.name(number)));
+        }
+        !sent
+    }
+
+    /// The meant issues if this can be done with each of them. Otherwise it is said why not, and nothing is decided.
+    fn can(&mut self, action: Action) -> Option<Vec<Row>> {
+        let rows = self.meant();
+        for row in &rows {
+            if !self.is_free(row.issue.number) {
+                return None;
+            }
+            if let Some(Err(reason)) = row.can.get(&action) {
+                self.refuse(reason, row.issue.number);
+                return None;
+            }
+        }
+        Some(rows).filter(|rows| !rows.is_empty())
+    }
+
+    /// The one meant issue, for what cannot be done with several at once.
+    fn single(&mut self) -> Option<Row> {
+        let mut rows = self.meant();
+        if rows.len() > 1 {
+            self.message = Some("this goes one issue at a time. Esc selects none".into());
+            return None;
+        }
+        rows.pop()
+    }
+
+    /// Goes to the work. What was selected in another list cannot be seen there.
+    fn show_work(&mut self) {
+        if self.view != 2 {
+            self.selected.clear();
+        }
+        self.view = 2;
+    }
+
+    fn accept(&mut self) -> Vec<Effect> {
+        let mut rows = self.meant();
+        if let [row] = rows.as_mut_slice()
+            && let Some(Err(Reason::OpenPoints(open))) = row.can.get(&Action::Accept)
+        {
+            let number = row.issue.number;
+            if self.is_free(number) {
+                let own = open.iter().filter(|(one, _)| *one == number).flat_map(|(_, points)| points).map(|(mark, text)| (*mark, text.clone(), false));
+                let parts = open.iter().filter(|(one, _)| *one != number).cloned().collect();
+                self.dialog = Some(Dialog::Points { own: own.collect(), parts, row: 0 });
+                self.asked_about = vec![row.issue.clone()];
+            }
+            return Vec::new();
+        }
+        let (Some(rows), Some(shown)) = (self.can(Action::Accept), &self.shown) else { return Vec::new() };
+        let decided = rows.iter().map(|row| (Matter::State, decide::accept(&shown.tracker, &row.issue, &[]))).collect();
+        self.collect(decided, Vec::new())
+    }
+
+    fn send_back(&mut self) -> Vec<Effect> {
+        if let Some(rows) = self.can(Action::SendBack) {
+            self.write(rows.into_iter().map(|row| row.issue).collect(), What::SendBack);
+        }
+        Vec::new()
+    }
+
+    fn answer(&mut self) -> Vec<Effect> {
+        let rows = self.meant();
+        let [row] = rows.as_slice() else {
+            if !rows.is_empty() {
+                self.message = Some("each question needs an answer of its own. Esc selects none".into());
+            }
+            return Vec::new();
+        };
+        let (row, number) = (row.clone(), row.issue.number);
+        if let Some(asked) = row.asks.as_ref().filter(|_| Self::is_document(&row)) {
+            self.message = Some(format!("write its status into {}", asked.name));
+            return Vec::new();
+        }
+        let mine: Vec<_> = self.collected().iter().filter(|one| one.decision.issue == Some(number) && !matches!(one.standing, Standing::Refused(_))).collect();
+        let open = |question: usize| !mine.iter().any(|one| decide::answers(&one.decision, question));
+        let asked: Vec<usize> =
+            row.issue.questions().iter().enumerate().filter(|(_, question)| question.answers.is_empty()).map(|(index, _)| index + 1).collect();
+        let first = row.asks.as_ref().and_then(|asked| asked.question).filter(|question| asked.contains(question));
+        match first.into_iter().chain(row.issue.blocking_question()).chain(asked.iter().copied()).find(|question| open(*question)) {
+            Some(question) => self.write(vec![row.issue], What::Answer(question)),
+            None if asked.is_empty() && row.may(Action::Answer) => {
+                if self.is_free(number) {
+                    self.write(vec![row.issue], What::GoOn);
+                }
+            }
+            None if asked.is_empty() => self.refuse(&Reason::NothingAsked, number),
+            None => self.message = Some("it is answered. u takes the answer back".into()),
+        }
+        Vec::new()
+    }
+
+    fn sort(&mut self) -> Vec<Effect> {
+        if let Some(rows) = self.can(Action::Move)
+            && let Some(shown) = &self.shown
+        {
+            let waits = rows.iter().all(|row| row.asks.is_some());
+            let handed_over = rows.iter().any(|row| !matches!(row.can.get(&Action::Accept), Some(Err(Reason::NotFinished))));
+            let issues: Vec<Issue> = rows.into_iter().map(|row| row.issue).collect();
+            self.dialog = Some(Dialog::choose(Pick::State, decide::states(&shown.tracker, &issues, (waits, handed_over))));
+            self.asked_about = issues;
+        }
+        Vec::new()
+    }
+
+    fn write(&mut self, about: Vec<Issue>, what: What) {
+        let draft = what.place(&about).and_then(|place| self.drafts.get(&place).cloned());
+        let input = Input::new(draft.unwrap_or_else(|| Self::proposal(&about, &what)));
+        self.dialog = Some(Dialog::Write { what, input, wrong: None });
+        self.asked_about = about;
+    }
+
+    fn enter(&mut self) -> Vec<Effect> {
+        let Some(shown) = &self.shown else { return Vec::new() };
+        let tracker = &shown.tracker;
+        let done = match self.dialog.clone() {
+            None => Ok(Vec::new()),
+            Some(Dialog::Choose { .. } | Dialog::Check { .. }) => Ok(self.chosen()),
+            Some(Dialog::Sure { order, .. }) => Ok(self.run(order)),
+            Some(Dialog::Write { what: What::Filter, input, .. }) => {
+                self.filter = input.value().trim().to_owned();
+                (self.dialog, self.view) = (None, 2);
+                self.selected.clear();
+                self.opened.clear();
+                Ok(vec![self.load(false)])
+            }
+            Some(Dialog::Write { what: What::Document(question), input, .. }) => match (input.value().trim(), self.asked_about.first()) {
+                ("", _) | (_, None) => Err("It needs a file. Esc closes this".into()),
+                (path, Some(issue)) => Ok(self.run(Order::Document { issue: issue.number, question, path: path.to_owned() })),
+            },
+            Some(Dialog::Write { what: what @ (What::Title | What::Text | What::Points), input, .. }) => self.written_new(&what, input.value()),
+            Some(Dialog::Write { what, input, .. }) => {
+                let matter = |one: Decided| (decide::matter(&one), one);
+                let entries = self.asked_about.iter().map(|issue| what.entry(tracker, issue, input.value()).map(matter));
+                entries.collect::<Result<Vec<_>, _>>().map(|decided| {
+                    let place = what.place(&self.asked_about);
+                    self.dialog = None;
+                    self.collect(decided, place.map(|place| (place, input.value().to_owned())).into_iter().collect())
+                })
+            }
+            Some(Dialog::Points { own, parts, .. }) => {
+                let met: Vec<_> = own.iter().filter(|(.., checked)| *checked).map(|(mark, ..)| *mark).collect();
+                let Some(issue) = self.asked_about.first() else { return Vec::new() };
+                if met.len() == own.len() && parts.is_empty() {
+                    let decided = decide::accept(tracker, issue, &met);
+                    self.dialog = None;
+                    Ok(self.collect(vec![(Matter::State, decided)], Vec::new()))
+                } else if tracker.families.strict {
+                    Err("In this project each point has to be met before work is accepted".into())
+                } else {
+                    let issue = issue.clone();
+                    Ok(self.next_question(vec![issue], What::Despite(met)))
+                }
+            }
+        };
+        done.unwrap_or_else(|why| {
+            match &mut self.dialog {
+                Some(Dialog::Write { wrong, .. }) => *wrong = Some(why),
+                _ => self.message = Some(why),
+            }
+            Vec::new()
+        })
+    }
+
+    fn next_undecided(&mut self, decided: &[Decided]) -> Vec<Effect> {
+        let Some(shown) = &self.shown else { return Vec::new() };
+        let known: Vec<&Decided> =
+            shown.collected.iter().filter(|one| !matches!(one.standing, Standing::Refused(_))).map(|one| &one.decision).chain(decided).collect();
+        let is_open = |row: &Row| {
+            let about = known.iter().filter(|one| one.issue == Some(row.issue.number));
+            let question = row.asks.as_ref().filter(|asked| asked.kind != Waits::Document).and_then(|asked| asked.question);
+            !about.into_iter().any(|one| question.map_or_else(|| decide::about_state(one), |question| decide::answers(one, question)))
+        };
+        let rows: Vec<bool> = shown.decisions.sections.iter().flat_map(|section| &section.rows).map(is_open).collect();
+        let now = self.row();
+        let next = (now + 1..rows.len()).chain(0..now).find(|place| rows[*place]);
+        if let Some(next) = next {
+            self.chosen[self.view] = self.items().get(next).copied();
+        }
+        self.look()
+    }
+
+    fn take_back(&mut self) -> Vec<Effect> {
+        if !self.storing.is_empty() {
+            self.message = Some("the last decision is just being kept. Press u again".into());
+            return Vec::new();
+        }
+        let subject = self.subject();
+        let mine = |one: &&Collected| subject == one.decision.issue.map(Item::Issue);
+        let free = |one: &&Collected| one.standing != Standing::Sent;
+        let last = self.collected().iter().rev().filter(free);
+        let found = last.clone().find(mine).or_else(|| last.clone().find(|one| one.screen == self.screen || matches!(one.standing, Standing::Refused(_))));
+        let Some(shown) = &self.shown else { return Vec::new() };
+        if let Some(one) = found {
+            let name = one.decision.issue.map_or_else(|| "the new issue".into(), |number| shown.tracker.name(number));
+            let (number, words) = (one.number, format!("{name} → {}", decide::words(&shown.tracker, &one.decision)));
+            self.storing.push_back(Storing { takes: Some((number, words)), texts: Vec::new() });
+            return vec![Effect::Decide { instead_of: vec![number], decided: Vec::new(), texts: Vec::new() }];
+        }
+        if self.collected().is_empty() {
+            return self.undo();
+        }
+        let sent = self.collected().iter().any(|one| one.standing == Standing::Sent);
+        let why = if sent { "it is on its way and cannot be taken back now" } else { "choose the issue whose decision is to be taken back" };
+        self.message = Some(why.into());
+        Vec::new()
+    }
+
+    fn send_now(&mut self) -> Vec<Effect> {
+        self.hold = false;
+        self.problem = None;
+        if self.sending || self.fetching || !self.storing.is_empty() {
+            // They go with the next tick after it.
+            (self.wanted, self.later) = (true, false);
+            return Vec::new();
+        }
+        if !self.collected().iter().any(|one| !matches!(one.standing, Standing::Refused(_))) {
+            self.message = Some(
+                if self.collected().is_empty() { "there is nothing to send" } else { "a refused decision has to be made again, or u takes it back" }.into(),
+            );
+            return Vec::new();
+        }
+        self.sending = true;
+        vec![Effect::Send { all: true }]
+    }
+
+    /// Asked all the time. Sends what was decided here five seconds after the last key, and what may have been lost on its way earlier.
+    pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
+        let kept = self.keep_in_time(now);
+        kept.into_iter().chain(self.send_in_time(now)).collect()
+    }
+
+    fn send_in_time(&mut self, now: Instant) -> Vec<Effect> {
+        self.left = None;
+        let unknown = self.collected().iter().any(|one| one.standing == Standing::Sent);
+        let free = !self.sending && self.storing.is_empty() && self.dialog.is_none();
+        // What is asked for goes into a queue behind a fetch, and until its turn the person may have held everything or decided more.
+        if free && !self.fetching && self.wanted && !self.later {
+            self.wanted = false;
+            // What it was about may have gone with the request before it.
+            return if self.collected().iter().any(|one| !matches!(one.standing, Standing::Refused(_))) { self.send_now() } else { Vec::new() };
+        }
+        let quiet = free && !self.hold && !self.unused;
+        if !quiet || !(unknown || self.waiting()) {
+            self.due = None;
+            return Vec::new();
+        }
+        // Without a connection it is tried again now and then, not all the time.
+        let pause = if self.problem.is_some() { MINUTE } else { THINK };
+        let due = *self.due.get_or_insert(now + pause);
+        if now >= due && !self.fetching {
+            (self.due, self.sending, self.later) = (None, true, false);
+            return vec![Effect::Send { all: std::mem::take(&mut self.wanted) }];
+        }
+        self.left = Some(due.saturating_duration_since(now).as_secs() + 1);
+        Vec::new()
+    }
+
+    /// Remembers what has come to wait for this person since the last look.
+    fn notice(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let rows = shown.decisions.sections.iter().flat_map(|section| &section.rows);
+        let asked: Vec<_> = rows.filter_map(|row| row.asks.as_ref()).map(|asked| (format!("{:?} {}", asked.kind, asked.name), asked)).collect();
+        if let Some(before) = &self.waited {
+            let new = asked.iter().filter(|(key, asked)| asked.calls && !before.contains(key));
+            self.news.extend(new.map(|(_, asked)| asked.name.clone()));
+        }
+        self.waited = Some(asked.into_iter().map(|(key, _)| key).collect());
+    }
+
+    /// Whether to call the person now. Several arrivals are one call.
+    pub fn calls(&mut self, now: Instant) -> bool {
+        let early = self.called.is_some_and(|called| now.saturating_duration_since(called) < CALLS_APART);
+        if self.news.is_empty() || early {
+            return false;
+        }
+        self.called = Some(now);
+        let news = std::mem::take(&mut self.news);
+        let more = if news.len() > 3 { format!(" and {} more", news.len() - 3) } else { String::new() };
+        self.message = Some(format!("new for you: {}{more}", news[..news.len().min(3)].join(", ")));
+        true
+    }
+
+    fn sent(&mut self, result: Result<Option<Delivery>, String>) -> Vec<Effect> {
+        self.sending = false;
+        self.problem = None;
+        let going = self.leaving.take();
+        // Asked for before it was known that something is wrong.
+        self.wanted &= matches!(result, Ok(None | Some(Delivery { sent: Sent::Stored(_), .. })));
+        let several = |count: usize| if count == 1 { "1 decision".into() } else { format!("{count} decisions") };
+        match result {
+            // Another screen is at it, or it has just stored them. Then the next look shows that nothing is left.
+            Ok(None) if going.is_some() => {
+                self.leaving = Some(Leaving::Warned);
+                self.message = Some("another screen is sending. This closes when all is stored, and q again closes it at once".into());
+            }
+            Ok(None) => self.message = Some("another screen is sending, so this waits for it".into()),
+            Ok(Some(Delivery { sent: Sent::Stored(created), decisions })) => {
+                if let Some(shown) = &mut self.shown {
+                    shown.collected.retain(|one| !decisions.iter().any(|stored| stored.number == one.number));
+                }
+                let names: Vec<_> = created.iter().filter_map(|(_, number)| Some(self.shown.as_ref()?.tracker.name(*number))).collect();
+                let new = if names.is_empty() { String::new() } else { format!(", new: {}", names.join(", ")) };
+                self.message = Some(format!("{} stored{new}. c shows the commands", several(decisions.len())));
+                self.stored = decisions;
+                for one in &mut self.stored {
+                    let number = created.iter().find(|(decision, _)| *decision == one.number).map(|(_, issue)| *issue);
+                    one.decision.issue = one.decision.issue.or(number);
+                }
+                self.own = self.stored.iter().filter_map(|one| one.decision.issue).collect();
+                self.leaving = going;
+            }
+            Ok(Some(Delivery { sent: Sent::Refused(why, at_fault), .. })) => {
+                // Nothing goes by itself now, because the person may want to see first what has changed.
+                self.hold = true;
+                let first = at_fault.first().map_or(why, |(_, why)| why.clone());
+                self.message = Some(format!("nothing was stored: {first}. S sends the others"));
+            }
+            Ok(Some(Delivery { sent: Sent::NotSent(why), .. })) | Err(why) => {
+                self.message = Some(format!("not sent, it is tried again: {why}"));
+                self.problem = Some(why);
+            }
+            Ok(Some(Delivery { sent: Sent::Unknown(why), .. })) => {
+                self.message = Some(format!("nobody knows yet whether it has arrived, so it is asked again: {why}"));
+                self.problem = Some(why);
+            }
+        }
+        if going.is_some() && self.leaving.is_none() {
+            self.leaving = Some(Leaving::Warned);
+            self.message = self.message.take().map(|said| said + ". q again closes this and keeps it here");
+        }
+        let mut effects = if self.leaving == Some(Leaving::Warned) { Vec::new() } else { self.leave() };
+        effects.push(self.load(false));
+        effects
+    }
+
+    /// Whether something that was decided here is not stored, or may not be.
+    fn unfinished(&self) -> bool {
+        self.collected().iter().any(|one| one.standing == Standing::Sent || one.screen == self.screen)
+    }
+
+    /// Goes on with leaving, if that was asked for and nothing holds it up.
+    fn leave(&mut self) -> Vec<Effect> {
+        let Some(leaving) = self.leaving else { return Vec::new() };
+        if !self.storing.is_empty() || self.keeping > 0 {
+            return Vec::new();
+        }
+        let open = self.unfinished();
+        match leaving {
+            Leaving::Kept => return vec![Effect::Quit],
+            _ if self.running.is_some() => self.message = Some("it is being stored, then this closes. q again closes it at once".into()),
+            Leaving::Stored | Leaving::Warned if !open => return vec![Effect::Quit],
+            Leaving::Stored if self.sending => self.message = Some("it is being sent, then this closes. q again closes it at once".into()),
+            Leaving::Stored if self.waiting() && !self.hold && self.problem.is_none() => {
+                self.message = Some("it is being sent, then this closes. q again closes it at once".into());
+                if self.fetching {
+                    return Vec::new();
+                }
+                self.sending = true;
+                return vec![Effect::Send { all: false }];
+            }
+            Leaving::Stored | Leaving::Warned => {
+                self.leaving = Some(Leaving::Warned);
+                self.message = Some("not everything is stored. S sends it, q again closes this and keeps it here".into());
+            }
+        }
+        Vec::new()
+    }
+
+    /// Commits are read once, and again for work that was handed over later, that waited for finished work or that goes on beside other work.
+    fn evidence(&mut self) -> Vec<Effect> {
+        let Some(detail) = &self.detail else { return Vec::new() };
+        let row = &detail.row;
+        let finished = row.may(Action::SendBack) || row.issue.state == state::DONE || detail.delivered().next().is_some();
+        // Two that work at the same time can change the same files.
+        let beside = row.issue.run().is_some() && self.shown.iter().any(|shown| shown.begun().iter().any(|other| other.number != row.issue.number));
+        let key = (row.issue.number, row.issue.runs.last().and_then(|run| run.ended));
+        if !(finished || beside) || !self.asked.insert(key) {
+            return Vec::new();
+        }
+        vec![Effect::Commits]
+    }
+}

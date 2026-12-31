@@ -1,0 +1,228 @@
+//! The one table of keys. Behavior, footer and help come from it, so none of them can promise something else (UI-08).
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+/// Where the person is. A key can mean something in one place and nothing in another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    List,
+    /// The same rows in columns.
+    Board,
+    Issue,
+    Help,
+    /// A text is being written. What is not in the table goes into it.
+    Write,
+    /// The open points of finished work.
+    Points,
+    /// One of several.
+    Choose,
+    /// Any of several.
+    Check,
+    /// Something that is stored at once.
+    Sure,
+}
+
+/// What is planned about an issue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plan {
+    Priority,
+    Labels,
+    Milestone,
+    Sprint,
+    Owner,
+    Blockers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Accept,
+    SendBack,
+    Answer,
+    Sort,
+    Plan(Plan),
+    Raise,
+    Lower,
+    Mark,
+    Clear,
+    New,
+    Copy,
+    Document,
+    Release,
+    Filter,
+    Board,
+    Left,
+    Right,
+    TakeBack,
+    SendNow,
+    Hold,
+    Commands,
+    Confirm,
+    Enter,
+    NewLine,
+    Close,
+    View(usize),
+    Down,
+    Up,
+    PageDown,
+    PageUp,
+    First,
+    Last,
+    Open,
+    NextLink,
+    PreviousLink,
+    Back,
+    Split,
+    Edit,
+    Refresh,
+    Help,
+    Suspend,
+    Quit,
+    /// At once, whatever has not been sent.
+    Leave,
+}
+
+pub struct Binding {
+    keys: &'static [(KeyCode, KeyModifiers)],
+    pub at: &'static [Place],
+    pub act: Act,
+    /// How the key is written.
+    pub sign: &'static str,
+    pub words: &'static str,
+    /// Also in the footer. The help has all of them.
+    pub foot: bool,
+}
+
+const NONE: KeyModifiers = KeyModifiers::NONE;
+const CONTROL: KeyModifiers = KeyModifiers::CONTROL;
+const EVERYWHERE: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help];
+const ALL: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help, Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure];
+const PAGES: &[Place] = &[Place::List, Place::Board, Place::Issue];
+const LISTS: &[Place] = &[Place::List, Place::Board];
+const DIALOGS: &[Place] = &[Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure];
+/// Every place with its title in the help.
+pub const PLACES: [(Place, &str); 9] = [
+    (Place::List, "In a list"),
+    (Place::Board, "On the board, besides"),
+    (Place::Issue, "On an opened page"),
+    (Place::Write, "While you write"),
+    (Place::Points, "With open points"),
+    (Place::Choose, "While you choose"),
+    (Place::Check, "While you choose several"),
+    (Place::Sure, "Before something is stored at once"),
+    (Place::Help, "Here"),
+];
+
+macro_rules! key {
+    ($at:expr, $act:expr, $sign:expr, $words:expr, $foot:expr, $($key:expr),+) => {
+        Binding { keys: &[$($key),+], at: $at, act: $act, sign: $sign, words: $words, foot: $foot }
+    };
+}
+
+pub const KEYS: &[Binding] = &[
+    key!(PAGES, Act::Accept, "a", "accept", true, (KeyCode::Char('a'), NONE)),
+    key!(PAGES, Act::SendBack, "b", "send back", true, (KeyCode::Char('b'), NONE)),
+    key!(PAGES, Act::Answer, "r", "answer", true, (KeyCode::Char('r'), NONE)),
+    key!(PAGES, Act::Sort, "s", "sort: into another state", true, (KeyCode::Char('s'), NONE)),
+    key!(LISTS, Act::Mark, "Space", "choose several, the next key means all of them", false, (KeyCode::Char(' '), NONE)),
+    key!(LISTS, Act::Clear, "Esc", "only the marked row again", false, (KeyCode::Esc, NONE)),
+    key!(PAGES, Act::New, "n", "new issue", true, (KeyCode::Char('n'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Priority), "p", "priority", false, (KeyCode::Char('p'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Labels), "l", "labels", false, (KeyCode::Char('l'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Milestone), "m", "milestone or project", false, (KeyCode::Char('m'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Sprint), "t", "sprint", false, (KeyCode::Char('t'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Owner), "o", "who is to work on it", false, (KeyCode::Char('o'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Blockers), "w", "what it waits for", false, (KeyCode::Char('w'), NONE)),
+    key!(
+        LISTS,
+        Act::Raise,
+        "K",
+        "up in an order by hand",
+        false,
+        (KeyCode::Char('K'), KeyModifiers::SHIFT),
+        (KeyCode::Char('K'), NONE),
+        (KeyCode::Up, KeyModifiers::ALT)
+    ),
+    key!(
+        LISTS,
+        Act::Lower,
+        "J",
+        "down in an order by hand",
+        false,
+        (KeyCode::Char('J'), KeyModifiers::SHIFT),
+        (KeyCode::Char('J'), NONE),
+        (KeyCode::Down, KeyModifiers::ALT)
+    ),
+    key!(PAGES, Act::Copy, "y", "copy the command for an agent", false, (KeyCode::Char('y'), NONE)),
+    key!(PAGES, Act::Document, "d", "propose its last answer as a decision", false, (KeyCode::Char('d'), NONE)),
+    key!(PAGES, Act::Release, "x", "end the claim of somebody", false, (KeyCode::Char('x'), NONE)),
+    key!(PAGES, Act::TakeBack, "u", "take back", true, (KeyCode::Char('u'), NONE)),
+    key!(PAGES, Act::SendNow, "S", "send all decisions now", false, (KeyCode::Char('S'), KeyModifiers::SHIFT), (KeyCode::Char('S'), NONE)),
+    key!(PAGES, Act::Hold, "H", "hold them until S", false, (KeyCode::Char('H'), KeyModifiers::SHIFT), (KeyCode::Char('H'), NONE)),
+    key!(PAGES, Act::Commands, "c", "the same as commands", false, (KeyCode::Char('c'), NONE)),
+    key!(&[Place::Write], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
+    // The last one is what terminals without an Alt key send for it.
+    key!(&[Place::Write], Act::NewLine, "Alt-Enter", "new line", true, (KeyCode::Enter, KeyModifiers::ALT), (KeyCode::Char('j'), CONTROL)),
+    key!(&[Place::Points], Act::Confirm, "Space", "I have checked it", true, (KeyCode::Char(' '), NONE)),
+    key!(&[Place::Points], Act::Enter, "Enter", "accept", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Choose], Act::Enter, "Enter", "choose, letters search", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Check], Act::Confirm, "Space", "yes or no, letters search", true, (KeyCode::Char(' '), NONE)),
+    key!(&[Place::Check], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Sure], Act::Enter, "Enter", "yes", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Choose, Place::Check], Act::Down, "↓", "next", false, (KeyCode::Down, NONE)),
+    key!(&[Place::Choose, Place::Check], Act::Up, "↑", "previous", false, (KeyCode::Up, NONE)),
+    key!(&[Place::Points], Act::Down, "↓ j", "next", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
+    key!(&[Place::Points], Act::Up, "↑ k", "previous", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
+    key!(DIALOGS, Act::Close, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('c'), CONTROL)),
+    key!(&[Place::List], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE), (KeyCode::Right, NONE)),
+    key!(&[Place::Board], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Board], Act::Left, "←", "the column before", true, (KeyCode::Left, NONE)),
+    key!(&[Place::Board], Act::Right, "→", "the next column", true, (KeyCode::Right, NONE)),
+    key!(&[Place::Issue], Act::Back, "Esc", "back", true, (KeyCode::Esc, NONE), (KeyCode::Left, NONE), (KeyCode::Backspace, NONE)),
+    key!(&[Place::Help], Act::Back, "Esc", "close this", true, (KeyCode::Esc, NONE), (KeyCode::Char('?'), NONE), (KeyCode::Char('q'), NONE)),
+    key!(&[Place::Issue], Act::NextLink, "Tab", "next issue named here", true, (KeyCode::Tab, NONE)),
+    key!(
+        &[Place::Issue],
+        Act::PreviousLink,
+        "Shift-Tab",
+        "previous issue named here",
+        false,
+        (KeyCode::BackTab, KeyModifiers::SHIFT),
+        (KeyCode::BackTab, NONE)
+    ),
+    key!(&[Place::Issue], Act::Open, "Enter", "open it", true, (KeyCode::Enter, NONE)),
+    key!(LISTS, Act::Down, "↓ j", "next", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
+    key!(LISTS, Act::Up, "↑ k", "previous", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
+    key!(&[Place::Issue, Place::Help], Act::Down, "↓ j", "scroll down", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
+    key!(&[Place::Issue, Place::Help], Act::Up, "↑ k", "scroll up", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
+    key!(EVERYWHERE, Act::PageDown, "PgDn", "a page down", false, (KeyCode::PageDown, NONE)),
+    key!(EVERYWHERE, Act::PageUp, "PgUp", "a page up", false, (KeyCode::PageUp, NONE)),
+    key!(EVERYWHERE, Act::First, "Home", "to the beginning", false, (KeyCode::Home, NONE)),
+    key!(EVERYWHERE, Act::Last, "End", "to the end", false, (KeyCode::End, NONE)),
+    key!(PAGES, Act::View(0), "1", "what waits for you", false, (KeyCode::Char('1'), NONE)),
+    key!(PAGES, Act::View(1), "2", "who works on what", false, (KeyCode::Char('2'), NONE)),
+    key!(PAGES, Act::View(2), "3", "the work", false, (KeyCode::Char('3'), NONE)),
+    key!(PAGES, Act::View(3), "4", "the milestones", false, (KeyCode::Char('4'), NONE)),
+    key!(LISTS, Act::Split, "g", "work by state, milestone, sprint, step, priority or order by hand", false, (KeyCode::Char('g'), NONE)),
+    key!(LISTS, Act::Filter, "/", "show only some work", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
+    key!(LISTS, Act::Board, "v", "work as a board, and back", false, (KeyCode::Char('v'), NONE)),
+    key!(PAGES, Act::Edit, "e", "the whole issue in your editor", true, (KeyCode::Char('e'), NONE)),
+    key!(PAGES, Act::Refresh, "R", "fetch what others have changed", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
+    key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
+    key!(ALL, Act::Suspend, "Ctrl-Z", "pause, fg brings it back", false, (KeyCode::Char('z'), CONTROL)),
+    key!(EVERYWHERE, Act::Leave, "Ctrl-C", "quit at once, what is not sent stays here", false, (KeyCode::Char('c'), CONTROL)),
+    key!(PAGES, Act::Quit, "q", "quit", true, (KeyCode::Char('q'), NONE)),
+];
+
+/// What this key does here.
+pub fn act(place: Place, key: KeyEvent) -> Option<Act> {
+    KEYS.iter().find(|binding| binding.at.contains(&place) && binding.keys.contains(&(key.code, key.modifiers))).map(|binding| binding.act)
+}
+
+pub fn at(place: Place) -> impl Iterator<Item = &'static Binding> {
+    KEYS.iter().filter(move |binding| binding.at.contains(&place))
+}
+
+impl Binding {
+    pub fn events(&self) -> impl Iterator<Item = KeyEvent> {
+        self.keys.iter().map(|(code, modifiers)| KeyEvent::new(*code, *modifiers))
+    }
+}

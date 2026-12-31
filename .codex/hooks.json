@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(resume|compact|fork)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel) && grep -F -- '- **Tracker remote**' \"$root/CLAUDE.md\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel) && exec python3 -I \"$root/scripts/scratchpad-size.py\" \"$root/target/scratch\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

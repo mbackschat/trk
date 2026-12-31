@@ -1,0 +1,157 @@
+//! Moving issues up and down in a list that people have ordered (UI-16).
+use super::{App, Effect, Shown, Storing};
+use crate::{
+    rules::{self, Within},
+    tracker::{Collected, Decided, Standing},
+    tui::decide,
+    work::Split,
+};
+use std::collections::BTreeSet;
+
+/// The issues of each section, as they stand on the screen.
+type Lists = Vec<Vec<u64>>;
+
+impl App {
+    /// Moves what is chosen by one place. While an earlier move is still being kept, this one waits for it, because it begins where that ends.
+    pub(super) fn shift(&mut self, up: bool) -> Vec<Effect> {
+        let sorted = match self.split {
+            Split::State => "by state",
+            Split::Milestone => "by milestone",
+            Split::Sprint => "by sprint",
+            Split::Step => "by step",
+            Split::Priority | Split::Hand => "",
+        };
+        if self.view != 2 {
+            self.message = Some("3 shows the work, and g there goes to the order by hand".into());
+            return Vec::new();
+        }
+        if !sorted.is_empty() {
+            self.message = Some(format!("this list is sorted {sorted}. g goes to an order by hand"));
+            return Vec::new();
+        }
+        let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
+        if numbers.is_empty() {
+            return Vec::new();
+        }
+        self.moves.push((numbers, up));
+        self.reorder()
+    }
+
+    /// Makes decisions of all moves that wait. Each moved issue has one, which names the issue above it, in the order of the list. So the whole
+    /// comes out the same when the request is stored, however often something was moved to and fro.
+    pub(super) fn reorder(&mut self) -> Vec<Effect> {
+        if self.moves.is_empty() || !self.storing.is_empty() {
+            return Vec::new();
+        }
+        let moves = std::mem::take(&mut self.moves);
+        let (Some(within), Some(shown)) = (self.split.within(), &self.shown) else { return Vec::new() };
+        let name = |numbers: &[u64]| crate::tui::draw::names(&shown.tracker, numbers);
+        let (own, others): (Vec<&Collected>, Vec<_>) = shown
+            .collected
+            .iter()
+            .filter(|one| decide::moved(&one.decision).is_some() && !matches!(one.standing, Standing::Refused(_)))
+            .partition(|one| decide::moved(&one.decision) == Some(within));
+        if own.iter().any(|one| one.standing == Standing::Sent) {
+            self.message = Some("the last order is still on its way. Try again when it is stored".into());
+            return Vec::new();
+        }
+        let mut lists = lists(shown);
+        let mut moved: BTreeSet<u64> = own.iter().filter_map(|one| one.decision.issue).collect();
+        let mut why = None;
+        for (numbers, up) in &moves {
+            if others.iter().any(|one| one.decision.issue.is_some_and(|number| numbers.contains(&number))) {
+                why = Some(format!("{} also has a new place in the other order. S sends that first", name(numbers)));
+                continue;
+            }
+            match step(&mut lists, numbers, *up) {
+                Ok(true) => moved.extend(numbers),
+                Ok(false) if within == Within::Priority => {
+                    let end = if *up { "first" } else { "last" };
+                    why = Some(format!("{} is the {end} of its priority already. p changes the priority", name(numbers)));
+                }
+                Ok(false) => {}
+                Err(()) => why = Some(format!("{} have different priorities, so they have no order among each other. p changes that", name(numbers))),
+            }
+        }
+        let decided = decisions(&lists, &moved, within, &base(shown, within));
+        // Of one that is not shown at the moment, nothing is known here.
+        let shows = |one: &&&Collected| one.decision.issue.is_some_and(|number| lists.iter().flatten().any(|n| *n == number));
+        let instead_of: Vec<u64> = own.iter().filter(shows).map(|one| one.number).collect();
+        let before: Vec<&Decided> = own.iter().filter(shows).map(|one| &one.decision).collect();
+        let same = before.iter().map(|one| &one.row).eq(decided.iter().map(|one| &one.row));
+        self.message = why;
+        if same {
+            return Vec::new();
+        }
+        self.storing.push_back(Storing::default());
+        self.later = self.wanted;
+        self.problem = None;
+        vec![Effect::Decide { instead_of, decided, texts: Vec::new() }]
+    }
+
+    /// Shows the list as it will be once everything decided is stored.
+    pub(super) fn arrange(&mut self) {
+        let (Some(within), Some(shown)) = (self.split.within(), &mut self.shown) else { return };
+        for section in &mut shown.work.sections {
+            section.rows.sort_by_key(|row| rules::placed(&row.issue, within));
+            for one in shown.collected.iter().filter(|one| !matches!(one.standing, Standing::Refused(_)) && decide::moved(&one.decision) == Some(within)) {
+                let place = |number: Option<u64>| section.rows.iter().position(|row| Some(row.issue.number) == number);
+                let (Some(from), Some((target, after))) = (place(one.decision.issue), decide::target(&one.decision)) else { continue };
+                if place(Some(target)).is_none() || one.decision.issue == Some(target) {
+                    continue;
+                }
+                let row = section.rows.remove(from);
+                let at = section.rows.iter().position(|row| row.issue.number == target).expect("found above");
+                section.rows.insert(at + usize::from(after), row);
+            }
+        }
+    }
+}
+
+fn lists(shown: &Shown) -> Lists {
+    shown.work.sections.iter().map(|section| section.rows.iter().map(|row| row.issue.number).collect()).collect()
+}
+
+/// As it is stored.
+fn base(shown: &Shown, within: Within) -> Lists {
+    let list = |section: &crate::work::Section| {
+        let mut rows: Vec<_> = section.rows.iter().map(|row| (rules::placed(&row.issue, within), row.issue.number)).collect();
+        rows.sort_unstable();
+        rows.into_iter().map(|(_, number)| number).collect()
+    };
+    shown.work.sections.iter().map(list).collect()
+}
+
+/// Several go as one block around their next neighbor. False at the end of the list, and an error if they are in different ones.
+fn step(lists: &mut Lists, numbers: &[u64], up: bool) -> Result<bool, ()> {
+    let list = lists.iter_mut().find(|list| numbers.iter().all(|number| list.contains(number))).ok_or(())?;
+    let is_own = |number: &u64| numbers.contains(number);
+    let neighbor = if up {
+        let first = list.iter().position(is_own).ok_or(())?;
+        list[..first].last().copied()
+    } else {
+        let last = list.iter().rposition(is_own).ok_or(())?;
+        list.get(last + 1).copied()
+    };
+    let Some(neighbor) = neighbor else { return Ok(false) };
+    let block: Vec<u64> = list.iter().copied().filter(is_own).collect();
+    list.retain(|number| !is_own(number));
+    let at = list.iter().position(|number| *number == neighbor).ok_or(())? + usize::from(!up);
+    list.splice(at..at, block);
+    Ok(true)
+}
+
+/// From the top, so that the one above has its place already. Nothing if all of a list is where it was.
+fn decisions(lists: &Lists, moved: &BTreeSet<u64>, within: Within, base: &Lists) -> Vec<Decided> {
+    let mut decided = Vec::new();
+    for (list, _) in lists.iter().zip(base).filter(|(list, base)| list != base) {
+        for (at, number) in list.iter().enumerate().filter(|(_, number)| moved.contains(number)) {
+            let above = at.checked_sub(1).map(|at| (list[at], true));
+            let below = || list.iter().find(|number| !moved.contains(number)).or_else(|| list.get(at + 1)).map(|number| (*number, false));
+            if let Some((target, after)) = above.or_else(below) {
+                decided.push(decide::place(*number, target, after, within));
+            }
+        }
+    }
+    decided
+}

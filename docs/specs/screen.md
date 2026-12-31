@@ -1,0 +1,127 @@
+# What a screen shows
+
+`trk tui`, and later `trk web`, show a person what waits for a decision, who works on what and what comes next. The [approved design](../proposals/interactive-views.md) describes everything that is planned. This specification owns what is built of it. `trk tui` shows everything, opens the [editor](cli.md#editing-texts), decides what waits for a person, plans the work and ends claims.
+
+## `trk tui`
+
+| View | Shows |
+| --- | --- |
+| **1 For you** | What to answer, review, sort or decide, since when, and which issues wait for it |
+| **2 Agents** | Each claim with its agent, the current step, the last note, the last sign of life and the [reported tokens](budgets.md). What nobody has said is called unknown. Notes that are only here, 7 quiet days and a passed deadline are marked. `x` ends a claim. |
+| **3 Work** | What is planned, by state, milestone, sprint, step or priority, or in the [order by hand](issues.md#an-order-by-hand) (`g`), with the reason why something is not ready. `v` shows the same sections as a board, from 120 columns on, and `/` [selects](#planning). |
+| **4 Milestones** | The schedule, as [`trk milestone --steps`](issues.md#milestones) gives it: the open milestones in order, each with its progress, its date, what waits for a person or for work elsewhere, and its next 20 issues with what they wait for. An opened one lists all that is open by its steps. |
+
+- **Two sizes:** From 100 columns on, the chosen issue stands beside the list. Below, `Enter` opens it over the list. It needs 60 × 15 characters.
+- **The issue:** What an agent has handed over, or why it stopped, comes first. Then the text, the points with who has confirmed them, the commits that name the issue, what can start once it is done, progress, questions, and relations in both directions. `Tab` chooses an issue named there, `Enter` opens it and `Esc` goes back one step.
+- **Keys:** One table defines them for behavior, footer and the help under `?`.
+- **For people:** An agent is refused with the commands to use instead. So is a pipe.
+- **Colors:** The 16 of the terminal, or none with `NO_COLOR`. The chosen row also has `>`, and states are words.
+- **Texts of others:** Control characters and signs that turn the direction of reading are shown as a space or left out, so a title cannot steer the terminal.
+- **Agents in the same checkout:** Twice a second it asks the local copy and the waiting notes whether they have changed, without a process. A claim, note or handover is visible within a second. Notes that are not delivered yet are shown as they will arrive, and the claim says how many are only here.
+- **Everybody else:** It shows what this computer knows at once and fetches on opening, with `R`, and once a minute while somebody uses the screen. After five minutes without a key it stops fetching and says so, and any key starts it again. It never pushes for looking.
+- **Slow networks:** Fetching has a thread of its own, so lists and pages stay quick meanwhile. What is chosen stays chosen when the list changes.
+- **Signal:** When a question, stopped work, a review or an arrival comes to wait, the bell of the terminal rings once and the last line names it. What arrives within ten seconds after that is one more signal together. It rings for work that is assigned to you, that you lead or that your agent has done, and for work of nobody. What you have caused yourself gives none, nor does what was already there when the screen was opened. `trk tui --silent` keeps only the line.
+- **Leaving:** After quitting, an error, a signal, `Ctrl-Z` or a visit to the editor the terminal is as before. If the window closes, the program ends, and a Git that was only reading is ended with it. What is being stored is not broken off.
+
+## Deciding
+
+| Key | Does |
+| --- | --- |
+| `a` | Accepts finished work. Each open point is confirmed with `Space`, or the rest needs a reason. |
+| `b` | Sends it back to the agents with what is missing |
+| `r` | Answers the question, or says how stopped work goes on |
+| `s` | Sorts: into another state, as the same as another issue, or off until later. An open issue that nobody has handed over can be closed as done with a reason. |
+| `x` | [Ends the claim](#planning) of somebody, after a question |
+| `d` | Makes the last answer of an issue a [proposed decision](decisions.md) in a file, once the answer is stored |
+| `u` | Takes back what is not sent, and after that what was stored last from here |
+| `S` `H` | Sends everything now, and holds everything until `S` |
+| `c` | Shows the commands that would have done the same |
+
+- **In the list or on the page:** The keys mean the chosen issue. In the first view the next open row is chosen afterwards. Where something cannot be done, the reason of the [rules](#one-layer-below-all-screens) is shown.
+- **What is asked stands below the evidence.** `Esc` closes it, and a text is there again when the same is asked again. `Alt-Enter` begins a new line, and what is pasted keeps its lines.
+- **Where a decision stands:** Its row and page say `not sent yet`, `on its way` or `refused` with the reason. The line above the footer counts them, and "stored" is said only after the storage has confirmed it.
+- **Commits:** One Git process reads those of all issues, when the first finished issue is looked at and again for each later handover. Nothing waits for it.
+
+## Planning
+
+| Key | Does |
+| --- | --- |
+| `Space` | Selects the issue. The next keys mean all selected ones, until `Esc`, a decision about their state or another view. One that leaves the list is not selected any more, and the next deciding key only says so. |
+| `p` `l` `m` `o` | Priority, labels, milestone or project, who is to work on it |
+| `t` | The [sprint](sprints.md): the current one, one to come, or none. A batch and its parts go together. |
+| `w` | What has to be done before it |
+| `K` `J` | Up and down in the two lists that people order: by priority, and by hand. The order within a priority is the one that agents can follow. |
+| `n` | A new issue: title, reason and points, one after the other |
+| `/` | Shows only some work: words, or the options of [`trk ls`](finding.md), such as `--label Backend --all` or `--view mine`. Nothing shows everything again. |
+| `y` | Copies the command for an agent: `trk next 3 8` if all can be claimed, otherwise `trk show 3 8` |
+
+- **Lists of choices:** Letters search in the list of what can be chosen, and a number finds its issue. Labels and dependencies are lists with checks. What only some of the selected issues have is marked and stays as it is until somebody touches it, also what is decided about it and not sent. Of labels that exclude each other only one stays.
+- **Collected like every decision:** Plans of up to 50 issues leave in one push. A plan is bound only to the value it replaces, so a note or another label of somebody else does not refuse it. What is chosen again replaces what is not sent, and choosing the stored value takes that back.
+- **An order** is shown as it will be. Each moved issue leaves one decision, which names the one above it, however often it was moved, and an issue that is back where it was leaves none. Selected issues move as one block. In a list that is sorted by something else, and beyond the end of a priority, the reason is said and nothing is decided. While an issue has a place in one order that is not sent, it gets none in the other.
+- **Refused at once:** A plan is judged on this computer, together with the others that are not sent. A loop is so named while the person still looks at it, and nothing of it is kept.
+- **A new issue** shows up to three [similar ones](finding.md) below the title while it is written. Its number comes with storing.
+- **Never a claim:** The board moves nothing by itself. `s` works there as in the list, and work that somebody holds is not moved.
+- **Unfinished texts are kept** on this computer after one second, also if the window closes or the program crashes. The next start says for which issue, and the same key brings the text back. They go in the same step in which their decision is kept. If that is refused, the text is still there.
+- **Stored at once:** Taking back something that is stored, `d` and `x` are commands of their own with one push each. The screen first says what would be [taken back](issues.md#taking-a-change-back), or why that is not possible, and takes back only this change: after a later one of yours it asks again. A new issue is closed and not taken back.
+- **Ending a claim** is asked first, because somebody may still be working. The question names who holds the issue since when, the step, the last sign and notes that are only here. It ends this claim only: if the issue was claimed again meanwhile, nothing changes.
+
+## Several decisions, one push
+
+A decision does not leave at once. It is collected on this computer first and sent with the others as [one request](edits.md).
+
+- **When.** Five seconds after the last key, at once with `S`, and never while a question is open or everything is held. Without a connection it is tried again once a minute while somebody uses the screen, and with the next decision. While something is fetched, sending waits and asks again afterwards, so what was held meanwhile stays. `S` covers what was decided before it: a later decision has its own five seconds.
+- **Whose.** By itself a screen sends what was decided on it. What another one has left, for example after a crash, is shown and goes with `S`, also if that one holds it. `H` holds what is decided on its own screen.
+- **Bound to what was seen.** A decision counts for the issue as it was when the key was pressed that opened it. If it has changed since, the decision is refused and names the present value. An answer is only bound to its question. If the chosen issue leaves the list, the next deciding key only says which one has its place now.
+- **Leaving.** `q` sends first and closes when it is stored. If that is not possible, it says so, and `q` again keeps everything here. `Ctrl-C` closes at once. If a change was just being stored then, the last line names its issue, because nobody knows the outcome yet.
+
+- **Kept.** Collected decisions lie in a file of the clone that only the owner of the account can read. They are there until they are stored or taken back, also after a crash.
+- **Sent once.** Before anything is sent, the whole request is written down with a key. After a lost connection or a crash the same request is repeated, and one that has arrived already changes nothing. Of two screens only one sends at a time.
+- **Taken back.** Before it is sent, a decision can be taken back without a trace, also if sending has failed for certain. If it may have arrived, it cannot, and a new change is needed.
+- **Refused.** If one is refused, nothing is stored. It stays in the first view with its reason until it is decided again or taken back. The others are held then and go without it with `S`. An `S` from before the refusal was known does not count.
+- **One issue, several decisions.** They become one entry. A later decision about the state replaces an earlier one, another answer to the same question too, and labels, relations and other answers add up. While one is on its way, the next about the state of this issue has to wait for it.
+- **New issues.** Until it is stored, a new issue has no number. Other decisions can name it, and they get its number afterwards.
+- **Upgrade and move.** `trk upgrade` and a move wait until nothing is collected any more, and name the member whose decisions they are.
+
+## One layer below all screens
+
+```text
+commands ──────────► rules ─► local copy ─► Git, server, SQLite
+terminal ─► work ──►
+```
+
+The module [`work`](../../src/work.rs) gives facts and no words. A command and a screen ask the same functions of the [rules](../architecture.md), so neither can say something that the other denies. A `Desk` is one state of the tracker as one member sees it, and everything asked of it fits together.
+
+| Asked | Same as | Gives |
+| --- | --- | --- |
+| `decisions` | `trk status --problems`, the part that waits for a person | What to decide, since when, how many issues wait for it, open points |
+| `claims` | `trk ls --state in-progress` | Who holds it since when, the current step of the plan, the last note, the tokens, and whether it has gone quiet |
+| `issues` | `trk ls` and `trk ls --steps` | The chosen issues by state, milestone or step |
+| `milestones` | `trk milestone --steps` | Progress, and what is still open in the order in which it is given out |
+| `issue` | `trk show` and `trk impact` | Relations in both directions, what can be claimed once it is done, the description as blocks |
+
+- **Rows:** Each names its tracker, what it waits for, what waits for it, its step and what can be done with it. Sections and their order are data. Projects, sprints or an order by hand add a kind of section, not a second layer.
+- **What can be done:** For each action, such as accepting or sending back, a row says that it is possible or why not, as data: held by whom since when, blocked by which issues, which points are open. The commands put the same reason into a sentence.
+- **Stricter than the commands in two cases:** An issue that somebody holds is not moved to another state in passing, because that would end the claim. It has to be released first. And only finished work can be accepted or sent back.
+- **Texts:** Markdown arrives as headings, paragraphs, lists, tables and code. HTML in it is shown as written and never interpreted.
+
+## Checks
+
+| ID | Check |
+| --- | --- |
+| UI-01 | Each view has the same issues, order and reasons as its command, on one shared set of issues with questions, reviews, claims, blockers, a parent and a batch. What it calls possible, the rule accepts, and what it refuses names the reason of the rule. The layer knows no terminal, command or backend. |
+| UI-02 | A question, a review, an acceptance with a reason and an arrival are decided in the list and stored in one push. Nothing leaves before. The commands for them are shown. |
+| UI-03 | A decision about an issue that has changed meanwhile is refused with both values, and the others can go without it. |
+| UI-04 | After a crash at each step, a lost reply or a lost connection every decision is stored once or still there. Nothing is called stored before the storage has confirmed it. A refused one stays with its reason. Two screens do not send the same one. It is sent five seconds after the last key, not while it is held or a question is open, and quitting sends it first. |
+| UI-05 | A claim, a note and a handover in the same checkout are visible within a second without Git, and the choice stays. It fetches at most once a minute, and not after five minutes without a key. |
+| UI-09 | A question, a stopped issue and a review of an agent that arrive together give one bell and one line. What the person has done, what was there before, what was put off and work of another member give none, and `--silent` rings never. |
+| UI-06 | An agent cannot open it, and the reply names the commands. A pipe gets the same help. |
+| UI-07 | At 60 × 15, without colors and after an error, a signal, `Ctrl-Z`, a closed window or a visit to the editor, screen and terminal are usable. Signs in a title do not reach the terminal. |
+| UI-08 | Footer, help and behavior come from one table, and no key means two things in one place. |
+| UI-10 | Priority, labels, milestone, member and dependencies of several selected issues are one push. A loop is refused at once and leaves the rest. Choosing again replaces, and choosing what is stored leaves nothing. A label that is not touched stays. |
+| UI-11 | A new issue shows similar ones before it is stored. Its text is there again after the window was closed. |
+| UI-12 | The board has the sections and rows of the list, and moving a claimed issue is refused. The filter selects as `trk ls` does, and wrong options say why. The command for the chosen issues reaches the clipboard. |
+| UI-13 | Stored work is taken back after a question, or the reason why not is shown. An open issue is closed as done with a reason. An answer becomes a proposed decision. |
+| UI-14 | A claim shows agent, step, last note, last sign and tokens, or that they are unknown. It is ended only after a question that names what it holds, and a claim that began meanwhile stays. |
+| UI-15 | The milestones with their issues have the order and the numbers of `trk milestone --steps`, and say what waits for a person or for work elsewhere. |
+| UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. |
+| UI-17 | Selected issues go into a sprint or out of it in one push, also parts of the same batch, and the sections by sprint have the issues of `trk ls --sprint`. Without a calendar the key says how to plan one, and no section mentions sprints. |

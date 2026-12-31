@@ -1,0 +1,274 @@
+<h1 align="center">trk</h1>
+
+<p align="center">
+  <strong>The project task tracker for coding agents.</strong><br>
+  One command claims an issue. Another hands it over, but only with evidence. You decide what is done.
+</p>
+
+<p align="center">
+  <a href="#get-started">Get started</a> &middot;
+  <a href="docs/walkthrough.md">A day with trk</a> &middot;
+  <a href="docs/README.md">Documentation</a> &middot;
+  <a href="docs/PRODUCT.md">Product</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/handover.gif" alt="An agent claims PAY-1 with trk next. Its first trk finish is refused, because two points are not confirmed. With --met 1,2 the issue goes to Review." width="100%">
+</p>
+
+trk gives the coding agents of a project a **shared list of issues that they can work on without getting in each other's way**. `trk next` claims an issue and returns the context and the acceptance criteria in one call. `trk finish` records what was checked and asks for a review.
+
+An **issue** is one piece of work with a number, such as `PAY-17`: a feature, a fix, a question or an idea. Other trackers call it a task, a ticket or a work item. It can have sub-issues, wait for others and belong to a milestone. Several small ones that one agent does in one go are a batch.
+
+> [!NOTE]
+> trk needs no account and sends nothing anywhere except to the place you choose. The issues live in your Git remote, in a local file or on your own server. It works with every agent that can run a command, and it never starts one itself.
+
+## Why trk
+
+Several agents can write code at the same time. What fails then is rarely the code. Two agents take the same issue, a finished issue was never tested, a decision is buried in a chat that nobody finds again, and every status question costs thousands of tokens.
+
+trk is built around three answers:
+
+1. **One issue, one worker.** A claim is confirmed by the shared storage before the agent starts. Blocked work is not offered, and a lost connection cannot turn into two claims.
+2. **Evidence before "done".** An issue names what must be true. A handover that leaves a point open is refused, with the exact command that corrects it.
+3. **As few tokens and calls as possible.** Replies are short, one call does the usual step, and [each path has a budget that is tested](docs/specs/budgets.md).
+
+The goal is to be the best tracker for this one job. [Linear](https://linear.app) and [Backlog.md](https://github.com/MrLesk/Backlog.md) are good tools with other goals: Linear plans the work of whole organizations as a service, and Backlog.md keeps tasks as Markdown files in the code branch. trk learned from both, shares no code with them and is not affiliated with either.
+
+---
+
+## What you get
+
+- **Exclusive claims.** `trk next` takes the most urgent issue that can start. Several related ones go together with `trk next 3 8 12`, and a specialist gets only its part with `trk next --label database`.
+- **Handover with proof.** Points that are checked off one by one, [common points](docs/specs/issues.md#common-points) for every issue, and a review before anything counts as done.
+- **Questions that find a person.** `trk ask` keeps the agent working or stops it, and `trk mine` shows what waits for you. An answer can become a [proposed decision](docs/specs/decisions.md) in your repository.
+- **Dependency order.** `trk ls --steps` shows what comes first, `trk ls --together` what fits into one session, and `trk impact 17` what a finished issue unlocks.
+- **Changes in bulk.** [Whole plans](docs/specs/creation.md), [different edits](docs/specs/edits.md) and handovers go in one call: all or nothing, and safe to repeat after a lost reply.
+- **Drafts, exports and imports.** [Private drafts](docs/specs/drafts.md), an [export](docs/specs/export.md) for people outside, and [imports](docs/specs/imports.md) from GitHub, Linear, Backlog.md and tables.
+- **No lock-in.** Several ways to store the same tracker, and `trk move` changes between them. Each issue is also a Markdown file.
+
+---
+
+## Working with AI agents
+
+There are three points at which you look at the work:
+
+1. **Review the plan.** Let an agent split an idea into issues with acceptance criteria. They wait in Backlog until you move them to Todo.
+   > *"Break the refund feature into small issues with `trk create-many`. State what must be true for each."*
+2. **Answer questions.** The agent asks with `trk ask`, or stops with `trk stuck` if it cannot go on. `trk mine` and `trk ls --waiting` show you both.
+   > *"Take the next issue with `trk next`. Ask with `trk ask` instead of guessing."*
+3. **Review the result.** Finished work waits in Review with a summary and its checked points. Accept it, or send it back with `trk answer 17 "what is missing"`.
+
+In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) shows which issues the session works on. Two commands install it, and it costs no tokens.
+
+---
+
+## One tracker, three ways to work
+
+### In the terminal
+
+An agent needs only a few commands, and you plan and accept its work with the same ones. Every reply says what was stored or how to go on.
+
+```sh
+trk new "Refund receipts omit the currency" --criterion "Receipts show it" --criterion "A test covers EUR" --state todo
+trk next
+trk ask 1 "Is the ISO code enough?"
+trk answer 1 --question Q1 "Yes, without a symbol."
+trk finish 1 "Receipts show the ISO code, tested with EUR" --met 1,2
+trk set 1 --state done
+```
+
+### As files and in your editor
+
+Open `.trk/issues/` in any editor or viewer: it holds every issue as Markdown, up to date after each command. `trk edit 17` opens one to change it, and `trk show 17 --markdown` prints it.
+
+### In scripts
+
+`--json` with the names of the fields returns only what you need, for one issue, several or a list. The [examples with jq](docs/scripts.md) are replayed in our tests.
+
+```sh
+trk ls --ready --json number,title
+trk show 8 3 12 --json number,criteria
+```
+
+---
+
+## Get started
+
+### 1. Install
+
+On macOS with Apple silicon and on every Linux distribution, x86-64 or ARM:
+
+```sh
+curl -fsSL https://github.com/mbackschat/trk/releases/latest/download/install.sh | sh
+```
+
+The [script](packaging/install.sh) checks the checksum and puts the program into `~/.local/bin`. The same command updates it.
+
+| Instead | Command |
+| --- | --- |
+| [Homebrew](https://brew.sh), macOS and Linux | `brew install mbackschat/tap/trk` |
+| [Rust](https://www.rust-lang.org/tools/install) 1.98 or newer | `cargo install --git https://github.com/mbackschat/trk --locked` |
+| In a Dockerfile or a [sandbox for agents](docs/cookbook.md#sandbox) | the script, ending with `sh -s -- --to /usr/local` |
+
+Trackers in Git need Git 2.31 or newer. Without a tracker in Git nothing else is needed.
+
+### 2. Try it
+
+Use a fresh directory and a shell of its own. The data stays in that directory, so that nothing you already have is touched.
+
+```sh
+umask 077
+mkdir trk-demo && cd trk-demo
+export XDG_DATA_HOME="$PWD/data" TRK_MEMBER=anna TRK_TRACKER=demo
+trk init demo --key PAY --backend sqlite
+trk new "Refund currency" --criterion "Receipt contains EUR" --state todo
+trk next 1
+trk finish 1 "Checked EUR"
+trk finish 1 "Checked EUR" --met 1
+trk ls --state review
+```
+
+The first `finish` leaves out the point on purpose. It exits with 1, names what is missing and shows how to retry. In a real project, use `--met` only for what you have checked. The last line lists `PAY-1 Review`, and a person decides whether it is done.
+
+The [full tour](docs/walkthrough.md#finish) shows the same handover with two points, as in the recording above:
+
+<!-- mdrun:include docs/walkthrough.md region=refund-handover checksum=e94929b14442de5d -->
+
+Handing over without having checked the points is refused. The error contains what is missing and the way out.
+
+```sh
+trk finish 1 "Refund receipts show the currency"
+```
+
+```output
+error: PAY-1 is not done: 1 refund receipts show the currency; 2 a test covers EUR and USD. Once verified, retry with --met 1,2. Otherwise use trk stuck PAY-1 "reason"
+```
+
+```sh
+trk finish 1 "Refund receipts show the currency, tested with EUR and USD" --met 1,2
+```
+
+```output
+PAY-1 Review
+```
+
+<!-- /mdrun:include -->
+
+### 3. Use it in your project
+
+```sh
+trk init --key PAY --remote origin
+```
+
+This keeps the issues on a branch `trk` of your remote, apart from your code. The command prints a few lines for `CLAUDE.md` or `AGENTS.md`, so that agents know what to do. Other places:
+
+| Where the issues live | Good for | Command |
+| --- | --- | --- |
+| A branch of the project's remote | A team that already shares a repository | `trk init --key PAY --remote origin` |
+| [Another Git repository](docs/specs/trackers.md#choosing-a-git-repository) | Issues that not everybody with the code may see | `git remote add issues URL`, then `trk init --key PAY --remote issues` |
+| A local file | One person, or a trial | `trk init --key PAY --backend sqlite` |
+| [Inside the checkout](docs/specs/folder-backend.md) | One person whose issues travel with the code | `trk init --key PAY --backend git-folder` |
+| [Your own server](docs/specs/server-backend.md) | Teams without a shared Git remote | `trk init --key PAY --backend server --url URL` |
+
+---
+
+## Find the right command
+
+`trk -h` lists the commands, `trk --help` shows a worked example, and `trk COMMAND --help` has the exact options. The guides are built in: `trk guide`.
+
+| You want to | Command |
+| --- | --- |
+| See what waits for you, decide it and plan what comes next, on one screen | [`trk tui`](docs/specs/screen.md) |
+| See what is open, and what waits for you | `trk ls`, `trk mine` |
+| Find issues, also closed ones | `trk ls "refund" --all` |
+| Choose which active issue to reopen | [`trk ls --state in-progress --assignee me --brief`](docs/specs/cli.md#choosing-an-issue-to-reopen) |
+| Compare states and milestones | `trk status` |
+| Know why an issue is blocked and what it would unlock | `trk impact 17` |
+| Add linked issues in one request | [`trk create-many plan.json`](docs/specs/creation.md) |
+| Recover a lost reply | [`trk guide plans --section retry`](docs/guides/plans.md#retry) |
+| Keep a personal notebook beside team work | [`trk guide trackers`](docs/multiple-trackers.md) |
+| Bring your issues from another tool | [Backlog.md](docs/cookbook.md#backlog), [Linear](docs/cookbook.md#linear) or [GitHub](docs/specs/imports.md) |
+| Write release notes | `trk changelog M5` |
+| Check data and compatibility | `trk doctor`, [`trk upgrade`](docs/specs/trackers.md#checking-an-upgrade) |
+
+---
+
+## Glossary
+
+One word for each thing, in the commands, the replies and the documents.
+
+```mermaid
+flowchart LR
+  tracker[Tracker] -->|contains| issue([Issue])
+  tracker -->|knows| member[Member]
+  milestone[Milestone] -->|is reached by| issue
+  project[Project] -->|is reached by| milestone
+  issue -->|is in a| state[State]
+  issue -->|carries| label[Label]
+  issue -->|is done when| point[Point]
+  issue -->|can have| sub[Sub-issues]
+  batch[Batch] -->|is an issue whose| sub
+  member -->|has work done by| agent[Agent]
+  agent -->|claims in a| run[Run]
+  run -->|works on| issue
+  run -->|ends with a| handover[Handover]
+  handover -->|confirms| point
+  member -->|accepts| handover
+  agent -->|asks a| question[Question]
+  question -->|waits for| member
+```
+
+| Term | Meaning | Elsewhere |
+| --- | --- | --- |
+| **Tracker** | All issues of a project with their key, such as `PAY`, and the place where they are stored. Most projects have one. | Project, board, workspace |
+| **Issue** | One piece of work with a number, such as `PAY-17`: a feature, a fix, a question or an idea | Task, ticket, work item |
+| **Sub-issue** | An issue that is part of another one, its parent. The parent waits until all are closed. | Subtask, child |
+| **Batch** | A parent whose sub-issues one agent works through in one go | – |
+| **Milestone** | A goal that several issues reach together, such as a release. In their order, milestones are the schedule. | Release, version, epic |
+| **Project** | A goal that needs several milestones, with somebody in charge. Only for teams that pursue several goals at once. | Initiative, epic |
+| **State** | Where an issue is on its way, such as Backlog, Todo, In Progress, Review or Done. A project can have its own. | Status, column |
+| **Stage** | How far an issue is, whatever the project calls its states: open, working, asked or finished | Status category |
+| **Point** | One thing that must be true before an issue is done, listed under "done when" | Acceptance criterion |
+| **Label** | A word to sort issues by. A label group holds those of one kind, such as Component. | Tag, custom field |
+| **Relation** | Issues block each other, belong together or repeat each other. `trk next` offers nothing that is blocked. | Dependency, link |
+| **Member** | A person of the team. Agents act in the name of a member. | User, assignee |
+| **Lead**, **assignee** | The member who answers for an issue, and the one who works on it | Owner, reporter |
+| **Claim**, **run** | An agent claims an issue, so that nobody else can work on it. The run lasts from the claim to the handover, a stop or a release, also over several sessions. | Assign, start |
+| **Session** | One conversation with a coding agent | Chat, thread |
+| **Handover** | The agent says what it did and which points it has checked. A person accepts it or sends it back. | Close, resolve |
+| **Question** | What an agent needs to know from a person. It stops the work only if it has to. | Comment, blocker |
+| **View**, **queue** | Filters under a name. A queue is the view from which `trk next` takes work in a repository. | Saved filter |
+
+---
+
+## Configuration
+
+A tracker works without any settings. What you decide holds for the whole team and is stored with the tracker.
+
+| Decide | With |
+| --- | --- |
+| Whether finished work waits for a review | `trk finish-state` |
+| Points that every issue has to meet, such as "Tests pass" | [`trk points`](docs/specs/issues.md#common-points) |
+| States, labels and relations of your own | [`trk state`](docs/specs/states.md), [`trk label`](docs/specs/labels.md), [`trk relation`](docs/specs/issues.md#named-relations) |
+| Plan what a team finishes in the next weeks, with a report for each period | [`trk sprint`](docs/specs/sprints.md) |
+| Work that comes again every week or month | [`trk repeat`](docs/specs/creation.md#issues-that-come-again) |
+| Forms for new issues | [`trk template`](docs/specs/creation.md#templates) |
+| Estimates, time zone, closing of parents | [`trk settings`](docs/specs/cli.md#settings-of-a-tracker) |
+
+## Documentation and guides
+
+| Guide | What it covers |
+| --- | --- |
+| [A day with trk](docs/walkthrough.md) | The whole way of an issue with real replies, also `trk guide tour` |
+| [Work as a team](docs/guides/team.md) | The first day of a member, several teams in one repository, also `trk guide team` |
+| [Decide and plan on one screen](docs/guides/screen.md) | A round of five minutes with `trk tui`, also `trk guide screen` |
+| [trk in scripts](docs/scripts.md) | JSON, `jq` and other tools, also `trk guide scripts` |
+| [In Claude Code](integrations/claude-code/README.md) | See above the prompt what a session works on |
+| [Cookbook](docs/cookbook.md) | Moving from Backlog.md and Linear, Docker |
+| [Specifications](docs/specs/README.md) | How everything must behave, each rule with its check |
+| [Architecture](docs/architecture.md) | How it is built, and why |
+| [Keeping existing work](docs/continuity.md) | How the checkout can move and the format can change without losing work |
+| [Contributing](CLAUDE.md) | Rules for work on trk itself |
+
+trk is available under the [MIT license](LICENSE).
