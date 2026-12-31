@@ -25,3 +25,25 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
           VERSION: ${{ inputs.version }}
+  # The package is made here from the archives of the release, in the same way as the one that goes to npm.
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir release && cd release
+          place=https://github.com/mbackschat/trk/releases/download/v$VERSION
+          curl -fsSLO "$place/SHA256SUMS"
+          while read -r _ name; do curl -fsSLO "$place/$name"; done < SHA256SUMS
+          cd ..
+          python3 -B packaging/npm.py release --version "$VERSION"
+          sh packaging/smoke.sh "$VERSION" --npm "$PWD/release/trk-cli-$VERSION.tgz" "$HOME/npm"
+        env:
+          VERSION: ${{ inputs.version }}

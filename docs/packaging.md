@@ -73,12 +73,13 @@ Decided on 2026-12-31. The script serves every distribution with one command, an
 
 | Way | Why not now | What would change it |
 | --- | --- | --- |
-| crates.io, npm, PyPI | The name `trk` belongs to others there. Each adds an upload, a login and a check to every release. `cargo install --git` already serves people with Rust. | Users who cannot open the [two hosts](cookbook.md#sandbox) of the script. On 2026-12-31 a user with sandboxes asked for npm, and it stayed postponed. A local trial worked: one package with the three programs, 22 MB, and a shell script that starts the right one in 20 ms |
+| crates.io, PyPI | The name `trk` belongs to others there. Each adds an upload, a login and a check to every release. `cargo install --git` already serves people with Rust. | Users who ask |
+| Every release on npm | The [package](#npm) needs an upload by the owner each time | Users who cannot open the [two hosts](cookbook.md#sandbox) of the script |
 | DEB and RPM | A download and one more command, for the same static program | Companies that install only through the package manager |
 | Container image | One program needs none: a Dockerfile runs the [script](cookbook.md#sandbox) | – |
 | Main catalog of Homebrew | It takes only projects that are known well enough | About 75 stars |
 
-The name `trk-cli` was free at all three registries on 2026-12-31. None of them lets anybody reserve a name: [npm](https://docs.npmjs.com/policies/disputes), [crates.io](https://crates.io/policies) and [PyPI](https://peps.python.org/pep-0541/) forbid packages that only hold one. Only publishing a working `trk` takes it.
+The name `trk-cli` was free at all three registries on 2026-12-31. None of them lets anybody reserve a name: [npm](https://docs.npmjs.com/policies/disputes), [crates.io](https://crates.io/policies) and [PyPI](https://peps.python.org/pep-0541/) forbid packages that only hold one. Only publishing a working `trk` takes it. So the owner decided on 2026-12-31 to publish 0.2.0 on npm once.
 
 ## Build
 
@@ -144,6 +145,19 @@ brew uninstall OWNER/TAP/trk
 
 `brew upgrade` sees only a new version or package revision. After a rebuild of the same version pass `--package-revision 2` to `build`. The formula then has `revision 1`, because Homebrew counts from 0. `brew uninstall` removes program, manuals and documents and keeps the data.
 
+## npm
+
+`python3 -B packaging/npm.py dist/VERSION` writes `trk-cli-VERSION.tgz` beside the archives. It publishes nothing. The command stays `trk`.
+
+| Decision | Reason |
+| --- | --- |
+| One package with all three programs, about 22 MB | One name and one upload. The usual way, a package for each system behind a small one, breaks with `--omit=optional`, and a proxy that holds back new versions can let the parts through at different times. It pays for programs that are much larger. |
+| A shell script starts the program | Node.js alone would add about 34 ms to each call, the script adds about 15 (Mac, 2026-12-31) |
+| No script at installation and no dependency | Sandboxes forbid scripts of packages and unknown hosts |
+| No update by `trk` itself | Some proxies hold back versions younger than 7 days |
+
+The owner uploads it with `npm publish dist/VERSION/trk-cli-VERSION.tgz`. npm shows the mail address of the account to everybody. A version can never be uploaded a second time with other content.
+
 ## What ran and what did not
 
 On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](https://github.com/mbackschat/trk/releases/tag/v0.1.0).
@@ -169,6 +183,7 @@ On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](htt
 1. Set the version in `Cargo.toml` and `Cargo.lock`, run `scripts/check.sh` once and commit.
 2. `compile` each target, then one `build` with all three into `dist/VERSION`. `verify` each archive and `qualify.py` the one of this machine. Try `sh packaging/install.sh --from dist/VERSION --to /tmp/trial`.
 3. Push the commit. Publish a **pre-release** `vVERSION` with the three archives, `SHA256SUMS` and `install.sh`. The command for everybody still brings the release before it, because GitHub leaves pre-releases out of `latest`.
-4. Start the workflow [Linux](../.github/workflows/linux.yml) by hand with the version. It installs and uses the pre-release on Debian, Fedora and Alpine, on x86-64 and ARM ([smoke.sh](../packaging/smoke.sh)). Nothing else starts it, and it can only read.
+4. Start the workflow [Linux](../.github/workflows/linux.yml) by hand with the version. It installs and uses the pre-release on Debian, Fedora and Alpine, and as [npm package](#npm) on Ubuntu, on x86-64 and ARM ([smoke.sh](../packaging/smoke.sh)). Nothing else starts it, and it can only read.
 5. Make the pre-release the latest release, and try the command from its public address.
 6. Write the formula with `--url https://github.com/mbackschat/trk/releases/download/vVERSION` and put it into the tap.
+7. Only if the owner wants this version on npm: make the [package](#npm), try it with `sh packaging/smoke.sh VERSION --npm PACKAGE FOLDER`, and let the owner upload it.

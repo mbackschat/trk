@@ -157,7 +157,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN curl -fsSL https://github.com/mbackschat/trk/releases/latest/download/install.sh | sh -s -- --to /usr/local
 ```
 
-For the same version in every build name it: `--version 0.1.0 --to /usr/local`, and take the script from `releases/download/v0.1.0`.
+For the same version in every build name it: `--version 0.2.0 --to /usr/local`, and take the script from `releases/download/v0.2.0`.
 
 In a sandbox that runs already, the script needs no root. The program lives as long as the sandbox does, so put it into the image to keep it.
 

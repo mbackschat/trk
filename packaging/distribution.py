@@ -98,13 +98,13 @@ def personal():
     return {label: value.encode() for label, value in values.items() if len(value) >= 4 and value != "root"}
 
 
-def pack(top, files):
+def pack(top, files, programs=frozenset({"bin/trk"})):
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as tar:
         for name in sorted(files):
             # Time, owner and group stay at zero, so that the same input gives the same bytes.
             info = tarfile.TarInfo(f"{top}/{name}")
-            info.size, info.mode = len(files[name]), 0o755 if name == "bin/trk" else 0o644
+            info.size, info.mode = len(files[name]), 0o755 if name in programs else 0o644
             tar.addfile(info, io.BytesIO(files[name]))
     return raw.getvalue()
 

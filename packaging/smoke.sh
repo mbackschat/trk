@@ -1,11 +1,16 @@
 #!/bin/sh
 # Installs a published release as a user would and works with it (PK-05). For a fresh machine or container: it adds packages and installs
 # into /usr/local. With --here it leaves the machine alone and needs a folder: smoke.sh VERSION --here FOLDER [options of install.sh]
+# With --npm it installs the npm package instead, offline and as whoever runs it: smoke.sh VERSION --npm PACKAGE FOLDER
 set -eu
 version=${1#v}
 shift
 to=/usr/local
-if [ "${1:-}" = --here ]; then
+npm=''
+if [ "${1:-}" = --npm ]; then
+    npm=$2
+    to=$3
+elif [ "${1:-}" = --here ]; then
     to=$2
     shift 2
 elif command -v apt-get >/dev/null; then
@@ -16,12 +21,17 @@ elif command -v apk >/dev/null; then
     # Alpine has wget and no curl.
     apk add -q git
 fi
-script=$(dirname "$0")/install.sh
-sh "$script" --version "$version" --to "$to" "$@"
-sh "$script" --version "$version" --to "$to" "$@" | grep -x "trk $version is up to date"
+if [ -n "$npm" ]; then
+    npm install --global --offline --ignore-scripts --no-audit --no-fund --prefix "$to" "$npm"
+else
+    script=$(dirname "$0")/install.sh
+    sh "$script" --version "$version" --to "$to" "$@"
+    sh "$script" --version "$version" --to "$to" "$@" | grep -x "trk $version is up to date"
+fi
 PATH=$to/bin:$PATH
 [ "$(trk --version)" = "trk $version" ]
-[ -s "$to/share/man/man1/trk.1" ] && [ -s "$to/share/doc/trk/LICENSE" ]
+[ -s "$to/share/man/man1/trk.1" ]
+[ -n "$npm" ] || [ -s "$to/share/doc/trk/LICENSE" ]
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
