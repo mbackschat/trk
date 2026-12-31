@@ -662,7 +662,7 @@ fn ui_05_it_fetches_once_a_minute_and_not_while_nobody_is_there() {
 }
 
 /// Everything a person does to three rows, without storage and network: what is asked, what is kept, and what leaves when.
-mod deciding {
+pub(super) mod deciding {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
     use trk::tui::{App, Effect, Message};
@@ -739,7 +739,7 @@ fn ui_02_a_question_reviews_and_an_arrival_are_decided_in_the_list_and_stored_in
     screen.press("\r");
     screen.shows("Why is PAY-3 accepted with open points?");
     screen.press("Next week\r");
-    screen.until("the arrival", |text| text.contains("→ Done, Next week") && text.contains("> sort  PAY-4"));
+    screen.until("the arrival", |text| text.contains("→ Done, Next week") && text.contains("> sort    PAY-4"));
     screen.press("s");
     screen.shows("Where does PAY-4 go?");
     screen.press("todo\r");
@@ -804,7 +804,7 @@ fn seen(world: &World, collected: Vec<Collected>) -> trk::tui::Message {
     desk(world, |desk, now| loaded(desk, now, collected))
 }
 
-fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::tui::Message {
+pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::tui::Message {
     let shown = trk::tui::Shown {
         now,
         decisions: desk.decisions(&[]).unwrap(),
@@ -812,7 +812,7 @@ fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::tui::Messag
         work: desk.issues(|_| true, Split::State).unwrap(),
         loose: 0,
         today: None,
-        milestones: Vec::new(),
+        milestones: desk.milestones().unwrap(),
         remark: String::new(),
         tracker: desk.tracker.clone(),
         collected,
@@ -824,7 +824,12 @@ fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::tui::Messag
     trk::tui::Message::Loaded(Ok(Box::new(shown)))
 }
 
-fn desk<T>(world: &World, look: impl FnOnce(&Desk, Time) -> T) -> T {
+pub(super) fn desk<T>(world: &World, look: impl FnOnce(&Desk, Time) -> T) -> T {
+    aged(world, |_, record| record, look)
+}
+
+/// The same, with records that were changed before they are looked at, for example made older.
+pub(super) fn aged<T>(world: &World, change: impl Fn(&str, Value) -> Value, look: impl FnOnce(&Desk, Time) -> T) -> T {
     use trk::rules::Queue;
     let place = Place { tracker: "main".into(), directory: world.root.0.clone(), data: world.root.0.join("home/data/trk") };
     let backend = storage::open(json!({"backend": "sqlite", "path": world.root.0.join("home/data/trk/pay.db")}).as_object().unwrap(), &place).unwrap();
@@ -832,7 +837,7 @@ fn desk<T>(world: &World, look: impl FnOnce(&Desk, Time) -> T) -> T {
     copy.sync(&*backend).unwrap();
     let now = Time(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs());
     let context = Context { now, member: "anna".into(), agent: None, machine: "here".into() };
-    let records = copy.records().unwrap();
+    let records: BTreeMap<_, _> = copy.records().unwrap().into_iter().map(|(path, record)| (path.clone(), change(&path, record))).collect();
     let tracker = rules::settings(records["tracker"].clone()).unwrap();
     let read = |record: &Value| {
         let mut issue: Issue = serde_json::from_value(record.clone()).unwrap();
@@ -1971,6 +1976,27 @@ fn ui_19_every_key_has_a_visible_answer() {
         silent
     });
     assert!(silent.is_empty(), "{}:\n{}", silent.len(), silent.join("\n"));
+}
+
+/// The picture for the front page showed both: a row out of line, and "PAY-4, PAY-5 waits for it".
+#[test]
+fn ui_01_the_rows_that_wait_stand_in_line_and_count_right() {
+    let (world, claude, _anna) = waiting("sqlite");
+    for title in ["Mail", "Several"] {
+        claude.ok(&["new", title, "--state", "todo", "--blocked-by", "2"]);
+    }
+    let mut board = Board::new(world);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
+    terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
+    let text = terminal.backend().to_string();
+    let columns: Vec<usize> = text
+        .lines()
+        .filter_map(|line| line.split_once("PAY-").map(|(before, _)| (line, before)))
+        .filter(|(line, _)| ["answer", "review", "sort"].iter().any(|word| line.contains(&format!(" {word} "))))
+        .map(|(_, before)| before.chars().count())
+        .collect();
+    assert!(columns.len() >= 4 && columns.iter().all(|column| *column == columns[0]), "{columns:?} in\n{text}");
+    assert!(text.contains("PAY-5, PAY-6 wait for it"), "{text}");
 }
 
 /// What takes time is seen until its end, and what does not fit is announced.

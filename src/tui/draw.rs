@@ -639,9 +639,9 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<(String, String, Styl
         about.push("without a summary".into());
     }
     if !row.blocks.is_empty() {
-        about.push(format!("{} waits for it", names(&shown.tracker, &row.blocks)));
+        about.push(format!("{} {} for it", names(&shown.tracker, &row.blocks), if row.blocks.len() == 1 { "waits" } else { "wait" }));
     }
-    let first = format!("{word}  {}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text));
+    let first = format!("{word:6}  {}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text));
     let mut lines = vec![(first, asked.seconds.map(ago).unwrap_or_default(), Style::new())];
     if !about.is_empty() {
         lines.push((format!("        {}", about.join(" · ")), String::new(), theme.quiet()));
