@@ -90,8 +90,8 @@ export const register: Register = (on, options) => {
     const parts = [`${count('finished')} of ${issues.length} done`]
     if (count('working')) parts.push(`${count('working')} ${NAMES.working}`)
     // A bare number made a person ask what it was (2026-12-31). It can be a question or a step that only a person can do.
-    const others = count('asked') - 1
-    if (others >= 0) parts.unshift(`${sorted[0].name} ${others ? `and ${others} more wait` : 'waits'} for you`)
+    const [first, ...others] = sorted.filter(issue => issue.stage === 'asked')
+    if (first) parts.unshift(`${first.name} ${others.length ? `and ${others.length} more wait` : 'waits'} for you`)
 
     // Finished issues of an earlier milestone would only distract from the one that is worked on.
     const milestones = new Map(issues.flatMap(({ stage, milestone_progress: m }) => (m && stage !== 'finished' ? [[m.name, m] as const] : [])))
