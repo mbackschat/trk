@@ -179,6 +179,7 @@ On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](htt
 | 0.2.0 on real Linux, x86-64 and ARM: the three images as before, and the [npm package](#npm) on Ubuntu 24.04, offline and without root | [All eight passed](https://github.com/mbackschat/trk/actions/runs/52987066180) |
 | 0.2.0 on the Mac: public command in an empty home folder, `brew install` from the tap, npm package | Each installed and answered as 0.2.0 |
 | 0.2.0 from npm on the Mac: `npm install -g trk-cli` without a login, into an empty folder | The same bytes as the package built here, and a handover on SQLite. The file could be fetched about 7 minutes after the upload |
+| The [workflow](#making-a-release), with the version still at 0.2.0 | [Passed from start to finish](https://github.com/mbackschat/trk/actions/runs/53029429796) in its fourth run: the complete check on Linux and macOS in 3 and 7 minutes, all builds in 14, eight installations. Of all six files the origin was proven, and `verify` accepted the archives on the Mac |
 | `brew style`, `brew audit`, `brew test` | Not run: they download Ruby gems, and rubygems.org did not answer on 2026-12-31. The test block of the formula passed with the stand-in |
 | `brew install` on Linux, mise, OpenShell, Enclave | Not run |
 
