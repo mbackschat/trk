@@ -1,9 +1,9 @@
 //! Moving issues up and down in a list that people have ordered (UI-16).
-use super::{App, Effect, Shown, Storing};
+use super::{Act, App, Effect, Shown, Storing, sign};
 use crate::{
     rules::{self, Within},
     tracker::{Collected, Decided, Standing},
-    tui::decide,
+    tui::{decide, keys::Plan},
     work::Split,
 };
 use std::collections::BTreeSet;
@@ -22,11 +22,11 @@ impl App {
             Split::Priority | Split::Hand => "",
         };
         if self.view != 2 {
-            self.message = Some("3 shows the work, and g there goes to the order by hand".into());
+            self.message = Some(format!("{} shows the work, and {} there goes to the order by hand", sign(Act::View(2)), sign(Act::Split)));
             return Vec::new();
         }
         if !sorted.is_empty() {
-            self.message = Some(format!("this list is sorted {sorted}. g goes to an order by hand"));
+            self.message = Some(format!("this list is sorted {sorted}. {} goes to an order by hand", sign(Act::Split)));
             return Vec::new();
         }
         let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
@@ -60,17 +60,23 @@ impl App {
         let mut why = None;
         for (numbers, up) in &moves {
             if others.iter().any(|one| one.decision.issue.is_some_and(|number| numbers.contains(&number))) {
-                why = Some(format!("{} also has a new place in the other order. S sends that first", name(numbers)));
+                why = Some(format!("{} also has a new place in the other order. {} sends that first", name(numbers), sign(Act::SendNow)));
                 continue;
             }
             match step(&mut lists, numbers, *up) {
                 Ok(true) => moved.extend(numbers),
                 Ok(false) if within == Within::Priority => {
                     let end = if *up { "first" } else { "last" };
-                    why = Some(format!("{} is the {end} of its priority already. p changes the priority", name(numbers)));
+                    why = Some(format!("{} is the {end} of its priority already. {} changes the priority", name(numbers), sign(Act::Plan(Plan::Priority))));
                 }
                 Ok(false) => {}
-                Err(()) => why = Some(format!("{} have different priorities, so they have no order among each other. p changes that", name(numbers))),
+                Err(()) => {
+                    why = Some(format!(
+                        "{} have different priorities, so they have no order among each other. {} changes that",
+                        name(numbers),
+                        sign(Act::Plan(Plan::Priority))
+                    ))
+                }
             }
         }
         let decided = decisions(&lists, &moved, within, &base(shown, within));

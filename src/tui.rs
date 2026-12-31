@@ -22,7 +22,7 @@ use crossterm::{
 };
 pub use decide::{Dialog, Order, What};
 pub use draw::{Theme, draw};
-pub use keys::{Act, KEYS, PLACES, Place, act, at};
+pub use keys::{Act, KEYS, PLACES, Place, Plan, act, at, sign};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP},

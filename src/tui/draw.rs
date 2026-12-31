@@ -57,7 +57,8 @@ impl Theme {
 pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     let area = frame.area();
     if area.width < SMALLEST.0 || area.height < SMALLEST.1 {
-        let text = format!("trk tui needs {} x {} characters, and here are {} x {}. q quits", SMALLEST.0, SMALLEST.1, area.width, area.height);
+        let text =
+            format!("trk tui needs {} x {} characters, and here are {} x {}. {} quits", SMALLEST.0, SMALLEST.1, area.width, area.height, keys::sign(Act::Quit));
         frame.render_widget(Paragraph::new(page::wrap(vec![Span::raw(text)], area.width.into())), area);
         return;
     }
@@ -93,7 +94,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         body
     };
     let Some(shown) = &app.shown else {
-        let words = if app.message.is_none() { "reading the tracker" } else { "nothing can be shown. R tries again, q quits" };
+        let words = if app.message.is_none() {
+            "reading the tracker".into()
+        } else {
+            format!("nothing can be shown. {} tries again, {} quits", keys::sign(Act::Refresh), keys::sign(Act::Quit))
+        };
         frame.render_widget(Paragraph::new(words).style(theme.quiet()), body);
         return;
     };
@@ -272,9 +277,9 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
         words.push("sending next …".into());
     }
     match (waiting, app.left, &app.problem) {
-        (0, ..) if app.hold => words.push("what you decide is held until S".into()),
+        (0, ..) if app.hold => words.push(format!("what you decide is held until {}", keys::sign(Act::SendNow))),
         (0, ..) => {}
-        (n, ..) if app.hold => words.push(format!("{n} held, S sends")),
+        (n, ..) if app.hold => words.push(format!("{n} held, {} sends", keys::sign(Act::SendNow))),
         (n, Some(seconds), None) => words.push(format!("{n} not sent, {seconds} s")),
         (n, ..) => words.push(format!("{n} not sent")),
     }
@@ -282,8 +287,8 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
         words.push(if app.sending { format!("sending {sent}") } else { format!("{sent} may have arrived") });
     }
     for (n, word) in [
-        (count(&|one| matches!(one.standing, Standing::Refused(_))), "refused"),
-        (count(&|one| !own(one) && one.standing == Standing::Waiting), "from another screen, S sends"),
+        (count(&|one| matches!(one.standing, Standing::Refused(_))), "refused".into()),
+        (count(&|one| !own(one) && one.standing == Standing::Waiting), format!("from another screen, {} sends", keys::sign(Act::SendNow))),
     ] {
         if n > 0 {
             words.push(format!("{n} {word}"));
@@ -397,7 +402,7 @@ fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) 
     let [head, area] = Layout::vertical([Constraint::Length(above.len().min(5) as u16), Constraint::Min(1)]).areas(area);
     frame.render_widget(Paragraph::new(above), head);
     if columns.is_empty() {
-        frame.render_widget(Paragraph::new(NOTHING).style(theme.quiet()), area);
+        frame.render_widget(Paragraph::new(nothing()).style(theme.quiet()), area);
         return;
     }
     // The place of the first row of each column among all rows.
@@ -434,18 +439,21 @@ fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) 
     }
 }
 
-const NOTHING: &str = "nothing is planned, or nothing fits: / changes what is shown";
+fn nothing() -> String {
+    format!("nothing is planned, or nothing fits: {} changes what is shown", keys::sign(Act::Filter))
+}
 
 /// What the work is split by and selected by, and new issues. Those have no number yet, so they are in no section.
 fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'static>> {
+    let moving = format!("{} and {} move", keys::sign(Act::Raise), keys::sign(Act::Lower));
     let by = match app.split {
-        Split::State => "by state",
-        Split::Milestone => "by milestone",
-        Split::Sprint => "by sprint",
-        Split::Step => "by step: what waits for nothing comes first",
-        Split::Priority if shown.tracker.planning.placed => "by priority, in the order by hand that agents follow: K and J move",
-        Split::Priority => "by priority, in the order by hand: K and J move. Agents follow it after trk settings --priorities-in-order true",
-        Split::Hand => "in the order by hand: K and J move",
+        Split::State => "by state".to_owned(),
+        Split::Milestone => "by milestone".into(),
+        Split::Sprint => "by sprint".into(),
+        Split::Step => "by step: what waits for nothing comes first".into(),
+        Split::Priority if shown.tracker.planning.placed => format!("by priority, in the order by hand that agents follow: {moving}"),
+        Split::Priority => format!("by priority, in the order by hand: {moving}. Agents follow it after trk settings --priorities-in-order true"),
+        Split::Hand => format!("in the order by hand: {moving}"),
     };
     let filter = if app.filter.is_empty() { String::new() } else { format!(" · only {}", page::clean(&app.filter)) };
     let mut lines = vec![Line::styled(page::fit(&format!("{by}{filter}"), width), theme.quiet())];
@@ -558,7 +566,7 @@ fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usi
     if app.view == 2 {
         lines.extend(above(app, shown, theme, width).into_iter().map(|line| (None, line)));
         if page.sections.is_empty() {
-            lines.push((None, Line::styled(NOTHING, theme.quiet())));
+            lines.push((None, Line::styled(nothing(), theme.quiet())));
         }
     }
     for section in &page.sections {
@@ -659,7 +667,7 @@ fn claim(shown: &Shown, row: &Row, theme: Theme) -> Vec<(String, String, Style)>
         Some(Quiet::Hours(hours)) => Some(format!("quiet for {}", ago(hours * 3600))),
         _ => None,
     };
-    lines.extend(alarm.map(|words| (format!("  ! {words}. x ends the claim"), String::new(), theme.alarm())));
+    lines.extend(alarm.map(|words| (format!("  ! {words}. {} ends the claim", keys::sign(Act::Release)), String::new(), theme.alarm())));
     lines
 }
 

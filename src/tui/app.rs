@@ -1,7 +1,7 @@
 //! What is on the screen, and what a key or an answer changes about it. No terminal and no storage, so that a test can play it through.
 use super::{
     decide::{self, Dialog, Matter, Order, Pick, What},
-    keys::{self, Act, Place},
+    keys::{self, Act, Place, sign},
     worker::{Delivery, Evidence},
 };
 use crate::{
@@ -668,7 +668,8 @@ impl App {
             Act::Hold => {
                 self.hold = !self.hold;
                 self.wanted = false;
-                self.message = Some(if self.hold { "decisions are held until S" } else { "decisions are sent by themselves again" }.into());
+                self.message =
+                    Some(if self.hold { format!("decisions are held until {}", sign(Act::SendNow)) } else { "decisions are sent by themselves again".into() });
             }
             Act::Commands => self.over = Some((Over::Commands, 0)),
             Act::Enter => return self.enter(),
@@ -850,7 +851,7 @@ impl App {
             Reason::NotClaimed => format!("nobody works on {name}"),
             Reason::OpenPoints(_) => format!("{name} has open points"),
             Reason::Obstacle(Obstacle::Held { member, .. }) => format!("{member} works on {name}. trk release {number} would end that"),
-            Reason::Obstacle(Obstacle::Question(question)) => format!("question {question} of {name} needs its answer first: r"),
+            Reason::Obstacle(Obstacle::Question(question)) => format!("question {question} of {name} needs its answer first: {}", sign(Act::Answer)),
             Reason::Obstacle(Obstacle::PartOf(batch)) => format!("{name} is decided with its batch {}", tracker.name(*batch)),
             Reason::Obstacle(other) => other.text(tracker, number, 3),
         });
@@ -884,7 +885,7 @@ impl App {
     fn single(&mut self) -> Option<Row> {
         let mut rows = self.meant();
         if rows.len() > 1 {
-            self.message = Some("this goes one issue at a time. Esc selects none".into());
+            self.message = Some(format!("this goes one issue at a time. {} selects none", sign(Act::Clear)));
             return None;
         }
         rows.pop()
@@ -928,7 +929,7 @@ impl App {
         let rows = self.meant();
         let [row] = rows.as_slice() else {
             if !rows.is_empty() {
-                self.message = Some("each question needs an answer of its own. Esc selects none".into());
+                self.message = Some(format!("each question needs an answer of its own. {} selects none", sign(Act::Clear)));
             }
             return Vec::new();
         };
@@ -950,7 +951,7 @@ impl App {
                 }
             }
             None if asked.is_empty() => self.refuse(&Reason::NothingAsked, number),
-            None => self.message = Some("it is answered. u takes the answer back".into()),
+            None => self.message = Some(format!("it is answered. {} takes the answer back", sign(Act::TakeBack))),
         }
         Vec::new()
     }
@@ -990,7 +991,7 @@ impl App {
                 Ok(vec![self.load(false)])
             }
             Some(Dialog::Write { what: What::Document(question), input, .. }) => match (input.value().trim(), self.asked_about.first()) {
-                ("", _) | (_, None) => Err("It needs a file. Esc closes this".into()),
+                ("", _) | (_, None) => Err(format!("It needs a file. {} closes this", sign(Act::Close))),
                 (path, Some(issue)) => Ok(self.run(Order::Document { issue: issue.number, question, path: path.to_owned() })),
             },
             Some(Dialog::Write { what: what @ (What::Title | What::Text | What::Points), input, .. }) => self.written_new(&what, input.value()),
@@ -1047,7 +1048,7 @@ impl App {
 
     fn take_back(&mut self) -> Vec<Effect> {
         if !self.storing.is_empty() {
-            self.message = Some("the last decision is just being kept. Press u again".into());
+            self.message = Some(format!("the last decision is just being kept. Press {} again", sign(Act::TakeBack)));
             return Vec::new();
         }
         let subject = self.subject();
@@ -1080,9 +1081,11 @@ impl App {
             return Vec::new();
         }
         if !self.collected().iter().any(|one| !matches!(one.standing, Standing::Refused(_))) {
-            self.message = Some(
-                if self.collected().is_empty() { "there is nothing to send" } else { "a refused decision has to be made again, or u takes it back" }.into(),
-            );
+            self.message = Some(if self.collected().is_empty() {
+                "there is nothing to send".into()
+            } else {
+                format!("a refused decision has to be made again, or {} takes it back", sign(Act::TakeBack))
+            });
             return Vec::new();
         }
         self.sending = true;
@@ -1157,7 +1160,7 @@ impl App {
             // Another screen is at it, or it has just stored them. Then the next look shows that nothing is left.
             Ok(None) if going.is_some() => {
                 self.leaving = Some(Leaving::Warned);
-                self.message = Some("another screen is sending. This closes when all is stored, and q again closes it at once".into());
+                self.message = Some(format!("another screen is sending. This closes when all is stored, and {} again closes it at once", sign(Act::Quit)));
             }
             Ok(None) => self.message = Some("another screen is sending, so this waits for it".into()),
             Ok(Some(Delivery { sent: Sent::Stored(created), decisions })) => {
@@ -1166,7 +1169,7 @@ impl App {
                 }
                 let names: Vec<_> = created.iter().filter_map(|(_, number)| Some(self.shown.as_ref()?.tracker.name(*number))).collect();
                 let new = if names.is_empty() { String::new() } else { format!(", new: {}", names.join(", ")) };
-                self.message = Some(format!("{} stored{new}. c shows the commands", several(decisions.len())));
+                self.message = Some(format!("{} stored{new}. {} shows the commands", several(decisions.len()), sign(Act::Commands)));
                 self.stored = decisions;
                 for one in &mut self.stored {
                     let number = created.iter().find(|(decision, _)| *decision == one.number).map(|(_, issue)| *issue);
@@ -1179,7 +1182,7 @@ impl App {
                 // Nothing goes by itself now, because the person may want to see first what has changed.
                 self.hold = true;
                 let first = at_fault.first().map_or(why, |(_, why)| why.clone());
-                self.message = Some(format!("nothing was stored: {first}. S sends the others"));
+                self.message = Some(format!("nothing was stored: {first}. {} sends the others", sign(Act::SendNow)));
             }
             Ok(Some(Delivery { sent: Sent::NotSent(why), .. })) | Err(why) => {
                 self.message = Some(format!("not sent, it is tried again: {why}"));
@@ -1192,7 +1195,7 @@ impl App {
         }
         if going.is_some() && self.leaving.is_none() {
             self.leaving = Some(Leaving::Warned);
-            self.message = self.message.take().map(|said| said + ". q again closes this and keeps it here");
+            self.message = self.message.take().map(|said| format!("{said}. {} again closes this and keeps it here", sign(Act::Quit)));
         }
         let mut effects = if self.leaving == Some(Leaving::Warned) { Vec::new() } else { self.leave() };
         effects.push(self.load(false));
@@ -1213,11 +1216,11 @@ impl App {
         let open = self.unfinished();
         match leaving {
             Leaving::Kept => return vec![Effect::Quit],
-            _ if self.running.is_some() => self.message = Some("it is being stored, then this closes. q again closes it at once".into()),
+            _ if self.running.is_some() => self.message = Some(format!("it is being stored, then this closes. {} again closes it at once", sign(Act::Quit))),
             Leaving::Stored | Leaving::Warned if !open => return vec![Effect::Quit],
-            Leaving::Stored if self.sending => self.message = Some("it is being sent, then this closes. q again closes it at once".into()),
+            Leaving::Stored if self.sending => self.message = Some(format!("it is being sent, then this closes. {} again closes it at once", sign(Act::Quit))),
             Leaving::Stored if self.waiting() && !self.hold && self.problem.is_none() => {
-                self.message = Some("it is being sent, then this closes. q again closes it at once".into());
+                self.message = Some(format!("it is being sent, then this closes. {} again closes it at once", sign(Act::Quit)));
                 if self.fetching {
                     return Vec::new();
                 }
@@ -1226,7 +1229,8 @@ impl App {
             }
             Leaving::Stored | Leaving::Warned => {
                 self.leaving = Some(Leaving::Warned);
-                self.message = Some("not everything is stored. S sends it, q again closes this and keeps it here".into());
+                self.message =
+                    Some(format!("not everything is stored. {} sends it, {} again closes this and keeps it here", sign(Act::SendNow), sign(Act::Quit)));
             }
         }
         Vec::new()

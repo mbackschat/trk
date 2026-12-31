@@ -33,8 +33,8 @@ pub fn run(silent: bool) -> Result<String, Exit> {
     let left = tui::run(Commands::default, Theme { color }, silent)?;
     let kept = match left.decisions {
         0 => String::new(),
-        1 => "1 decision is not stored yet. It is kept here, and S in trk tui sends it\n".into(),
-        n => format!("{n} decisions are not stored yet. They are kept here, and S in trk tui sends them\n"),
+        1 => format!("1 decision is not stored yet. It is kept here, and {} in trk tui sends it\n", tui::sign(tui::Act::SendNow)),
+        n => format!("{n} decisions are not stored yet. They are kept here, and {} in trk tui sends them\n", tui::sign(tui::Act::SendNow)),
     };
     let running =
         left.running.map(|issue| format!("Nobody knows yet whether your last change of issue {issue} was stored. Look with trk show {issue} --fresh\n"));

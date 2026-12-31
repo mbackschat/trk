@@ -2105,6 +2105,134 @@ fn ui_20_the_practice_in_the_guide_can_be_followed() {
     assert!(screen.ends().success());
 }
 
+/// What the documents promise about each key. If this fails, first correct the lines that it names, then this list.
+const PROMISED: &[(&str, &[trk::tui::Act])] = {
+    use trk::tui::{Act::*, Plan as Of};
+    &[
+        ("a", &[Accept]),
+        ("b", &[SendBack]),
+        ("r", &[Answer]),
+        ("s", &[Sort]),
+        ("p", &[Plan(Of::Priority)]),
+        ("l", &[Plan(Of::Labels)]),
+        ("m", &[Plan(Of::Milestone)]),
+        ("t", &[Plan(Of::Sprint)]),
+        ("o", &[Plan(Of::Owner)]),
+        ("w", &[Plan(Of::Blockers)]),
+        ("K", &[Raise]),
+        ("J", &[Lower]),
+        ("n", &[New]),
+        ("y", &[Copy]),
+        ("d", &[Document]),
+        ("x", &[Release]),
+        ("/", &[Filter]),
+        ("v", &[Board]),
+        ("g", &[Split]),
+        ("e", &[Edit]),
+        ("u", &[TakeBack]),
+        ("S", &[SendNow]),
+        ("H", &[Hold]),
+        ("c", &[Commands]),
+        ("R", &[Refresh]),
+        ("?", &[Help]),
+        ("q", &[Quit]),
+        ("j", &[Down]),
+        ("1", &[View(0)]),
+        ("2", &[View(1)]),
+        ("3", &[View(2)]),
+        ("4", &[View(3)]),
+        ("Space", &[Mark, Confirm]),
+        ("Enter", &[Open, Enter]),
+        ("Alt-Enter", &[NewLine]),
+        ("Esc", &[Back, Close, Clear]),
+        ("Tab", &[NextView, NextLink, Forward, Down]),
+        ("Shift-Tab", &[PreviousView, PreviousLink, Backward, Up]),
+        ("Ctrl-Z", &[Suspend]),
+        ("Ctrl-C", &[Leave]),
+    ]
+};
+
+/// The guide would go stale unnoticed if a key got another meaning.
+#[test]
+fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
+    use std::{fs, path::Path};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let known = |sign: &str| PROMISED.iter().find(|(key, _)| *key == sign);
+    // A single sign in code, or one with a name. Ctrl-U belongs to the text field, and > marks the chosen row.
+    let is_key = |code: &str| {
+        (code.chars().count() == 1 || known(code).is_some() || ["Ctrl-", "Alt-", "Shift-"].iter().any(|held| code.starts_with(held)))
+            && !["Ctrl-U", ">"].contains(&code)
+    };
+    let keys = |line: &str| line.split('`').skip(1).step_by(2).filter(|code| is_key(code)).map(str::to_owned).collect::<Vec<_>>();
+    let holds = |key: &str, act| trk::tui::KEYS.iter().any(|binding| binding.act == act && binding.sign.split(' ').any(|sign| sign == key));
+    let stale = |line: &str, promised: &[(&str, &[trk::tui::Act])]| -> Vec<String> {
+        let mut found = Vec::new();
+        for key in keys(line) {
+            match promised.iter().find(|(sign, _)| *sign == key) {
+                None => found.push(format!("nothing is promised about {key}")),
+                Some((_, acts)) => found.extend(acts.iter().filter(|act| !holds(&key, **act)).map(|act| format!("{key} is not the key for {act:?} any more"))),
+            }
+        }
+        found
+    };
+    // What it says once r is not the key for accepting, and about a key that nobody knows.
+    assert_eq!(stale("Press `r`", &[("r", &[trk::tui::Act::Accept])]), ["r is not the key for Accept any more"]);
+    assert_eq!(stale("Press `z`", PROMISED), ["nothing is promised about z"]);
+    let mut wrong = Vec::new();
+    let mut named = std::collections::BTreeSet::new();
+    for file in ["docs/guides/screen.md", "docs/specs/screen.md"] {
+        for (at, line) in fs::read_to_string(root.join(file)).unwrap().lines().enumerate() {
+            wrong.extend(stale(line, PROMISED).iter().map(|what| format!("{file}:{}: {what}", at + 1)));
+            named.extend(keys(line));
+        }
+    }
+    let unused: Vec<_> = PROMISED.iter().filter(|(key, _)| !named.contains(*key)).map(|(key, _)| key).collect();
+    assert!(unused.is_empty(), "no document names {unused:?}");
+    // Other pages for people lead to the guide.
+    let others = [
+        "README.md",
+        "docs/walkthrough.md",
+        "docs/scripts.md",
+        "docs/cookbook.md",
+        "docs/settings.md",
+        "docs/multiple-trackers.md",
+        "docs/guides/team.md",
+        "docs/guides/plans.md",
+        "docs/specs/cli.md",
+    ];
+    for file in others {
+        let text = fs::read_to_string(root.join(file)).unwrap();
+        let lines = text.lines().enumerate().filter(|(_, line)| line.contains("trk tui") && !keys(line).is_empty());
+        wrong.extend(lines.map(|(at, _)| format!("{file}:{}: link to the guide instead of naming keys", at + 1)));
+    }
+    // Messages of the program. The letters a and x and the digits are words and numbers as well, so only the review sees them.
+    for file in [
+        "src/tui.rs",
+        "src/tui/app.rs",
+        "src/tui/app/answer.rs",
+        "src/tui/app/order.rs",
+        "src/tui/app/plan.rs",
+        "src/tui/decide.rs",
+        "src/tui/draw.rs",
+        "src/cli/screen.rs",
+    ] {
+        for (at, line) in fs::read_to_string(root.join(file)).unwrap().lines().enumerate().filter(|(_, line)| !line.trim_start().starts_with("//")) {
+            for text in line.split('"').skip(1).step_by(2).filter(|text| text.contains(' ')) {
+                let words: Vec<&str> = text.split(' ').collect();
+                for (n, word) in words.iter().enumerate() {
+                    let key = word.trim_matches(['.', ',', ':', '(', ')']);
+                    // Directly after a value it is a unit, as in "5 s".
+                    let is_unit = n > 0 && words[n - 1].ends_with('}');
+                    if known(key).is_some() && !is_unit && !["a", "x", "1", "2", "3", "4", "/"].contains(&key) {
+                        wrong.push(format!("{file}:{}: {key} is written by hand, take it from the table", at + 1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
 /// What a dialog offers is reached with Tab as well, and a text that has no other step stays as it is.
 #[test]
 fn ui_08_tab_moves_in_every_dialog() {

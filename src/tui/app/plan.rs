@@ -6,7 +6,7 @@ use crate::{
     tui::{
         complete::complete,
         decide::{self, Check, Dialog, Matter, Means, Order, Pick, Set, What},
-        keys::Plan,
+        keys::{Act, Plan, sign},
     },
     work::Row,
 };
@@ -15,7 +15,9 @@ use tui_input::Input;
 
 /// How long a text can be only in the memory of this program. If the window closes, that much is lost.
 const KEEP: Duration = Duration::from_secs(1);
-const NO_TITLE: &str = "It needs a title. Esc closes this";
+fn no_title() -> String {
+    format!("It needs a title. {} closes this", sign(Act::Close))
+}
 /// From here on the columns of a board are wide enough to read.
 const BOARD: usize = 120;
 
@@ -274,7 +276,7 @@ impl App {
     pub(super) fn written_new(&mut self, what: &What, text: &str) -> Result<Vec<Effect>, String> {
         let mut effects = Vec::new();
         match what {
-            What::Title if text.trim().is_empty() => return Err(NO_TITLE.into()),
+            What::Title if text.trim().is_empty() => return Err(no_title()),
             What::Title | What::Text => {
                 effects.extend(self.keep());
                 self.write(Vec::new(), if *what == What::Title { What::Text } else { What::Points });
@@ -307,7 +309,7 @@ impl App {
         let Some(step) = STEPS.iter().position(|step| step == what) else { return Vec::new() };
         // As with Enter: the other steps say nothing without it.
         if *what == What::Title && input.value().trim().is_empty() {
-            *wrong = Some(NO_TITLE.into());
+            *wrong = Some(no_title());
             return Vec::new();
         }
         let next = STEPS[(step + if forward { 1 } else { STEPS.len() - 1 }) % STEPS.len()].clone();
@@ -333,7 +335,7 @@ impl App {
         let Some(row) = self.single() else { return Vec::new() };
         let unsent = self.collected().iter().any(|one| one.decision.issue == Some(row.issue.number) && one.decision.row.contains_key("answers"));
         if unsent {
-            self.message = Some("the answer has to be stored first: S".into());
+            self.message = Some(format!("the answer has to be stored first: {}", sign(Act::SendNow)));
             return Vec::new();
         }
         let answered = row.issue.questions().iter().enumerate().rfind(|(_, question)| !question.answers.is_empty()).map(|(index, _)| index + 1);
@@ -374,7 +376,7 @@ impl App {
     pub(super) fn undo(&mut self) -> Vec<Effect> {
         let last = self.stored.iter().rev().find(|one| !decide::is_new(&one.decision)).and_then(|one| one.decision.issue).map(Item::Issue);
         if last.is_none() && !self.stored.is_empty() && self.opened.is_empty() {
-            self.message = Some("a new issue cannot be taken back once it is stored. s closes it".into());
+            self.message = Some(format!("a new issue cannot be taken back once it is stored. {} closes it", sign(Act::Sort)));
             return Vec::new();
         }
         let subject = if self.opened.is_empty() { last.or_else(|| self.subject()) } else { self.subject() };
@@ -429,8 +431,12 @@ impl App {
             Err(why) => {
                 // Whoever was about to leave has to see it. The next q goes.
                 self.leaving = None;
-                let again = if matches!(order, Order::Undo { .. }) { ". To see what the last one is, press u again" } else { "" };
-                self.message = Some(why + again);
+                let again = if matches!(order, Order::Undo { .. }) {
+                    format!(". To see what the last one is, press {} again", sign(Act::TakeBack))
+                } else {
+                    String::new()
+                };
+                self.message = Some(why + &again);
             }
         }
         effects.push(self.load(true));

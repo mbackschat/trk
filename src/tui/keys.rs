@@ -246,6 +246,11 @@ pub fn act(place: Place, key: KeyEvent) -> Option<Act> {
     KEYS.iter().find(|binding| binding.at.contains(&place) && binding.keys.contains(&(key.code, key.modifiers))).map(|binding| binding.act)
 }
 
+/// How the key for this is written, so that a message cannot name another one.
+pub fn sign(act: Act) -> &'static str {
+    KEYS.iter().find(|binding| binding.act == act).map_or("", |binding| binding.sign)
+}
+
 pub fn at(place: Place) -> impl Iterator<Item = &'static Binding> {
     KEYS.iter().filter(move |binding| binding.at.contains(&place))
 }

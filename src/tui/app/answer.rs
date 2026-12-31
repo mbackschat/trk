@@ -3,7 +3,7 @@ use super::{App, Effect, Item, Over};
 use crate::{
     tui::{
         decide::{Dialog, What},
-        keys::Act,
+        keys::{Act, sign},
     },
     work::Split,
 };
@@ -56,17 +56,23 @@ impl App {
             // Whoever writes sees what a key does to the text.
             let writes = matches!(self.dialog, Some(Dialog::Write { .. } | Dialog::Choose { .. } | Dialog::Check { .. }));
             let name = if let KeyCode::Char(c) = key.code { c.to_string() } else { "this key".into() };
-            let way = if self.dialog.is_some() || self.over.is_some() { "Esc closes this" } else { "? shows all keys" };
+            let way = if self.dialog.is_some() || self.over.is_some() {
+                format!("{} closes this", sign(Act::Close))
+            } else {
+                format!("{} shows all keys", sign(Act::Help))
+            };
             return (!writes).then(|| format!("{name} does nothing here. {way}"));
         };
         let is_empty = self.dialog.is_none() && self.over.is_none() && self.opened.is_empty() && self.items().is_empty();
+        if act == Act::Open && self.shown.is_some() && !self.opened.is_empty() && !self.links().is_empty() {
+            return Some(format!("{} chooses an issue that is named here, and {} opens it", sign(Act::NextLink), sign(Act::Open)));
+        }
         let words = match act {
             _ if self.shown.is_none() => "the tracker is still being read",
             Act::View(_) => "you are here already",
             Act::Clear => "nothing is selected",
             Act::Refresh => "it is being fetched already",
             Act::NextLink | Act::PreviousLink => "no other issue is named here",
-            Act::Open if !self.opened.is_empty() && !self.links().is_empty() => "Tab chooses an issue that is named here, and Enter opens it",
             Act::Open if !self.opened.is_empty() => "no issue is named here",
             Act::Forward if matches!(self.dialog, Some(Dialog::Write { what: What::Filter, .. })) => "no option or name begins with that",
             Act::Forward | Act::Backward => "there is no other step here",

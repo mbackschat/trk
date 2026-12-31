@@ -1,5 +1,6 @@
 //! What a person decides with a few keys, as entries of one request (`docs/specs/edits.md`), and the words for it. What is allowed is said by the
 //! rules: before in [`Row::can`](crate::work::Row), and in the end when it is stored.
+use super::keys::{Act, sign};
 use crate::{
     rules::{Category, Issue, Mark, Moment, PRIORITIES, Sprint, Time, Tracker, Within, state},
     tracker::{Collected, Decided, Standing},
@@ -229,9 +230,11 @@ impl What {
             Self::Cancel(_) => format!("Why is {name} not done?"),
             Self::Later => format!("When does {name} come back? 12h, 7d, 4w or a date like 2027-01-31"),
             Self::Title => "A new issue. What is it about?".into(),
-            Self::Text => "Why is it needed? Enter goes on, also without a text, and Shift-Tab back".into(),
+            Self::Text => format!("Why is it needed? {} goes on, also without a text, and {} back", sign(Act::Enter), sign(Act::Backward)),
             Self::Points => "When is it done? One point in each line, or none".into(),
-            Self::Filter => "Show only: words, or options of trk ls such as --label Backend --all. Tab completes them. Nothing shows all".into(),
+            Self::Filter => {
+                format!("Show only: words, or options of trk ls such as --label Backend --all. {} completes them. Nothing shows all", sign(Act::Forward))
+            }
             Self::Document(question) => format!("In which file is the answer to question {question} of {name} proposed as a decision?"),
         }
     }
@@ -258,7 +261,7 @@ impl What {
     pub fn entry(&self, tracker: &Tracker, issue: &Issue, text: &str) -> Result<Decided, String> {
         let text = text.trim();
         if text.is_empty() {
-            return Err("It needs some words. Esc closes this".into());
+            return Err(format!("It needs some words. {} closes this", sign(Act::Close)));
         }
         Ok(match self {
             // Whether somebody else has answered meanwhile is checked for each question, and what else has changed does not matter.
@@ -278,7 +281,7 @@ impl What {
             // A length counts from the decision and not from the moment when it is sent.
             Self::Later => match Time::now()?.until(text)? {
                 Some(until) => entry(tracker, issue, json!({ "snooze": until.to_string() })),
-                None => return Err("It needs a time. Esc leaves it as it is".into()),
+                None => return Err(format!("It needs a time. {} leaves it as it is", sign(Act::Close))),
             },
             Self::Title | Self::Text | Self::Points | Self::Filter | Self::Document(_) => return Err("this is no decision about an issue".into()),
         })
