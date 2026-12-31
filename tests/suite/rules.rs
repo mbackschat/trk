@@ -972,6 +972,27 @@ fn a_note_survives_being_written_down() {
     assert_eq!(serde_json::from_value::<Note>(json!({"issue": 3, "text": "t"})).unwrap(), Note { issue: 3, text: Some("t".into()), ..Note::default() });
 }
 
+/// 48 of our 192 runs looked given up, although their work had been accepted straight from In Progress (2027-01-01).
+#[test]
+fn bu_03_a_claim_that_ends_with_accepted_work_was_handed_over() {
+    let mut board = Board::new();
+    let start = board.now;
+    let accepted = board.todo("accepted at once");
+    board.take(accepted, "r1");
+    board.state(accepted, "done").unwrap();
+    // Taken up again later, which does not change how the first claim ended.
+    board.state(accepted, "todo").unwrap();
+    let canceled = board.todo("canceled");
+    board.take(canceled, "r2");
+    board.state(canceled, "canceled").unwrap();
+    let returned = board.todo("given up");
+    board.take(returned, "r3");
+    let context = board.who("anna");
+    board.apply(|v| rules::release(v, &context, returned, None)).unwrap();
+    let found = rules::stats(&board.tracker(), &board.all(), start, board.now, |_| true);
+    assert_eq!((found.handed_over, found.released), (1, 2));
+}
+
 /// BU-03 and the figures of `trk stats`. Every command of the board takes a minute.
 #[test]
 fn bu_03_figures_follow_from_the_history() {

@@ -59,6 +59,8 @@ pub fn stats(tracker: &Tracker, issues: &[Issue], from: Time, to: Time, wanted: 
                 Some(End::Finished) => found.handed_over += 1,
                 Some(End::Stuck) => found.stuck += 1,
                 Some(End::Expired) => found.expired += 1,
+                // Accepted without a handover before, as `trk set-many` allows. The record says released, because nobody else took part.
+                Some(End::Released) | None if run.ended.is_some_and(|at| accepted(tracker, issue, at)) => found.handed_over += 1,
                 Some(End::Released) | None => found.released += 1,
             }
             match run.other.get("tokens").and_then(|tokens| Tokens::deserialize(tokens).ok()) {
@@ -94,6 +96,14 @@ pub fn stats(tracker: &Tracker, issues: &[Issue], from: Time, to: Time, wanted: 
     }
     (found.agent_time, found.waiting_time, found.total_time) = (median(agent), median(waiting), median(total));
     found
+}
+
+/// Whether its work was accepted at this instant, whatever has become of it since.
+fn accepted(tracker: &Tracker, issue: &Issue, at: Time) -> bool {
+    issue.history.iter().filter(|e| e.field == "state" && e.at == at).any(|e| {
+        let to = e.to.as_str().unwrap_or_default();
+        to == state::MERGING || tracker.state(to).is_some_and(|s| s.category == Category::Completed)
+    })
 }
 
 /// How long an issue was in states where a person has to act.
