@@ -28,7 +28,9 @@ You need not say "add an issue". Ask for something in your own words, as a task,
 If this asks for work, record it in trk before you start: trk new, or a point of an open issue. Not for a question or a tiny edit. You work on PAY-12.
 ```
 
-The [lines for `CLAUDE.md`](../../docs/specs/cli.md#instructions-for-agents) say the same once at the beginning. This one stands beside the request, because rules fade in a long conversation. It is about 30 tokens for each message, and nothing for commands, notifications, short answers and projects without `trk`. The option `remind` of the mod switches it off.
+The [lines for `CLAUDE.md`](../../docs/specs/cli.md#instructions-for-agents) say the same once at the beginning. This one stands beside the request, because rules fade in a long conversation. It is about 30 tokens for each message, and nothing for commands, notifications, short answers and projects without `trk`. The option `remind` of the mod switches it off. In [short sessions](../../docs/research/field-notes.md#a-line-beside-each-request) it changed nothing, and for long ones its benefit is not proven.
+
+Codex can do the same without a mod: a [hook](https://learn.chatgpt.com/docs/hooks) for `UserPromptSubmit` in `.codex/hooks.json` may return `additionalContext`, once the person has trusted it. It cannot choose by the kind of message, so a script has to leave out short answers itself. We do not ship one and have not tried it.
 
 ## Install
 
