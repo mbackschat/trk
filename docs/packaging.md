@@ -175,6 +175,9 @@ On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](htt
 | 0.1.0 on real Linux, x86-64 and ARM: Debian 13, Fedora 45 and Alpine, small images | [All six passed](https://github.com/mbackschat/trk/actions/runs/52965911783): installation, update, a handover on SQLite and one with a shared Git repository. The first run found two faults of the script on Fedora, which were corrected before the release |
 | 0.1.0 from its public address into an empty home folder on the Mac | Installed, then "up to date" |
 | 0.1.0 with `brew install` from the tap on the Mac | Installed and used, then removed |
+| 0.2.0, `compile` for all three targets on the Mac, one after the other | 9 minutes in all, 57 files in each archive, 7.1 to 7.7 MB, no local path |
+| 0.2.0 on real Linux, x86-64 and ARM: the three images as before, and the [npm package](#npm) on Ubuntu 24.04, offline and without root | [All eight passed](https://github.com/mbackschat/trk/actions/runs/52987066180) |
+| 0.2.0 on the Mac: public command in an empty home folder, `brew install` from the tap, npm package | Each installed and answered as 0.2.0 |
 | `brew style`, `brew audit`, `brew test` | Not run: they download Ruby gems, and rubygems.org did not answer on 2026-12-31. The test block of the formula passed with the stand-in |
 | `brew install` on Linux, mise, OpenShell, Enclave | Not run |
 
