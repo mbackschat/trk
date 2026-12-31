@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs all checks and keeps the build folder small. Usage: scripts/check.sh [[commit] test filter...]
-# With filters it runs only the matching tests. With commit before them, also everything that takes seconds.
+# With filters it runs only the matching tests. With commit before them, also everything that takes seconds. With linux alone, the linter for Linux.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -32,6 +32,15 @@ quick() {
     nice -n 10 cargo build --locked --quiet
     nice -n 10 python3 -B scripts/test_manuals.py target/debug/trk
 }
+
+# The linter for the other system, before a release starts on GitHub. It compiles nothing to run, but SQLite and ring bring C code.
+if [ "${1:-}" = linux ]; then
+    tool="$PWD/packaging/zig.sh"
+    export CC_x86_64_unknown_linux_musl="$tool cc" AR_x86_64_unknown_linux_musl="$tool ar" TRK_ZIG_TARGET=x86_64-linux-musl
+    nice -n 10 cargo clippy --locked --quiet --all-targets --target x86_64-unknown-linux-musl -- -D warnings
+    echo "nothing to correct for Linux"
+    exit
+fi
 
 if [ "${1:-}" = commit ]; then
     shift

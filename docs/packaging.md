@@ -185,7 +185,7 @@ On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](htt
 
 The complete check and the builds run on GitHub, whose standard machines are free for public repositories (decided on 2026-12-31). On the owner's Mac they took 13 and 9 minutes.
 
-1. Set the version in `Cargo.toml` and `Cargo.lock`, run the tests of what has changed, commit and push once the owner agrees.
+1. Set the version in `Cargo.toml` and `Cargo.lock`, run the tests of what has changed and `scripts/check.sh linux`, which finds here what does not compile there. Commit, and push once the owner agrees.
 2. Start the workflow [Release candidate](../.github/workflows/release.yml) by hand: `gh workflow run release.yml`. It runs `scripts/check.sh` on Linux and macOS, builds the three programs, packs and verifies them, makes the [npm package](#npm), and installs and uses all of it on Debian, Fedora, Alpine, Ubuntu and macOS ([smoke.sh](../packaging/smoke.sh)). Nothing else starts it. It can read the repository and sign where the files come from, and it cannot publish.
 3. If everything passed, fetch the files with `gh run download RUN --name release --dir dist/VERSION`. `verify` each archive here as well, because only this computer knows the names that must not be in it, and check the [origin](#check).
 4. Publish the release `vVERSION` from that commit with the three archives, `SHA256SUMS` and `install.sh`. Try the command from its public address.
