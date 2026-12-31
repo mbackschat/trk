@@ -94,8 +94,8 @@ def personal():
     """Strings of the machine that runs this, which must not leave it."""
     found = subprocess.run(["git", "config", "--get", "user.email"], capture_output=True, text=True)
     values = {"home folder": str(Path.home()), "user name": getpass.getuser(), "git address": found.stdout.strip()}
-    # Short names and root occur in ordinary text.
-    return {label: value.encode() for label, value in values.items() if len(value) >= 4 and value != "root"}
+    # Short names and root occur in ordinary text, and runner is everybody's name on the machines of GitHub.
+    return {label: value.encode() for label, value in values.items() if len(value) >= 4 and value not in ("root", "runner")}
 
 
 def pack(top, files, programs=frozenset({"bin/trk"})):

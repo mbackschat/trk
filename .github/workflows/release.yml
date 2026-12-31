@@ -1,0 +1,135 @@
+# Tests and builds a release on machines of GitHub. Started only by hand, once for each release (docs/packaging.md), and it publishes nothing.
+name: Release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  RUST: 1.98.0
+  # The machines here have nothing else to do. On the owner's Mac both are 2.
+  CARGO_BUILD_JOBS: 4
+  RUST_TEST_THREADS: 4
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            mdrun: x86_64-unknown-linux-musl
+            sha256: 0dd689183e20a7a60fe5038726e3c00eae0b404b374e2dd85e7cd70ab5ca2c25
+          - runner: macos-15
+            mdrun: aarch64-apple-darwin
+            sha256: 6995da124b7e218f3d0d7edfd9e3b08812d676b765e9ec21527fff7b4f8959ba
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust and mdrun
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default "$RUST"
+          name=mdrun-v0.4.2-${{ matrix.mdrun }}
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/mbackschat/mdrun/releases/download/v0.4.2/$name.tar.gz"
+          echo "${{ matrix.sha256 }}  $name.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - run: scripts/check.sh
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, aarch64-unknown-linux-musl, x86_64-unknown-linux-musl]
+    # All three on a Mac, with the same linker and C library as in the builds that were examined.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }} --no-self-update
+          rustup default "$RUST"
+          command -v uvx || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet uv
+          python3 -B packaging/distribution.py compile ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/trk
+          if-no-files-found: error
+          retention-days: 1
+  pack:
+    needs: [test, build]
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Only to sign where the files come from.
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: program-*
+          path: programs
+      - id: pack
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+          # The notices are made from the archives of the crates.
+          cargo fetch --locked
+          chmod +x programs/*/trk
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          set --
+          for folder in programs/program-*; do set -- "$@" "${folder#programs/program-}=$folder/trk"; done
+          python3 -B packaging/distribution.py build "$@" --output release --source-revision "$GITHUB_SHA"
+          for archive in release/*.tar.gz; do python3 -B packaging/distribution.py verify "$archive"; done
+          python3 -B packaging/qualify.py "release/trk-$version-aarch64-apple-darwin.tar.gz"
+          cp packaging/install.sh release/
+          python3 -B packaging/npm.py release
+          sh packaging/smoke.sh "$version" --here "$RUNNER_TEMP/script" --from "$PWD/release"
+          sh packaging/smoke.sh "$version" --npm "$PWD/release/trk-cli-$version.tgz" "$RUNNER_TEMP/npm"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+  install:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        way: ["debian:trixie-slim", "fedora:latest", "alpine:latest", npm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - run: |
+          if [ "$WAY" = npm ]; then
+              sh packaging/smoke.sh "$VERSION" --npm "$PWD/release/trk-cli-$VERSION.tgz" "$HOME/npm"
+          else
+              docker run --rm --volume "$PWD/packaging:/packaging:ro" --volume "$PWD/release:/release:ro" "$WAY" sh /packaging/smoke.sh "$VERSION" --from /release
+          fi
+        env:
+          WAY: ${{ matrix.way }}
+          VERSION: ${{ needs.pack.outputs.version }}

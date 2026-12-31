@@ -105,7 +105,7 @@ One call can take several `TARGET=PATH` pairs. It writes a new folder only after
 
 `qualify.py` exits with 0 only if every check ran and passed, with 1 after a failure and with 3 if something was `not run`. An archive for another system is verified and not run. Both checks need this checkout.
 
-The checksums detect accidents, not forgery. There is no signature.
+The checksums detect accidents, not forgery. From the first release that the [workflow](#making-a-release) has built, GitHub keeps a signed proof of the commit and the workflow for each file. `gh attestation verify FILE --repo mbackschat/trk` checks it. The programs themselves are not signed for macOS.
 
 ## Install, upgrade and removal
 
@@ -183,10 +183,13 @@ On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](htt
 
 ## Making a release
 
-1. Set the version in `Cargo.toml` and `Cargo.lock`, run `scripts/check.sh` once and commit.
-2. `compile` each target, then one `build` with all three into `dist/VERSION`. `verify` each archive and `qualify.py` the one of this machine. Try `sh packaging/install.sh --from dist/VERSION --to /tmp/trial`.
-3. Push the commit. Publish a **pre-release** `vVERSION` with the three archives, `SHA256SUMS` and `install.sh`. The command for everybody still brings the release before it, because GitHub leaves pre-releases out of `latest`.
-4. Start the workflow [Linux](../.github/workflows/linux.yml) by hand with the version. It installs and uses the pre-release on Debian, Fedora and Alpine, and as [npm package](#npm) on Ubuntu, on x86-64 and ARM ([smoke.sh](../packaging/smoke.sh)). Nothing else starts it, and it can only read.
-5. Make the pre-release the latest release, and try the command from its public address.
-6. Write the formula with `--url https://github.com/mbackschat/trk/releases/download/vVERSION` and put it into the tap.
-7. Only if the owner wants this version on npm: make the [package](#npm), try it with `sh packaging/smoke.sh VERSION --npm PACKAGE FOLDER`, and let the owner upload it.
+The complete check and the builds run on GitHub, whose standard machines are free for public repositories (decided on 2026-12-31). On the owner's Mac they took 13 and 9 minutes.
+
+1. Set the version in `Cargo.toml` and `Cargo.lock`, run the tests of what has changed, commit and push once the owner agrees.
+2. Start the workflow [Release candidate](../.github/workflows/release.yml) by hand: `gh workflow run release.yml`. It runs `scripts/check.sh` on Linux and macOS, builds the three programs, packs and verifies them, makes the [npm package](#npm), and installs and uses all of it on Debian, Fedora, Alpine, Ubuntu and macOS ([smoke.sh](../packaging/smoke.sh)). Nothing else starts it. It can read the repository and sign where the files come from, and it cannot publish.
+3. If everything passed, fetch the files with `gh run download RUN --name release --dir dist/VERSION`. `verify` each archive here as well, because only this computer knows the names that must not be in it, and check the [origin](#check).
+4. Publish the release `vVERSION` from that commit with the three archives, `SHA256SUMS` and `install.sh`. Try the command from its public address.
+5. Write the formula with `--url https://github.com/mbackschat/trk/releases/download/vVERSION` and put it into the tap.
+6. Only if the owner wants this version on npm: let the owner upload the package.
+
+Without GitHub everything can be done here: run `scripts/check.sh` once, `compile` each target, then one `build` with all three.
