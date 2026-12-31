@@ -100,7 +100,7 @@ class PK05Install(unittest.TestCase):
         # Only what the script calls, as in a small image.
         slim = self.root / "slim"
         slim.mkdir()
-        for name in ("sh", "uname", "mktemp", "rm", "sed", "grep", "tar", "gzip", "cmp", "mkdir", "cp", "chmod", "mv", "cat", "shasum", "sha256sum"):
+        for name in ("sh", "uname", "mktemp", "rm", "sed", "grep", "tar", "gzip", "dirname", "mkdir", "cp", "chmod", "mv", "cat", "shasum", "sha256sum"):
             if found := shutil.which(name, path="/usr/bin:/bin"):
                 (slim / name).symlink_to(found)
         path = f"{self.home}/.local/bin:{self.tools}:{slim}"
@@ -112,6 +112,16 @@ class PK05Install(unittest.TestCase):
         self.tool("wget", DOWNLOAD)
         code, text = self.run_it(path=path)
         self.assertEqual((code, self.version()), (0, "trk 0.2.0"), text)
+        # Without a word about a missing program, such as cmp in the image of Fedora (2026-12-31).
+        self.assertEqual(self.run_it(path=path)[1], "trk 0.2.0 is up to date\n")
+
+    def test_PK_05_a_second_name_of_the_folder_is_not_another_trk(self):
+        pack(self.releases / "latest", "0.1.0")
+        # Fedora has /usr/local/sbin as a link to /usr/local/bin, and first on the path.
+        (self.home / ".local/bin").mkdir(parents=True)
+        (self.home / ".local/sbin").symlink_to("bin")
+        text = self.run_it(path=f"{self.home}/.local/sbin:{self.home}/.local/bin:{self.tools}:/usr/bin:/bin")[1]
+        self.assertNotIn("Another trk", text)
 
     def test_PK_05_what_is_altered_broken_or_missing_replaces_nothing(self):
         latest = self.releases / "latest"

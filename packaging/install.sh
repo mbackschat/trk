@@ -36,15 +36,14 @@ main() {
         '' | *[!A-Za-z0-9._-]*) stop "there is no archive for $target at $place, or more than one" ;;
     esac
     fetch "$archive" || stop "there is no archive $archive at $place"
-    if command -v sha256sum >/dev/null; then found=$(sha256sum < "$work/$archive"); else found=$(shasum -a 256 < "$work/$archive"); fi
-    grep -qx "${found%% *}  $archive" "$work/SHA256SUMS" || stop "the checksum of $archive is not the one in SHA256SUMS"
+    grep -qx "$(digest "$work/$archive")  $archive" "$work/SHA256SUMS" || stop "the checksum of $archive is not the one in SHA256SUMS"
     top=${archive%.tar.gz}
     tar -xzf "$work/$archive" -C "$work"
     named=${top#trk-} && named="trk ${named%"-$target"}"
     [ "$("$work/$top/bin/trk" --version 2>/dev/null || :)" = "$named" ] || stop "the program in $archive does not run here as $named"
 
     before=$("$to/bin/trk" --version 2>/dev/null || :)
-    if cmp -s "$work/$top/bin/trk" "$to/bin/trk"; then
+    if [ -n "$before" ] && [ "$(digest "$work/$top/bin/trk")" = "$(digest "$to/bin/trk")" ]; then
         echo "$named is up to date"
     else
         mkdir -p "$to/bin" "$to/share/man/man1" "$to/share/doc/trk"
@@ -60,7 +59,7 @@ main() {
     runs=$(command -v trk || :)
     if [ -z "$runs" ]; then
         echo "$to/bin is not on your PATH. Add it to the profile of your shell: export PATH=\"$to/bin:\$PATH\""
-    elif [ "$runs" != "$to/bin/trk" ]; then
+    elif [ "$(folder "$runs")" != "$(folder "$to/bin/trk")" ]; then
         echo "Another trk comes first on your PATH: $runs. Remove it, or put $to/bin before it"
     fi
 }
@@ -76,6 +75,16 @@ fetch() {
     else
         stop "neither curl nor wget is here"
     fi
+}
+
+digest() {
+    if command -v sha256sum >/dev/null; then sum=$(sha256sum < "$1"); else sum=$(shasum -a 256 < "$1"); fi
+    echo "${sum%% *}"
+}
+
+# The real folder of a file, because one folder can have two names on the path.
+folder() {
+    (cd "$(dirname "$1")" 2>/dev/null && pwd -P) || :
 }
 
 stop() {
