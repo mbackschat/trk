@@ -34,11 +34,11 @@ class Tidy(unittest.TestCase):
         return cleaned.read_text().splitlines() if cleaned.exists() else []
 
     def test_removes_throwaway_copies_and_builds_of_releases_only(self):
-        self.assertEqual(self.tidy(debug=2900, release=700), [])
+        self.assertEqual(self.tidy(debug=2100, release=700), [])
         self.assertEqual(sorted(path.name for path in self.target.iterdir()), ["debug", "release", "tools"])
 
     def test_each_profile_has_its_own_limit(self):
-        cleaned = self.tidy(debug=2900, release=1100)
+        cleaned = self.tidy(debug=2100, release=1100)
         self.assertEqual({line.split("--profile ")[1].split()[0] for line in cleaned}, {"release"})
         # Our own code first, and everything only if that was not enough.
         self.assertTrue(cleaned[0].endswith("--package trk") and cleaned[1].endswith("--profile release"), cleaned)

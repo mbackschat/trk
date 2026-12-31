@@ -18,7 +18,7 @@ shrink() {
     echo "$folder was over $limit MB and has been cleaned"
 }
 # The limit leaves room for several rounds: a complete build with tests and linter needs over 1,500 MB (2026-12-30), and with that as the
-# limit every check deleted our own build and compiled it again.
-shrink "$target/debug" 3000 dev
+# limit every check deleted our own build and compiled it again. Both limits together keep the folder at 3 GB.
+shrink "$target/debug" 2200 dev
 # From cargo install, which leaves about 45 MB of each version behind. One round needs 470 MB (2026-12-31).
 shrink "$target/release" 800 release
