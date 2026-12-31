@@ -4,25 +4,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# Cargo never removes outdated builds of our own code. The build for cargo install does not count.
-# The limit leaves room for several rounds: a complete build with tests and linter needs over 1,500 MB (2026-12-30), and with that as the
-# limit every check deleted our own build and compiled it again.
-limit_mb=3000
-tidy() {
-    # Throwaway copies and their builds belong here, so that nobody has to remember to delete them.
-    rm -rf target/scratch
-    size=$(du -sm target/debug 2>/dev/null | cut -f1)
-    [ "${size:-0}" -le "$limit_mb" ] && return
-    # Our own code first: dependencies take most of the time to build again.
-    cargo clean --quiet --profile dev --package trk
-    size=$(du -sm target/debug | cut -f1)
-    [ "$size" -le "$limit_mb" ] || cargo clean --quiet --profile dev
-    echo "build folder was over $limit_mb MB and has been cleaned"
-}
-trap tidy EXIT
+trap scripts/tidy.sh EXIT
 
-# The machine belongs to the person working on it, so builds and tests leave most of it free.
-export CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2
+# The machine belongs to the person working on it, so builds and tests leave most of it free. The workflow for a release sets more.
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 
 # The tests start thousands of git processes on repositories that live for seconds. Those need neither to survive a power failure nor
 # to be tidied up, and on macOS not the launcher /usr/bin/git, which costs as much again as a small git command (2026-12-29).
@@ -41,6 +26,7 @@ quick() {
     cargo fmt --check
     nice -n 10 python3 -B scripts/test_agent_tools.py
     nice -n 10 python3 -B scripts/test_proposals.py
+    nice -n 10 python3 -B scripts/test_tidy.py
     nice -n 10 python3 -B -m unittest discover -s packaging
     nice -n 10 cargo clippy --locked --quiet --all-targets -- -D warnings
     nice -n 10 cargo build --locked --quiet
