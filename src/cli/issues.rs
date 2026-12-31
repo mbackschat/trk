@@ -170,7 +170,8 @@ pub(super) struct Fields {
     #[arg(long, value_name = "PATH")]
     description_file: Option<PathBuf>,
     /// Add a "done when" point. Can be repeated
-    #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+    // The other names here are those of the fields of trk set-many, which people and agents carry over (CL-76).
+    #[arg(long, aliases = ["add-criterion", "add-criteria"], value_name = "TEXT", allow_hyphen_values = true)]
     criterion: Vec<String>,
     /// todo, review or another one of trk state
     #[arg(long)]
@@ -191,7 +192,7 @@ pub(super) struct Fields {
     #[arg(long, value_name = "NAME")]
     lead: Option<String>,
     /// Add labels
-    #[arg(long, value_name = "NAMES", value_delimiter = ',')]
+    #[arg(long, aliases = ["add-label", "add-labels"], value_name = "NAMES", value_delimiter = ',')]
     label: Vec<String>,
     /// M1, a title or none
     #[arg(long, value_name = "NAME")]
@@ -224,7 +225,7 @@ pub(super) struct Fields {
     #[arg(long, alias = "related", value_name = "IDS")]
     pub(super) relates: Vec<String>,
     /// Add a reference or "[Title](reference)". Find it with trk ls --link
-    #[arg(long, value_name = "REF")]
+    #[arg(long, aliases = ["add-link", "add-links"], value_name = "REF")]
     link: Vec<String>,
     /// Attach a file, also as NAME=PATH. Texts can refer to it: "[the error](attachment:error.png)". Can be repeated
     #[arg(long, value_name = "PATH")]
@@ -294,7 +295,7 @@ pub struct Set {
     #[arg(long, value_name = "NUMBERS", value_delimiter = ',')]
     not_criterion: Vec<usize>,
     /// Labels to remove
-    #[arg(long, value_name = "NAMES", value_delimiter = ',')]
+    #[arg(long, aliases = ["remove-label", "remove-labels"], value_name = "NAMES", value_delimiter = ',')]
     not_label: Vec<String>,
     /// Put off a decision for 12h, 7d or 4w, or until a date. A comment or another state ends it, and so does none
     #[arg(long, value_name = "TIME")]
@@ -312,10 +313,10 @@ pub struct Set {
     #[arg(long, value_name = "IDS", value_delimiter = ',')]
     not_blocked_by: Vec<String>,
     /// Relations to remove, also NAME=IDS
-    #[arg(long, value_name = "IDS")]
+    #[arg(long, alias = "not-related", value_name = "IDS")]
     not_relates: Vec<String>,
     /// Links to remove, by reference or title
-    #[arg(long, value_name = "REF")]
+    #[arg(long, aliases = ["remove-link", "remove-links"], value_name = "REF")]
     not_link: Vec<String>,
     /// A file you have changed
     #[arg(long, value_name = "PATH", value_delimiter = ',')]

@@ -126,6 +126,22 @@ impl Plan {
     }
 }
 
+/// The field for a name of `trk set`, or of the other kind of row (CL-76). Only named, because `criteria` there replaces all points.
+fn meant(key: &str, fields: &[&'static str]) -> Option<&'static str> {
+    const SAME: &[&[&str]] = &[
+        &["add_criteria", "criteria", "criterion", "add_criterion"],
+        &["add_labels", "labels", "label", "add_label"],
+        &["remove_labels", "not_label", "not_labels", "remove_label"],
+        &["add_links", "links", "link", "add_link"],
+        &["remove_links", "not_link", "not_links", "remove_link"],
+        &["related", "relates"],
+        &["not_related", "not_relates"],
+    ];
+    let key = key.trim_start_matches('-').replace('-', "_");
+    let names = SAME.iter().find(|names| names.contains(&key.as_str())).copied().unwrap_or_default();
+    fields.iter().copied().find(|field| *field == key || names.contains(field))
+}
+
 /// One answer to a row that was meant for another command, instead of one for each field that is unknown or missing (BE-10).
 fn existing(rows: &[Row], nothing: &str, place: &str) -> std::result::Result<(), String> {
     let Some(row) = rows.iter().find(|row| row.has("id")) else { return Ok(()) };
@@ -320,7 +336,13 @@ impl Problems {
             reason += &line;
             ends.push(reason.len());
         }
-        let choices = self.choices.into_iter().map(|(kind, (first, values))| (first, format!("\nValid {kind} values: {values}"))).collect::<Vec<_>>();
+        let choices = self
+            .choices
+            .into_iter()
+            .map(|(kind, (first, values))| {
+                (first, if kind == "field" { format!("\nValid fields: {values}") } else { format!("\nValid {kind} values: {values}") })
+            })
+            .collect::<Vec<_>>();
         for (shown, &end) in ends.iter().enumerate().rev() {
             reason.truncate(end);
             let more = self.causes.len() - shown;
@@ -564,7 +586,10 @@ impl Fields<'_> {
             "answers",
         ];
         for key in self.row.0.keys().filter(|key| !FIELDS.contains(&key.as_str())) {
-            self.unknown("field", key, FIELDS.iter().map(|name| (*name).to_owned()));
+            match meant(key, FIELDS) {
+                Some(name) => self.error(format!("unknown field {key:?}. Use {name}")),
+                None => self.unknown("field", key, FIELDS.iter().map(|name| (*name).to_owned())),
+            }
         }
         let title = self.text("title").unwrap_or_default();
         if title.trim().is_empty() {
@@ -964,7 +989,10 @@ impl Fields<'_> {
             "was",
         ];
         for key in self.row.0.keys().filter(|key| !FIELDS.contains(&key.as_str())) {
-            self.error(format!("unknown field {key:?}. Valid: {}", FIELDS.join(", ")));
+            match meant(key, &FIELDS) {
+                Some(name) => self.error(format!("unknown field {key:?}. Use {name}")),
+                None => self.error(format!("unknown field {key:?}. Valid: {}", FIELDS.join(", "))),
+            }
         }
         if !self.row.0.keys().any(|key| key != "id" && key != "was") {
             self.error("give at least one change");

@@ -104,6 +104,36 @@ fn be_02_independent_mistakes_are_named_together_and_nothing_is_stored() {
     }
 }
 
+/// `trk set` and `trk set-many` have different names for the same change, and the tip for `--add-label` was the option that removes one (2027-01-01).
+#[test]
+fn cl_76_a_name_of_the_other_form_is_understood_or_answered_and_no_tip_says_the_opposite() {
+    let (_world, desk) = start("sqlite");
+    desk.ok(&["label", "bug", "api"]);
+    desk.ok(&["set", "1", "--add-label", "bug,api", "--add-criterion", "Shown", "--add-link", "docs/a.md"]);
+    desk.ok(&["set", "1", "--remove-label", "api", "--remove-link", "docs/a.md"]);
+    let issue: Value = serde_json::from_str(&desk.ok(&["show", "1", "--json", "labels,links,criteria"])).unwrap();
+    assert!(issue["labels"] == json!(["bug"]) && issue["links"] == json!([]), "{issue}");
+    assert!(issue["criteria"].as_array().unwrap().iter().any(|point| point["text"] == "Shown"), "{issue}");
+    assert!(!desk.ok(&["set", "--help"]).contains("add-label"));
+
+    // Only these two pairs of words are near enough for the parser.
+    for typed in ["--labled", "--add-blocks", "--with-label", "--unblocks", "--do-label"] {
+        let (code, refusal) = desk.run(&["set", "1", typed, "x"]);
+        let opposite = refusal.contains("--not-") || typed == "--unblocks" && refusal.contains("--blocks");
+        assert!(code == 2 && !opposite, "{typed}: {refusal}");
+    }
+    desk.fails(2, &["set", "1", "--priorty", "low"], &["--priority"]);
+
+    for (typed, right) in [("label", "add_labels"), ("criteria", "add_criteria"), ("not-label", "remove_labels"), ("relates", "related")] {
+        write(&desk, "names", &json!([{"id": 1, typed: ["x"]}]));
+        let (_, refusal) = desk.run(SUBMIT);
+        assert!(refusal.contains(&format!("unknown field \"{typed}\". Use {right}")) && !refusal.contains("Valid"), "{refusal}");
+    }
+    let plan = json!({"request": "p", "issues": [{"ref": "a", "title": "Tax", "add_labels": ["bug"]}]}).to_string();
+    std::fs::write(desk.folder.join("plan.json"), plan).unwrap();
+    desk.fails(1, &["create-many", "plan.json"], &["unknown field \"add_labels\". Use labels"]);
+}
+
 /// An agent wrote edits under `issues` and was told that `id` is unknown, which sent it the wrong way (2026-12-31).
 #[test]
 fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_valid_ones() {
@@ -127,9 +157,9 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
     std::fs::write(desk.folder.join("right.json"), json!({"request": "k", "edits": rows}).to_string()).unwrap();
     desk.ok(&["set-many", "right.json"]);
 
-    let plan = json!([{"ref": "a", "titel": "Tax"}, {"ref": "b", "title": "Print", "label": "x"}]);
+    let plan = json!([{"ref": "a", "titel": "Tax"}, {"ref": "b", "title": "Print", "colour": "x"}]);
     let refusal = refused("create-many", json!({"request": "n", "issues": plan}));
-    assert!(refusal.contains(r#"unknown field "titel""#) && refusal.contains(r#"unknown field "label""#), "{refusal}");
+    assert!(refusal.contains(r#"unknown field "titel""#) && refusal.contains(r#"unknown field "colour""#), "{refusal}");
     assert!(refusal.matches("criteria").count() == 1 && refusal.contains("title, description, criteria"), "the names once: {refusal}");
     assert!(refused("set-many", json!({"request": "n", "edits": [{"id": 3, "titel": "Tax"}]})).contains("Valid: id, title"));
     assert!(refused("finish-many", json!({"issues": [{"id": 3, "sumary": "Tax"}]})).contains("`summary`"));
