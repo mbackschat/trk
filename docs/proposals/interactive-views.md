@@ -2,7 +2,7 @@
 
 Decision: [approved design](README.md#interactive-views). The approved text, which still contained the browser, is revision `fcfe6e9` of the private history.
 
-Status: approved by the owner on 2026-12-31 with the recommended answers to all questions. The terminal view and the shared layer are planned, the [browser](browser-view.md) follows later. Related: [Use the tracker from other programs](tracker-sdk.md), whose first layer this needs, [the measurements of libraries and costs](../research/interactive-libraries.md), [A page for people without the tracker](page-for-readers.md), TRK-31 and TRK-37.
+Status: approved by the owner on 2026-12-31 with the recommended answers to all questions. The terminal view and the shared layer are planned, the [browser](browser-view.md) follows later. Related: [Use the tracker from other programs](tracker-sdk.md), whose first layer this needs, [the measurements of libraries and costs](../research/interactive-libraries.md), [A page for people without the tracker](../specs/export.md#page), TRK-31 and TRK-37.
 
 ## Problem
 

@@ -110,7 +110,7 @@ fn xp_04_nothing_of_others_is_replaced() {
     for path in [outside.to_str().unwrap(), "../outside.json", ".claude/settings.json", ".hidden.json"] {
         anna.fails(2, &["show", "1", "--export", path], &["an agent exports into the checkout"]);
     }
-    anna.fails(2, &["show", "1", "--export", "one.txt"], &["ends in .json, .csv or .md"]);
+    anna.fails(2, &["show", "1", "--export", "one.txt"], &["ends in .html, .md, .csv or .json"]);
     anna.person().ok(&["show", "1", "--export", outside.to_str().unwrap()]);
 }
 

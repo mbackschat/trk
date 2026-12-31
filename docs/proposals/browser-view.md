@@ -93,7 +93,7 @@ Access from the network, which needs accounts and encryption. Editing settings, 
 
 Reopen when people who use `trk tui` miss drawings, pictures, comfortable reading or a link to an issue.
 
-1. **Ask what is missed.** If it is only reading, build a page without decisions. Most forms, dragging and part of the protection drop out, and HTML from Rust may do. For readers without access there is [another proposal](page-for-readers.md).
+1. **Ask what is missed.** If it is only reading, build a page without decisions. Most forms, dragging and part of the protection drop out, and HTML from Rust may do. For readers without access there is the [page of the export](../specs/export.md#page).
 2. **Build a trial page and throw it away:** the drawing with our own issues and with a larger project, the picker with keyboard and screen reader, the size, and live changes. It decides between our own drawing and dagre, and our own picker and Ariakit.
 3. **Look at the versions again.** The packages were compared on 2026-12-31. Choose the tool for tests in real browsers, which has not been looked into. Playwright is one candidate.
 4. **Bring this document up to date** with what the terminal view has taught, and ask the owner to approve the scope.

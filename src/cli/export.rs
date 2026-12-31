@@ -1,6 +1,6 @@
 //! `trk ls … --export` and `trk show … --export`, `docs/specs/export.md`: what is selected as a file for somebody outside the tracker.
-use super::{Exit, files, markdown, session::Session, show};
-use crate::rules::{Attachment, Issue, Link, Tracker, state};
+use super::{Exit, files, markdown, page, session::Session, show};
+use crate::rules::{Attachment, Issue, Link, Sprint, Tracker, state};
 use clap::{Args, ValueEnum};
 use serde_json::{Map, Value, json};
 use std::{
@@ -46,7 +46,7 @@ const FIELDS: &str = "name,title,description,criteria,common_points,state,priori
 
 #[derive(Args)]
 pub struct Exporting {
-    /// Write what is selected to a new file for others, .json, .csv or .md. Only json, csv or md prints it
+    /// Write what is selected to a new file for others, .html, .md, .csv or .json. Only the ending prints it
     #[arg(long, value_name = "FILE")]
     pub(super) export: Option<String>,
     /// Export this too. Otherwise the reply counts what was left out
@@ -72,11 +72,15 @@ enum Kind {
     Json,
     Csv,
     Markdown,
+    Page,
 }
 
 impl Kind {
     fn named(name: &str) -> Option<Self> {
-        [("json", Self::Json), ("csv", Self::Csv), ("md", Self::Markdown)].into_iter().find(|(known, _)| *known == name).map(|(_, kind)| kind)
+        [("json", Self::Json), ("csv", Self::Csv), ("md", Self::Markdown), ("html", Self::Page)]
+            .into_iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, kind)| kind)
     }
 }
 
@@ -122,15 +126,15 @@ impl Exporting {
     }
 
     /// Writes the issues and says what is in the file and what is not. `remark` tells what the selection itself has left out.
-    pub(super) fn write(&self, s: &Session, tracker: &Tracker, issues: &[Issue], remark: &str) -> Result<String, Exit> {
+    pub(super) fn write(&self, s: &Session, tracker: &Tracker, issues: &[Issue], remark: &str, sprint: Option<&Sprint>) -> Result<String, Exit> {
         let to = self.export.as_deref().unwrap_or_default();
         let direct = Kind::named(to);
         let path = Path::new(to);
         let Some(kind) = direct.or_else(|| Kind::named(path.extension()?.to_str()?)) else {
-            return Err(Exit::usage(format!("name a file that ends in .json, .csv or .md, or only json, csv or md to print it, not {to:?}")));
+            return Err(Exit::usage(format!("name a file that ends in .html, .md, .csv or .json, or only html, md, csv or json to print it, not {to:?}")));
         };
         if kind == Kind::Csv && !self.with.is_empty() {
-            return Err(Exit::usage("a CSV table has one row for each issue and no place for --with. Use .json or .md"));
+            return Err(Exit::usage("a CSV table has one row for each issue and no place for --with. Use .html, .md or .json"));
         }
         if direct.is_some() && (self.has(With::Files) || self.replace) {
             return Err(Exit::usage("--with files and --replace need the name of a file"));
@@ -159,6 +163,15 @@ impl Exporting {
             Kind::Json => self.json(tracker, &kept, &left, &outside, remark, place),
             Kind::Csv => csv(tracker, &kept, &mut guarded),
             Kind::Markdown => self.markdown(tracker, &kept, &left, &outside, remark, place),
+            Kind::Page => {
+                let mut remarks = vec![format!("Selected with {}", selection())];
+                remarks.extend((!left.0.is_empty()).then(|| format!("Left out: {}.", left.text())));
+                remarks.extend((!outside.is_empty()).then(|| format!("Not in this document: {}.", outside.join(", "))));
+                remarks.extend((!remark.is_empty()).then(|| remark.to_owned()));
+                let all = s.copy_all()?;
+                page::Page { tracker, all: &all, issues: &kept, sprint, questions: self.has(With::Questions), history: self.has(With::History), remarks }
+                    .write(place)
+            }
         };
         if direct.is_some() {
             return Ok(content);
@@ -217,7 +230,7 @@ impl Exporting {
         }
         if !left.0.is_empty() {
             let names: Vec<_> = left.0.keys().copied().collect();
-            let how = if kind == Kind::Csv { "Only .json and .md can take them".into() } else { format!("Add them with --with {}", names.join(",")) };
+            let how = if kind == Kind::Csv { "Only .html, .md and .json can take them".into() } else { format!("Add them with --with {}", names.join(",")) };
             out += &format!("left out: {}. {how}\n", left.text());
         }
         if !outside.is_empty() {
@@ -246,12 +259,15 @@ impl Exporting {
             let root = root.canonicalize().map_err(|why| why.to_string())?;
             let inside = folder.strip_prefix(root).is_ok_and(|below| below.iter().all(|part| !part.as_encoded_bytes().starts_with(b".")));
             if !inside || path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b".")) {
-                return Err(Exit::usage("an agent exports into the checkout, but not into hidden folders. Or print it: --export json, csv or md"));
+                return Err(Exit::usage("an agent exports into the checkout, but not into hidden folders. Or print it: --export html, md, csv or json"));
             }
         }
         if self.replace && fs::symlink_metadata(path).is_ok() {
             let known = fs::read_to_string(path).is_ok_and(|text| {
-                text.starts_with(MARK) || text.starts_with(&format!("{{\n  \"format\": \"{FORMAT}\"")) || text.starts_with(&COLUMNS.join(","))
+                text.starts_with(MARK)
+                    || text.starts_with(page::START)
+                    || text.starts_with(&format!("{{\n  \"format\": \"{FORMAT}\""))
+                    || text.starts_with(&COLUMNS.join(","))
             });
             if !known || path.is_symlink() {
                 return Err(format!("{} is no earlier export, so it is not replaced", path.display()).into());

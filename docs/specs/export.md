@@ -20,8 +20,9 @@ refers to issues that are not in it: PAY-9
 | `.json` | Every field, with names instead of internal numbers, and an envelope that says what it is | Programs and agents |
 | `.csv` | One row for each issue, 25 columns with the "done when" points as `[x]` and `[ ]`, [RFC 4180](https://www.rfc-editor.org/rfc/rfc4180) in UTF-8 | Spreadsheets |
 | `.md` | The issues as a document with a table of all, for reading and printing | People |
+| `.html` | One [page](#page) with progress, a table and all issues, for any browser | People without the tracker |
 
-Only `json`, `csv` or `md` instead of a file name prints it.
+Only `json`, `csv`, `md` or `html` instead of a file name prints it.
 
 1. **The same selection.** All filters of `trk ls` apply, and `trk show 3 8 12 --export FILE` takes certain issues. An export has no limit of 50. It holds what is confirmed in the shared tracker, never [drafts](drafts.md) or notes that wait locally. If the tracker cannot be reached and the local copy is old, or if a record cannot be read, there is no export.
 2. **Nothing is left out silently.** Fields, description and "done when" points are always in it. Comments, questions, notes with plan and next step, history and the contents of attachments are left out unless `--with` names them, because they are often not meant for others. The reply and the file count what is missing: these parts, issues in Backlog that the filter did not reach, and what `--limit` cut. Issues that are only referred to appear by their ID, without title or state.
@@ -31,6 +32,17 @@ Only `json`, `csv` or `md` instead of a file name prints it.
 6. **Text from others.** CSV cells that a spreadsheet would calculate, because they begin with `=`, `+`, `-` or `@`, get an apostrophe in front, and the reply counts them. In Markdown no text can end its section or its table.
 
 An export removes no names from texts, so read it before you give it away. It cannot be taken back. `trk` does not refresh a spreadsheet: run the command again with `--replace`. To move work between trackers, use a [plan or import](trackers.md#import), and for a board see `TRK-37`.
+
+## Page
+
+`trk ls --all --milestone 2 --export status.html` shows somebody without account, checkout or `trk` where a release stands.
+
+1. **One file.** Nothing in it comes from elsewhere: no script, font or picture. It opens from a mail attachment, a shared folder or any web host.
+2. **Content.** First what the page holds, the newest change and what is missing. If one [sprint](sprints.md) was selected, its dates and goal follow. Then comes the progress of each [project](projects.md) and milestone that occurs, counted over all of its issues and not only the selected ones. After that a table by state, and each issue with its description, points, links and relations. Every issue has its own address, such as `status.html#PAY-17`. Nothing is folded, so the search of the browser finds everything. The names of members are on it.
+3. **Texts cannot act.** HTML in an issue is shown as text. Only `https`, `http` and `mailto` become links, and a picture becomes a link to it. The page forbids the browser to run or fetch anything with a [content security policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP), and asks search engines not to list it. Attachments taken along with `--with files` are saved and not opened.
+4. **Readable without style.** Headings, lists and tables carry the structure, and states and points are words, for screen readers and the keyboard. Light and dark follow the system.
+
+`trk` uploads nothing. A page for a few people belongs on a host with a login. The [examples](../scripts.md#refresh-a-page-for-others) refresh one with `--replace`. It has no board, filters or sorting: they need a script, see `TRK-37`.
 
 ## JSON
 
@@ -59,3 +71,7 @@ Fields are those of `trk show --json`. Empty ones are absent. A change that brea
 | XP-03 | Contents of attachments come only on request. A missing one refuses the export. |
 | XP-04 | No file of somebody else is replaced. An agent cannot write outside the checkout or into hidden folders. |
 | XP-05 | One call exports, and its reply stays below 600 bytes for 60 issues. An unreachable tracker with an old copy gives no export. |
+| PG-01 | The page counts whole projects and milestones, whatever the filter is. It holds exactly what the filter selects, names what is left out and is identical when repeated. |
+| PG-02 | It has no script and no address that a browser loads by itself. Text of an issue, whatever it contains, is shown and never carried out. |
+| PG-03 | Titles, states, points, relations and links can be read without style, with the keyboard and by a screen reader. |
+| PG-04 | One call exports the page, with a reply below 600 bytes for 60 issues. |

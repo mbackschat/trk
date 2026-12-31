@@ -153,7 +153,13 @@ impl Line {
             Event::Start(Tag::Strikethrough) => self.style.struck = true,
             Event::End(TagEnd::Strikethrough) => self.style.struck = false,
             Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => self.link = Some(dest_url.into_string()),
-            Event::End(TagEnd::Link | TagEnd::Image) => self.link = None,
+            Event::End(TagEnd::Link | TagEnd::Image) => {
+                // Without words, as with a picture that nobody has described, the reader would not know that it is there.
+                if let Some(url) = self.link.clone().filter(|_| self.spans.last().is_none_or(|last| last.link != self.link)) {
+                    self.add(&url, false);
+                }
+                self.link = None;
+            }
             Event::Text(text) | Event::Html(text) | Event::InlineHtml(text) => self.add(&text, false),
             Event::Code(text) => self.add(&text, true),
             Event::SoftBreak => self.add(" ", false),

@@ -193,7 +193,7 @@ fn ui_01_texts_arrive_as_blocks() {
     let plain = |text: &str| Span { text: text.into(), ..Span::default() };
     let bold = |text: &str| Span { text: text.into(), style: Style { strong: true, ..Style::default() }, link: None };
     let entry = |done, spans| Entry { done, blocks: vec![Block::Paragraph(spans)] };
-    let text = "# Export\n\nOne **row** for\neach refund, see [the law](https://example.com).\n\n- a **b** c\n  1. deep\n- [x] done\n- [ ] open\n\n> Quoted\n\n```sh\ntrk ls\n```\n\n| A | **B** |\n|---|---|\n| 1 | 2 |\n\n<b>raw</b>\n";
+    let text = "# Export\n\nOne **row** for\neach refund, see [the law](https://example.com).\n\n- a **b** c\n  1. deep\n- [x] done\n- [ ] open\n\n> Quoted\n\n```sh\ntrk ls\n```\n\n| A | **B** |\n|---|---|\n| 1 | 2 |\n\n<b>raw</b>\n\n![](a.png)\n";
     let link = Span { link: Some("https://example.com".into()), ..plain("the law") };
     let deep = Block::List(Some(1), vec![entry(None, vec![plain("deep")])]);
     let first = Entry { done: None, blocks: vec![Block::Paragraph(vec![plain("a "), bold("b"), plain(" c")]), deep] };
@@ -208,6 +208,7 @@ fn ui_01_texts_arrive_as_blocks() {
             Block::Code("sh".into(), "trk ls\n".into()),
             Block::Table(vec![vec![cell("A"), vec![bold("B")]], vec![cell("1"), cell("2")]]),
             Block::Paragraph(vec![plain("<b>raw</b>")]),
+            Block::Paragraph(vec![Span { link: Some("a.png".into()), ..plain("a.png") }]),
         ]
     );
     assert!(blocks("").is_empty());

@@ -193,3 +193,24 @@ labels export
 {"nothing_ready":"nothing is ready for this selection"}
 {"name":"PAY-2","state":"In Progress"}
 ```
+
+## Refresh a page for others
+
+A customer or manager without `trk` reads [one page](specs/export.md#page) in the browser. A scheduled job writes it again and hands it to the web host of your choice. `--replace` writes only over an earlier export. The same data gives the same file, so the job can stop if nothing has changed.
+
+```sh
+trk ls --all --label export --export status.html | head -1
+trk set 5 --state canceled > /dev/null
+cp status.html before.html
+trk ls --all --label export --export status.html --replace > /dev/null
+cmp -s before.html status.html || echo "changed, so upload it"
+grep -o '<th scope="rowgroup"[^<]*' status.html | cut -d '>' -f 2
+```
+
+```output
+status.html: 3 issues, 4 KB
+changed, so upload it
+Backlog (1)
+In Progress (1)
+Canceled (1)
+```

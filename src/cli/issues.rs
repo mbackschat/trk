@@ -1116,7 +1116,7 @@ pub fn show(args: &Show) -> Result<String, Exit> {
         current(&age)?;
         return s.snapshot(|tracker| {
             let found = |n: &u64| s.known(*n)?.ok_or_else(|| Exit::from(rules::missing(&s.issue_name(*n))));
-            args.export.write(&s, &tracker, &numbers.iter().map(found).collect::<Result<Vec<_>, _>>()?, "")
+            args.export.write(&s, &tracker, &numbers.iter().map(found).collect::<Result<Vec<_>, _>>()?, "", None)
         });
     }
     if args.as_plan {
@@ -2335,7 +2335,8 @@ fn list_reply(s: &Session, tracker: &Tracker, args: &List, age: String, json: Op
         if found.len() < all {
             remark = format!("--limit left out {} of {all}{}{remark}", all - found.len(), if remark.is_empty() { "" } else { ". " });
         }
-        return Ok((args.export.write(s, tracker, &found, &remark)?, Vec::new()));
+        let sprint = conditions.sprint.and_then(|(number, _)| tracker.sprints().iter().find(|sprint| Some(sprint.number) == number));
+        return Ok((args.export.write(s, tracker, &found, &remark, sprint)?, Vec::new()));
     }
     let page = args.window.page(tracker, args, [assignee, lead], &found)?;
     if let Some(page) = &page {

@@ -21,7 +21,7 @@ These documents define trk and are the contract for this repository. The [resear
 | Creating several linked issues independently | [Creation plans](creation.md) |
 | An answer that becomes a decision of the project | [Decisions](decisions.md) |
 | Importing from GitHub, Linear or a table | [Imports](imports.md) |
-| Giving issues to people outside, as JSON, CSV or a document | [Export](export.md) |
+| Giving issues to people outside, as JSON, CSV, a document or a page for the browser | [Export](export.md) |
 | Finding issues in commits, or release notes | [Commits and release notes](commits.md) |
 | Editing several issues differently in one change | [Different edits](edits.md) |
 | Several small issues done by one agent | [Batches](batches.md) |

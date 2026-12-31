@@ -72,6 +72,8 @@ If an agent needs a decision, it asks with `trk ask`, or stops with `trk stuck`.
 
 Issues live on a branch of their own, `trk`, and never appear among the changes of the code. Do not check it out, change it by hand or delete it. Everybody who can push can change issues, and **names are not verified** when Git is the storage: the history says what somebody has entered as their name. [Your own server](#later) knows each member by a token.
 
+Somebody without `trk`, such as a customer or manager, gets one [page for the browser](../specs/export.md#page): `trk ls --all --milestone 2 --export status.html`. Read it before you give it away, because it holds names and descriptions.
+
 ## Set up once
 
 One person does this and commits `.trk/` and the printed lines for `CLAUDE.md` or `AGENTS.md`:

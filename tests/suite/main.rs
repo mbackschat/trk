@@ -38,6 +38,7 @@ mod milestones;
 mod mine;
 mod naming;
 mod originals;
+mod page;
 mod pending;
 mod places;
 mod planning;

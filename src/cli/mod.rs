@@ -22,6 +22,7 @@ mod milestones;
 mod mine;
 mod moving;
 mod overview;
+mod page;
 mod points;
 mod projects;
 mod questions;

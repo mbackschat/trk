@@ -13,7 +13,6 @@ A proposal records a design under discussion. The [specifications](../specs/READ
 
 | Proposal | Question |
 | --- | --- |
-| [A page for people without the tracker](page-for-readers.md) | How can somebody without access read where a release stands? |
 | [See and steer the work in the browser](browser-view.md) | Postponed, direction approved. What does a browser add to the terminal view, and how do we begin? |
 | [Use the tracker from other programs](tracker-sdk.md) | Should frontends and scripts use the tracker through a typed interface below the command line? |
 
@@ -45,6 +44,7 @@ Approval ends discussion of the accepted scope. The draft stays linked until its
 
 | Design | Original | Delivery issue | Checks | Lasting references |
 | --- | --- | --- | --- | --- |
+| <a name="page-for-readers"></a>Export issues as one page that every browser shows, for people without the tracker. A board and filters were not approved. | `9256b45` | TRK-240 | PG-01–04 | [Page](../specs/export.md#page) and [example](../scripts.md#refresh-a-page-for-others) |
 | <a name="finished-elsewhere"></a>A claim says when a blocker is finished but its code is on another branch. It is a remark and refuses nothing. | `10d6a80` | TRK-230 | FE-01–02 | [Finished, but not in this branch](../specs/commits.md#finished-but-not-in-this-branch) |
 | <a name="issues-above-the-prompt"></a>Show the issues of a session above the prompt in Claude Code. The list there and the one of Claude Code stay separate. | `b1357ae` | TRK-208 | CT-01–05 | [Strip for Claude Code](../../integrations/claude-code/README.md) and [lists for a display](../specs/finding.md#for-a-display) |
 | <a name="instructions-for-agents"></a>Advise an agent when it matters, and explain every setting in one place. A skill waits for a trial that shows a need. | `1ceb2af` | TRK-203 | AI-01–04 | [Instructions for agents](../specs/cli.md#instructions-for-agents), [good issues](../guides/plans.md#good-issues) and [settings](../settings.md) |
