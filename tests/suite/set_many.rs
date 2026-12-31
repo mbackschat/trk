@@ -104,6 +104,37 @@ fn be_02_independent_mistakes_are_named_together_and_nothing_is_stored() {
     }
 }
 
+/// An agent wrote edits under `issues` and was told that `id` is unknown, which sent it the wrong way (2026-12-31).
+#[test]
+fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_valid_ones() {
+    let (_world, desk) = start("sqlite");
+    let refused = |command: &str, body: Value| {
+        std::fs::write(desk.folder.join("wrong.json"), body.to_string()).unwrap();
+        let (code, refusal) = desk.run(&[command, "wrong.json"]);
+        assert!(code != 0, "{refusal}");
+        refusal
+    };
+    let rows = json!([{"id": 3, "priority": "high"}]);
+    for command in ["set-many", "create-many"] {
+        let refusal = refused(command, json!({"request": "k", "issues": rows}));
+        assert!(refusal.len() <= 200 && refusal.contains(r#""edits":[{"id":17"#) && !refusal.contains("unknown field"), "{} {refusal}", refusal.len());
+        let refusal = refused(command, json!({"request": "k", "issues": [{"id": 3, "summary": "Done"}]}));
+        assert!(refusal.len() <= 200 && refusal.contains("trk finish-many"), "{} {refusal}", refusal.len());
+    }
+    assert!(refused("create-many", json!({"request": "k", "edits": rows})).contains("trk set-many"));
+    assert!(refused("finish-many", json!({"edits": rows})).contains(r#"Expected {"issues":"#));
+    // As the refusal says.
+    std::fs::write(desk.folder.join("right.json"), json!({"request": "k", "edits": rows}).to_string()).unwrap();
+    desk.ok(&["set-many", "right.json"]);
+
+    let plan = json!([{"ref": "a", "titel": "Tax"}, {"ref": "b", "title": "Print", "label": "x"}]);
+    let refusal = refused("create-many", json!({"request": "n", "issues": plan}));
+    assert!(refusal.contains(r#"unknown field "titel""#) && refusal.contains(r#"unknown field "label""#), "{refusal}");
+    assert!(refusal.matches("criteria").count() == 1 && refusal.contains("title, description, criteria"), "the names once: {refusal}");
+    assert!(refused("set-many", json!({"request": "n", "edits": [{"id": 3, "titel": "Tax"}]})).contains("Valid: id, title"));
+    assert!(refused("finish-many", json!({"issues": [{"id": 3, "sumary": "Tax"}]})).contains("`summary`"));
+}
+
 #[test]
 fn be_03_a_repeated_request_is_recognized_from_any_clone_and_undoes_nothing() {
     for kind in ["sqlite", "server"] {

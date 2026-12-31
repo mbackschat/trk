@@ -112,12 +112,28 @@ impl Plan {
     }
 
     pub fn read(text: &str) -> std::result::Result<Self, String> {
-        let plan = serde_json::from_str::<super::input::Object<Self>>(text).map_err(|e| format!("no issues created. {e}"))?.0;
+        let plan = serde_json::from_str::<super::input::Object<Self>>(text)
+            .map_err(|e| {
+                let elsewhere = if e.to_string().starts_with("unknown field `edits`") { ". Changes to existing issues go to trk set-many" } else { "" };
+                format!("no issues created. {e}{elsewhere}")
+            })?
+            .0;
+        existing(&plan.issues, "no issues created", "is changed with trk set-many")?;
         if !(1..=MAX).contains(&plan.issues.len()) {
             return Err(format!("give 1 to {MAX} issues in one plan"));
         }
         Ok(plan)
     }
+}
+
+/// One answer to a row that was meant for another command, instead of one for each field that is unknown or missing (BE-10).
+fn existing(rows: &[Row], nothing: &str, place: &str) -> std::result::Result<(), String> {
+    let Some(row) = rows.iter().find(|row| row.has("id")) else { return Ok(()) };
+    Err(if row.has("summary") {
+        format!(r#"{nothing}. Handovers go to trk finish-many: {{"issues":[{{"id":17,"summary":"what changed and how you checked it"}}]}}"#)
+    } else {
+        format!(r#"{nothing}. "id" names an existing issue, which {place}: {{"request":"key","edits":[{{"id":17,"priority":"high"}}]}}. A new one has "ref""#)
+    })
 }
 
 // Positions, unlike refs and their contents, are known before validating a retry with a different payload.
@@ -525,32 +541,30 @@ impl Fields<'_> {
     }
 
     fn read(&mut self, work: &mut Work, locals: &BTreeMap<&str, u64>) -> Rule<(Edit, bool)> {
-        for key in self.row.0.keys() {
-            if !matches!(
-                key.as_str(),
-                "ref"
-                    | "title"
-                    | "description"
-                    | "criteria"
-                    | "state"
-                    | "priority"
-                    | "estimate"
-                    | "due"
-                    | "labels"
-                    | "milestone"
-                    | "project"
-                    | "sprint"
-                    | "assignee"
-                    | "lead"
-                    | "parent"
-                    | "blocked_by"
-                    | "related"
-                    | "links"
-                    | "template"
-                    | "answers"
-            ) {
-                self.error(format!("unknown field {key:?}"));
-            }
+        const FIELDS: &[&str] = &[
+            "ref",
+            "title",
+            "description",
+            "criteria",
+            "state",
+            "priority",
+            "estimate",
+            "due",
+            "labels",
+            "milestone",
+            "project",
+            "sprint",
+            "assignee",
+            "lead",
+            "parent",
+            "blocked_by",
+            "related",
+            "links",
+            "template",
+            "answers",
+        ];
+        for key in self.row.0.keys().filter(|key| !FIELDS.contains(&key.as_str())) {
+            self.unknown("field", key, FIELDS.iter().map(|name| (*name).to_owned()));
         }
         let title = self.text("title").unwrap_or_default();
         if title.trim().is_empty() {
@@ -858,6 +872,7 @@ pub struct Changed {
 impl Edits {
     pub fn read(text: &str) -> std::result::Result<Self, String> {
         let edits = serde_json::from_str::<super::input::Object<Self>>(text).map_err(|e| format!("{NO_CHANGE}. {e}"))?.0;
+        existing(&edits.issues, NO_CHANGE, "belongs under \"edits\"")?;
         if !(1..=MAX).contains(&(edits.edits.len() + edits.issues.len())) {
             return Err(format!("give 1 to {MAX} edits in one request"));
         }
