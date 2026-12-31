@@ -159,6 +159,18 @@ RUN curl -fsSL https://github.com/mbackschat/trk/releases/latest/download/instal
 
 For the same version in every build name it: `--version 0.1.0 --to /usr/local`, and take the script from `releases/download/v0.1.0`.
 
+In a sandbox that runs already, the script needs no root. The program lives as long as the sandbox does, so put it into the image to keep it.
+
+```sh
+curl -fsSL https://github.com/mbackschat/trk/releases/latest/download/install.sh | sh
+```
+
+| What it needs there | How |
+| --- | --- |
+| Two open hosts | `github.com` and `release-assets.githubusercontent.com`, to which GitHub sends each download |
+| A folder on the `PATH` | It installs into `~/.local/bin` and says if that is not on the `PATH`. Shells of agents often read no profile. Then add `--to FOLDER` after `sh -s --`, where `FOLDER/bin` is on the `PATH` and you may write |
+| No open host at all | Copy the archive and `SHA256SUMS` of the [release](https://github.com/mbackschat/trk/releases) and `install.sh` into the sandbox, and run `sh install.sh --from FOLDER` |
+
 | Sandbox | Where the lines go |
 | --- | --- |
 | [NVIDIA OpenShell](https://docs.nvidia.com/openshell/latest/how-it-works/sandboxes/overview) | Your own image, which `openshell sandbox create --from IMAGE` takes |

@@ -73,10 +73,12 @@ Decided on 2026-12-31. The script serves every distribution with one command, an
 
 | Way | Why not now | What would change it |
 | --- | --- | --- |
-| crates.io, npm, PyPI | The name `trk` belongs to others there. Each adds an upload, a login and a check to every release. `cargo install --git` already serves people with Rust. | Sandboxes that allow package registries and no downloads from GitHub, or users who ask |
+| crates.io, npm, PyPI | The name `trk` belongs to others there. Each adds an upload, a login and a check to every release. `cargo install --git` already serves people with Rust. | Users who cannot open the [two hosts](cookbook.md#sandbox) of the script. On 2026-12-31 a user with sandboxes asked for npm, and it stayed postponed. A local trial worked: one package with the three programs, 22 MB, and a shell script that starts the right one in 20 ms |
 | DEB and RPM | A download and one more command, for the same static program | Companies that install only through the package manager |
 | Container image | One program needs none: a Dockerfile runs the [script](cookbook.md#sandbox) | – |
 | Main catalog of Homebrew | It takes only projects that are known well enough | About 75 stars |
+
+The name `trk-cli` was free at all three registries on 2026-12-31. None of them lets anybody reserve a name: [npm](https://docs.npmjs.com/policies/disputes), [crates.io](https://crates.io/policies) and [PyPI](https://peps.python.org/pep-0541/) forbid packages that only hold one. Only publishing a working `trk` takes it.
 
 ## Build
 
