@@ -39,26 +39,26 @@ jobs:
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - run: scripts/check.sh
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [aarch64-apple-darwin, aarch64-unknown-linux-musl, x86_64-unknown-linux-musl]
-    # All three on a Mac, with the same linker and C library as in the builds that were examined.
+    # One Mac for all three, with the same linker and C library as in the builds that were examined. Four Macs at once were not to be had:
+    # GitHub gave up on three of them after 15 minutes (run 53027307919, 2026-12-31).
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: |
-          rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }} --no-self-update
-          rustup default "$RUST"
           command -v uvx || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet uv
-          python3 -B packaging/distribution.py compile ${{ matrix.target }}
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+          for target in aarch64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+              rustup target add "$target"
+              python3 -B packaging/distribution.py compile "$target"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: program-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/trk
+          name: programs
+          path: target/*/release/trk
           if-no-files-found: error
           retention-days: 1
   pack:
@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: program-*
+          name: programs
           path: programs
       - id: pack
         run: |
@@ -86,11 +86,11 @@ jobs:
           rustup default "$RUST"
           # The notices are made from the archives of the crates.
           cargo fetch --locked
-          chmod +x programs/*/trk
+          chmod +x programs/*/release/trk
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
           set --
-          for folder in programs/program-*; do set -- "$@" "${folder#programs/program-}=$folder/trk"; done
+          for folder in programs/*; do set -- "$@" "${folder#programs/}=$folder/release/trk"; done
           python3 -B packaging/distribution.py build "$@" --output release --source-revision "$GITHUB_SHA"
           for archive in release/*.tar.gz; do python3 -B packaging/distribution.py verify "$archive"; done
           python3 -B packaging/qualify.py "release/trk-$version-aarch64-apple-darwin.tar.gz"
