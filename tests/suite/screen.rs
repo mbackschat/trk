@@ -2188,23 +2188,28 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     }
     let unused: Vec<_> = PROMISED.iter().filter(|(key, _)| !named.contains(*key)).map(|(key, _)| key).collect();
     assert!(unused.is_empty(), "no document names {unused:?}");
-    // Other pages for people lead to the guide.
-    let others = [
-        "README.md",
-        "docs/walkthrough.md",
-        "docs/scripts.md",
-        "docs/cookbook.md",
-        "docs/settings.md",
-        "docs/multiple-trackers.md",
-        "docs/guides/team.md",
-        "docs/guides/plans.md",
-        "docs/specs/cli.md",
-    ];
-    for file in others {
-        let text = fs::read_to_string(root.join(file)).unwrap();
-        let lines = text.lines().enumerate().filter(|(_, line)| line.contains("trk tui") && !keys(line).is_empty());
-        wrong.extend(lines.map(|(at, _)| format!("{file}:{}: link to the guide instead of naming keys", at + 1)));
+    // Every other page leads to the guide, also one that is written later. Research, proposals and the log of feedback tell what was true on a day.
+    let mut folders = vec![root.to_path_buf()];
+    let mut pages = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            if path.is_dir() {
+                let skipped = name.starts_with('.') || ["target", "dist", "node_modules", "docs/research", "docs/proposals"].contains(&name.as_str());
+                folders.extend((!skipped).then_some(path));
+            } else if name.ends_with(".md") && !["docs/guides/screen.md", "docs/specs/screen.md", "docs/feedback.md"].contains(&name.as_str()) {
+                pages += 1;
+                let text = fs::read_to_string(&path).unwrap();
+                let about = |line: &str| {
+                    line.contains("trk tui") || line.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|word| ["press", "presses", "keys"].contains(&word))
+                };
+                let lines = text.lines().enumerate().filter(|(_, line)| about(line) && !keys(line).is_empty());
+                wrong.extend(lines.map(|(at, _)| format!("{name}:{}: link to the guide instead of naming keys", at + 1)));
+            }
+        }
     }
+    assert!(pages > 20, "only {pages} pages were read");
     // Messages of the program. The letters a and x and the digits are words and numbers as well, so only the review sees them.
     for file in [
         "src/tui.rs",
