@@ -2,6 +2,7 @@
 use super::{
     Exit, decisions, intent,
     issues::{self, About},
+    reading,
     session::Session,
 };
 use crate::{
@@ -50,7 +51,7 @@ fn question(word: &str) -> Result<usize, String> {
 
 #[derive(Args)]
 pub struct Queue {
-    /// Restrict the queue to this issue
+    /// Only the questions of this issue
     pub(super) id: Option<String>,
     /// Include answered questions and all previous answers
     #[arg(long)]
@@ -58,8 +59,10 @@ pub struct Queue {
     /// What is undecided, by issue: open questions, and documents from answers that are only proposed, outdated, moved or gone
     #[arg(long)]
     pub(super) review: bool,
+    /// Ask the server first
     #[arg(long)]
     pub(super) fresh: bool,
+    /// As JSON
     #[arg(long)]
     pub(super) json: bool,
 }
@@ -191,6 +194,7 @@ pub fn list(args: Queue) -> Result<String, Exit> {
     if args.json {
         issues::current(&out)?;
     }
+    let reader = reading::Reader::here().filter(|_| !args.json);
     let mut rows = Vec::new();
     let mut shown = Vec::new();
     s.snapshot(|tracker| {
@@ -207,6 +211,9 @@ pub fn list(args: Queue) -> Result<String, Exit> {
                     let mut row = json_question(q, i + 1);
                     row["issue"] = json!(name);
                     rows.push(row);
+                } else if let Some(reader) = &reader {
+                    let kind = if q.blocking { "stops the work" } else { "the work goes on" };
+                    out += &reader.question(&format!("{name}/Q{}  {}", i + 1, issue.title), &format!("Asked by {}, {kind}", q.by), q);
                 } else {
                     write_question(&mut out, &name, i + 1, q, true);
                 }

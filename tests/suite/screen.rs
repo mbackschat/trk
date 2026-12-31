@@ -1978,6 +1978,133 @@ fn ui_19_every_key_has_a_visible_answer() {
     assert!(silent.is_empty(), "{}:\n{}", silent.len(), silent.join("\n"));
 }
 
+/// A person asked what the lines belong to (2026-12-31): the short form has few headings, because agents pay for each.
+#[test]
+fn ui_22_a_person_at_a_terminal_reads_an_issue_with_headings_and_an_agent_the_short_form() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["new", "Orders", "--state", "todo"]);
+    let description = "Receipts omit the currency.\n\n- refunds\n- partial refunds \u{1b}[31mred";
+    anna.ok(&[
+        "new",
+        "Currency",
+        "--description",
+        description,
+        "--criterion",
+        "EUR is shown",
+        "--criterion",
+        "A test covers it",
+        "--state",
+        "todo",
+        "--priority",
+        "high",
+        "--blocks",
+        "1",
+    ]);
+    claude.ok(&["next", "2"]);
+    claude.ok(&["ask", "2", "Is the ISO code enough?"]);
+    claude.ok(&["finish", "2", "Shown and tested", "--met", "1,2"]);
+    anna.ok(&["comment", "2", "Also on refunds"]);
+    let show = |desk: &crate::cli::Desk, more: &[(&str, &str)]| {
+        let mut terminal = terminal::Terminal::with(desk, &["show", "2"], (70, 60), more);
+        terminal.child.wait().unwrap();
+        // The program ends before its last bytes have been read here.
+        terminal.until("the last comment", |text| text.contains("Also on refunds"));
+        (terminal.text(), String::from_utf8(terminal.bytes()).unwrap())
+    };
+    let (text, bytes) = show(&anna, &[]);
+    let places: Vec<_> = [
+        "PAY-2  Currency",
+        "State:",
+        "Description:",
+        "- partial refunds",
+        "Done when:",
+        "✔ 1  EUR is shown",
+        "✔ 2  A test",
+        "Relations:",
+        "PAY-1",
+        "Question Q1",
+        "Comments",
+        "Shown and tested",
+        "Also on refunds",
+    ]
+    .iter()
+    .map(|part| text.find(part).unwrap_or_else(|| panic!("no {part} in\n{text}")))
+    .collect();
+    assert!(places.is_sorted(), "{places:?}\n{text}");
+    assert!(bytes.contains("\u{1b}[") && !bytes.contains("\u{1b}[31mred"), "a text of somebody steers the terminal: {bytes:?}");
+    assert!(!show(&anna, &[("NO_COLOR", "1")]).1.contains("[1;36m") && !show(&anna, &[("TERM", "dumb")]).1.contains('\u{1b}'));
+    // The same words for an agent in a terminal as in a pipe.
+    let short = claude.ok(&["show", "2"]);
+    let agent = show(&anna, &[("TRK_AGENT", "claude")]).1.replace("\r\n", "\n");
+    assert!(short.contains("done when: [x]1 EUR is shown") && !short.contains("Description:"), "{short}");
+    assert_eq!(agent.lines().next(), short.lines().next());
+}
+
+/// Everything that describes one thing has the same form as an issue. The owner asked for all commands, not only `trk show` (2026-12-31).
+#[test]
+fn ui_22_goals_questions_drafts_and_templates_have_headings_for_a_person() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["project", "Checkout", "--description", "A guest can pay"]);
+    anna.ok(&["milestone", "First payment", "--description", "Ten orders", "--project", "Checkout", "--due", "2027-01-31"]);
+    anna.ok(&["new", "Refund lacks currency", "--state", "todo", "--milestone", "M1", "--description", "Shows 12.00"]);
+    anna.ok(&["new", "Round half cents", "--state", "todo", "--blocked-by", "1"]);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    anna.ok(&["sprint", "--start", &Time(now - 86_400).to_string()[..10], "--weeks", "2"]);
+    anna.ok(&["ask", "1", "Which currency?"]);
+    anna.ok(&["comment", "1", "Look at mixed orders"]);
+    anna.ok(&["new", "Receipts by mail", "--description", "After payment", "--draft"]);
+    let form = r#"{"issue":{"labels":["Bug"]},"questions":[{"name":"Steps"}]}"#;
+    std::fs::write(anna.folder.join("bug.json"), form).unwrap();
+    anna.ok(&["label", "Bug"]);
+    anna.ok(&["template", "bug", "--define", "bug.json"]);
+    let cases: &[(&[&str], &[&str])] = &[
+        (&["milestone", "M1"], &["M1  First payment", "Done:", "Goal:", "Open issues:"]),
+        (&["project", "Checkout"], &["Checkout", "Goal:", "Milestones:"]),
+        (&["sprint"], &["Sprint S1", "Period:", "Capacity:"]),
+        (&["questions"], &["PAY-1/Q1  Refund lacks currency", "Nobody has answered yet"]),
+        (&["show", "1/C1"], &["PAY-1  Refund lacks currency", "State:", "Look at mixed orders"]),
+        (&["draft", "D1"], &["D1  Receipts by mail", "Saved:", "Description:"]),
+        (&["template", "bug"], &["Template bug", "Fills in:", "Asks, answered with"]),
+        (&["impact", "1"], &["PAY-1  Refund lacks currency", "These wait for it:", "PAY-2  Round half cents"]),
+        (&["next", "1"], &["PAY-1  Refund lacks currency", "State:", "Description:", "blocks PAY-2  Round half cents"]),
+    ];
+    for (words, wanted) in cases {
+        let mut terminal = terminal::Terminal::with(&anna, words, (80, 60), &[]);
+        terminal.child.wait().unwrap();
+        let text = terminal.until("the reply", |text| text.contains(wanted[wanted.len() - 1]));
+        for part in *wanted {
+            assert!(text.contains(part), "trk {words:?}: {part}\n{text}");
+        }
+    }
+}
+
+/// The owner found the help confusing beside that of another tool (2026-12-31).
+#[test]
+fn cl_75_help_fits_the_terminal_of_a_person_and_sorts_many_options() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    let help = |desk: &crate::cli::Desk, command: &str, more: &[(&str, &str)]| {
+        let mut terminal = terminal::Terminal::with(desk, &[command, "--help"], (80, 200), more);
+        terminal.child.wait().unwrap();
+        terminal.until("the end", |text| text.contains("Print help"))
+    };
+    for command in ["set", "new", "ls", "show"] {
+        let text = help(&anna, command, &[]);
+        assert!(text.lines().all(|line| line.chars().count() <= 80), "{text}");
+    }
+    let text = help(&anna, "set", &[]);
+    let sections: Vec<_> = text.lines().filter(|line| line.ends_with(':') && !line.starts_with(' ')).collect();
+    assert_eq!(
+        sections,
+        ["Arguments:", "Options:", "Texts:", "Done when:", "State and people:", "Planning:", "Labels:", "Other issues:", "Links and files:", "Safety:"]
+    );
+    // One line for each option and no sections, so that a search finds all of it.
+    let short = claude.ok(&["set", "--help"]);
+    assert!(short.contains("\n      --title <TITLE>") && !short.contains("Texts:"), "{short}");
+}
+
 /// The picture for the front page showed both: a row out of line, and "PAY-4, PAY-5 waits for it".
 #[test]
 fn ui_01_the_rows_that_wait_stand_in_line_and_count_right() {

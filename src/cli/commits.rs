@@ -25,6 +25,7 @@ pub struct Commits {
     /// An issue, a commit or a range such as v1.2..HEAD
     #[arg(value_name = "ID|REV|RANGE")]
     of: String,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

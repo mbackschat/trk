@@ -13,11 +13,8 @@ const UNNUMBERED: u64 = 2_000_000_000;
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Source {
-    /// JSON of gh issue list, or of the REST API
     Github,
-    /// The CSV that Linear exports
     Linear,
-    /// Any other table with a header
     Csv,
 }
 

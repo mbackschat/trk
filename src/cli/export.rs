@@ -49,7 +49,7 @@ pub struct Exporting {
     /// Write what is selected to a new file for others, .html, .md, .csv or .json. Only the ending prints it
     #[arg(long, value_name = "FILE")]
     pub(super) export: Option<String>,
-    /// Export this too. Otherwise the reply counts what was left out
+    /// Export this too. files puts the attachments into a folder beside the file. Otherwise the reply counts what was left out
     #[arg(long, value_name = "WHAT", value_delimiter = ',', requires = "export")]
     with: Vec<With>,
     /// Write over an earlier export
@@ -63,7 +63,6 @@ enum With {
     Questions,
     Notes,
     History,
-    /// The contents of the attachments, in a folder beside the file
     Files,
 }
 

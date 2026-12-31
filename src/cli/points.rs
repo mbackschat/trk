@@ -19,11 +19,13 @@ pub struct Points {
     /// Another wording. It gets a new number, so that earlier confirmations do not count for it. Can be repeated
     #[arg(long, value_name = "P1=TEXT")]
     replace: Vec<String>,
+    /// Points to remove, for example P2
     #[arg(long, value_name = "NUMBERS", value_delimiter = ',')]
     remove: Vec<Mark>,
     /// These first, in this order
     #[arg(long, value_name = "NUMBERS", value_delimiter = ',')]
     order: Vec<Mark>,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

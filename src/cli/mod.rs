@@ -13,6 +13,7 @@ pub(crate) mod files;
 mod folder;
 mod foreign;
 mod guide;
+mod help;
 mod instructions;
 mod intent;
 mod issues;
@@ -26,6 +27,7 @@ mod page;
 mod points;
 mod projects;
 mod questions;
+mod reading;
 mod relations;
 mod repeats;
 mod screen;
@@ -57,26 +59,24 @@ use std::{
 };
 
 const HELP: &str = "\
-trk: the task tracker for coding agents. trk --help or trk guide
+trk: project task tracker for coding agents. More: trk --help, trk guide
 
-Work on issues
-  next [ID]            claim and show the next issue or this one. --label filters work
-  show ID...           one full issue or several summaries
-  note ID [\"text\"]     record progress: --plan, --tick, --next, --met
-  finish ID \"summary\"  hand the work over; --met 1,2 names \"done when\" points you checked
-  stuck ID \"reason\"    stop and name the decision or access that is needed
-  new \"title\"          create one issue, --draft for yourself, or create-many FILE
-Manage them
-  ls [text]            list issues; --ready, --waiting, --state, --priority, --all
-  status, impact ID    progress; blockers and what would unlock
-  set ID..., edit ID   change fields; edit --old \"text\" --new \"text\"
-  comment, answer      add a comment; answer also returns the issue to Todo
-  batch \"title\" ID...  several issues for one session
-  release ID, undo ID  end a claim; your last change
-  label, state, milestone, project, points, relation, template, files  list or change
-  mine, tui, follow, stats, changelog, commits, doctor, upgrade  yours, reports, checks
-  init, use, move, import, compact, serve, finish-state, settings  set up
-Instead of a text, - reads standard input and --file PATH reads a file.";
+People:
+  tui                  one screen with what waits for you
+Work on an issue:
+  next [ID]            claim the next one or this one, and show it
+  show ID...           read one in full, or several
+  note ID \"text\"       save progress
+  finish ID \"text\"     hand it over: --met 1,2 names the points you checked
+  stuck ID \"reason\"    a decision or access is missing: say which, then stop
+Record and find:
+  new \"title\"          record work: --description \"why\" --criterion \"done when\"
+  ls [text]            find issues: --ready, --waiting, --state, --label, --all
+Decide and change:
+  mine                 what waits for you
+  answer ID \"text\"     answer, which returns a stopped issue to Todo
+  set ID...            change fields: --state, --priority, --assignee
+All commands: trk --help";
 
 #[derive(Parser)]
 #[command(name = "trk", bin_name = "trk", version, override_help = HELP, arg_required_else_help = true, disable_help_subcommand = true)]
@@ -99,12 +99,13 @@ enum Do {
     /// Claim the next issue or batch, or a certain one, and show it
     #[command(alias = "claim", alias = "start")]
     Next {
+        /// Without it, the next one
         #[arg(value_name = "ID", value_delimiter = ',')]
         id: Vec<String>,
         /// Continue issues whose session in this clone ended
         #[arg(long, requires = "id")]
         take_over: bool,
-        /// Print these fields as JSON instead of the issue
+        /// Print these fields as JSON
         #[arg(long, value_name = "FIELDS")]
         json: Option<String>,
         #[command(flatten)]
@@ -116,7 +117,7 @@ enum Do {
     Show(issues::Show),
     /// Record progress on a claimed issue. It is kept on this machine and shared with the next command
     Note(issues::Note),
-    /// Confirm pending notes for this tracker and clone. Does nothing when none wait
+    /// Send notes that still wait on this computer to the tracker
     Flush,
     /// Hand over a claimed issue or batch, or single sub-issues of a claimed batch
     #[command(alias = "done")]
@@ -128,24 +129,27 @@ enum Do {
     New(issues::Create),
     /// Prepare issues that only you see. List, change, publish, share as a file or discard them
     Draft(drafts::Drafting),
-    /// Create linked independent issues in one atomic request
+    /// Create several issues that may refer to each other, all or none, from JSON
     CreateMany(bulk::Many),
-    /// Apply different edits to several issues in one atomic request
+    /// Change several issues, each in its own way, all or none, from JSON
     SetMany(bulk::Edits),
     /// Send incoming work where the rules of the project in .trk/triage.toml say
     Triage(triage::Triage),
-    /// Hand over several claimed issues in one atomic request, each with its own evidence
+    /// Hand over several claimed issues, each with its own summary, all or none, from JSON
     FinishMany(bulk::Handovers),
     /// List issues: by default everything open except Backlog
     #[command(alias = "list")]
     Ls(Box<issues::List>),
     /// Count all issues by state, milestone and availability for this member
     Status(overview::Status),
-    /// Show open dependencies and what would become ready if this issue reached Done
+    /// Show what an issue waits for, what waits for it, and what could start once it is Done
     Impact {
+        /// The issue, for example 17
         id: String,
+        /// Ask the server first
         #[arg(long)]
         fresh: bool,
+        /// As JSON
         #[arg(long)]
         json: bool,
         /// Maximum per list
@@ -159,7 +163,7 @@ enum Do {
     Edit(edit::Edit),
     /// Add a comment
     Comment(issues::Commented),
-    /// Ask an advisory question, or stop work until a person answers
+    /// Ask a question while the work goes on, or stop it until a person answers
     Ask(questions::Ask),
     /// List unanswered questions across issues, or include history with --all
     Questions(questions::Queue),
@@ -169,11 +173,13 @@ enum Do {
     Batch(issues::Batch),
     /// Take back your last change of each named issue. What others have changed since stays
     Undo {
+        /// The issues, for example 17 18
         #[arg(required = true, value_name = "ID", value_delimiter = ',')]
         ids: Vec<String>,
     },
-    /// Take an issue away from its run and return it to Todo
+    /// End the claim of an issue and return it to Todo
     Release {
+        /// The issue, for example 17
         id: String,
         /// Only if this run holds it
         #[arg(long, hide = true)]
@@ -221,7 +227,10 @@ enum Do {
     #[command(after_help = "See trk guide trackers and trk guide cookbook --section docker")]
     Init(setup::Init),
     /// Choose the tracker for this working copy, or list them
-    Use { name: Option<String> },
+    Use {
+        /// Its name. Without it, lists them
+        name: Option<String>,
+    },
     /// Copy the whole tracker into a new one, also of another kind, and close the old one
     Move(moving::Move),
     /// Take over issues with their numbers from a JSON file: all of them or none
@@ -237,14 +246,18 @@ enum Do {
     #[command(hide = true)]
     Record(issues::Facts),
     /// Show or decide where finished work goes: review, or merging to skip it
-    FinishState { state: Option<String> },
-    /// Show or decide what holds for the whole tracker: closing families, estimates, time zone
+    FinishState {
+        /// review or merging. Without it, shows which one it is
+        state: Option<String>,
+    },
+    /// Show or decide what holds for the whole tracker: closing parents and sub-issues, estimates, time zone
     Settings(issues::planning::Settings),
-    /// Share trackers with a team
+    /// Run a server that shares trackers with a team
     Serve {
         /// Folder that holds the trackers
         #[arg(long)]
         data: PathBuf,
+        /// Where it can be reached
         #[arg(long, default_value = "127.0.0.1:7340")]
         listen: SocketAddr,
         /// Print a new token for this member and exit
@@ -336,6 +349,10 @@ pub fn main() -> ExitCode {
             Ok(text) => (text, 0, None),
             Err(Exit { code, reason, notice }) => (format!("error: {reason}{}", sandbox(&reason)), code, notice),
         },
+        Err(error) if error.kind() == ErrorKind::DisplayHelp && edit::is_person(None) => {
+            let again = help::in_sections().try_get_matches_from(std::iter::once("trk").chain(words.iter().map(String::as_str)));
+            (help::fitted(&again.err().unwrap_or(error).to_string(), reading::width()), 0, None)
+        }
         Err(error) => (misused(&error), u8::try_from(error.exit_code()).unwrap_or(2), None),
     };
     // A closed pipe does not undo a change, but cannot acknowledge its result.

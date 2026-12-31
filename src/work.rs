@@ -141,6 +141,28 @@ pub struct Point {
     pub exempt: Option<String>,
 }
 
+/// The points of an issue and the common ones that apply to it, others if it is a part of a batch.
+pub fn points(tracker: &Tracker, issue: &Issue, part: bool) -> Vec<Point> {
+    let own = issue.criteria.iter().enumerate().map(|(index, point)| Point {
+        mark: Mark::Own(index + 1),
+        text: point.text.clone(),
+        done: point.done,
+        by: rules::confirmed(issue, point).filter(|_| point.done),
+        exempt: None,
+    });
+    let common = tracker.common_for(issue, part).map(|point| {
+        let confirmed = issue.confirmed.get(&point.name());
+        Point {
+            mark: Mark::Common(point.number),
+            text: point.text.clone(),
+            done: confirmed.is_some(),
+            by: confirmed.map(|by| (by.by.clone(), by.at)),
+            exempt: confirmed.and_then(|by| by.exempt.clone()),
+        }
+    });
+    own.chain(common).collect()
+}
+
 /// A commit of the project that names an issue. It is evidence and changes nothing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Commit {
@@ -314,25 +336,7 @@ impl<'a> Desk<'a> {
     }
 
     fn points(&self, issue: &Issue) -> Vec<Point> {
-        let part = issue.parent.and_then(|parent| self.issues.get(&parent)).is_some_and(|parent| parent.batch);
-        let own = issue.criteria.iter().enumerate().map(|(index, point)| Point {
-            mark: Mark::Own(index + 1),
-            text: point.text.clone(),
-            done: point.done,
-            by: rules::confirmed(issue, point).filter(|_| point.done),
-            exempt: None,
-        });
-        let common = self.tracker.common_for(issue, part).map(|point| {
-            let confirmed = issue.confirmed.get(&point.name());
-            Point {
-                mark: Mark::Common(point.number),
-                text: point.text.clone(),
-                done: confirmed.is_some(),
-                by: confirmed.map(|by| (by.by.clone(), by.at)),
-                exempt: confirmed.and_then(|by| by.exempt.clone()),
-            }
-        });
-        own.chain(common).collect()
+        points(&self.tracker, issue, issue.parent.and_then(|parent| self.issues.get(&parent)).is_some_and(|parent| parent.batch))
     }
 
     /// One row for each number, so an issue that is asked for twice has two.

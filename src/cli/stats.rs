@@ -17,7 +17,7 @@ pub struct Figures {
     /// Only issues of this project, or none
     #[arg(long, value_name = "NAME")]
     project: Option<String>,
-    /// One line for each
+    /// One line for each. batch compares batches with single issues
     #[arg(long)]
     by: Option<By>,
     /// A table for people
@@ -35,7 +35,6 @@ enum By {
     Label,
     Milestone,
     Week,
-    /// Batches against single issues
     Batch,
 }
 

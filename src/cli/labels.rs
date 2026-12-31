@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 #[derive(Args)]
 pub struct Labels {
+    /// New or existing labels, or one label group. Without any, lists all
     names: Vec<String>,
     /// Put these labels, existing or new, into this label group
     #[arg(long, value_name = "NAME")]
@@ -30,6 +31,7 @@ pub struct Labels {
     /// Not for further issues. Those that have it keep it
     #[arg(long, conflicts_with_all = ["group", "restore"])]
     archive: bool,
+    /// Use an archived one again
     #[arg(long, conflicts_with = "group")]
     restore: bool,
     /// Preview: give its issues this label instead

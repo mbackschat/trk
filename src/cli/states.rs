@@ -42,8 +42,10 @@ pub struct States {
     /// Nothing further goes into it. What is in it stays
     #[arg(long, conflicts_with = "restore")]
     archive: bool,
+    /// Use an archived one again
     #[arg(long)]
     restore: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

@@ -29,17 +29,21 @@ def _command(binary, directory, *args):
 
 
 def inventory(help_text):
-    header = "All commands, details with trk COMMAND --help or trk guide TOPIC\n"
-    _, found, rows = help_text.partition(header)
+    # Groups of rows, each below a heading. The example above them begins with a prompt and has no heading.
+    _, found, rows = help_text.partition("\nWork on an issue:\n")
     if not found or not rows.startswith("  "):
         raise ValueError("trk help has no recognized command listing")
 
     # The long help puts guide in the header.
     names = []
-    for row in rows.split("\n\n", 1)[0].splitlines():
+    for row in rows.partition("\n\nInstead of")[0].splitlines():
         if not row.startswith("  "):
-            raise ValueError(f"unrecognized command listing row: {row}")
-        entries, _, _ = row.strip().partition("  ")
+            if row and not re.fullmatch(r"[A-Z][a-z]+(?: [a-z]+)*:", row):
+                raise ValueError(f"unrecognized command listing row: {row}")
+            continue
+        if row.startswith("   "):
+            continue
+        entries, _, _ = row[2:].partition("  ")
         for entry in entries.split(", "):
             parsed = re.fullmatch(rf'({COMMAND})(?: (?:[A-Z]+(?:\.\.\.)?|\[[A-Za-z]+\]|"[a-z]+"))*', entry)
             if not parsed:

@@ -1,6 +1,6 @@
 //! What only the other end of a relation stores, and issues nested below their parents (CL-44).
 use super::{Exit, Session, show};
-use crate::cli::commits;
+use crate::cli::{commits, reading};
 use crate::rules::{self, Issue, Tracker};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -108,6 +108,19 @@ impl Family {
 pub(super) fn incoming(s: &Session, tracker: &Tracker, issue: &Issue) -> Vec<String> {
     // Damage in another issue must not hide this one, and must not look as if nobody waited.
     Family::read(s).map_or_else(|_| vec!["who waits for it is unknown, see trk doctor".into()], |family| family.facts(tracker, issue))
+}
+
+/// The same as [`incoming`] for a person: each with its title, and the words and number apart.
+pub(super) fn waiting(s: &Session, tracker: &Tracker, issue: &Issue) -> Vec<(String, String)> {
+    let Ok(family) = Family::read(s) else { return vec![("who waits for it is unknown, see trk doctor".into(), String::new())] };
+    let mut rows = Vec::new();
+    for (field, words) in [("blocks", "blocks"), ("duplicates", "duplicated by")] {
+        for number in family.numbers(tracker, issue, field) {
+            let Some(other) = family.issues.get(&number).filter(|other| field != "blocks" || issue.is_open() && other.is_open()) else { continue };
+            rows.push((format!("{words} {}", tracker.name(number)), reading::with_state(tracker, other)));
+        }
+    }
+    rows
 }
 
 /// Parents before their children, both in the order they had. Returns how deep each issue lies among those that are listed.

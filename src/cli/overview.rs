@@ -1,6 +1,6 @@
 //! `trk status` and `trk impact`, `docs/specs/cli.md`.
 
-use super::{Exit, decisions, issues, session::Session};
+use super::{Exit, decisions, issues, reading, session::Session};
 use crate::{
     rules::{self, Impact, Tracker},
     tracker::Shown,
@@ -52,8 +52,10 @@ pub struct Status {
     /// Print at most this many of each kind
     #[arg(long, default_value_t = 10, requires = "problems")]
     limit: usize,
+    /// Ask the server first
     #[arg(long)]
     fresh: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }
@@ -220,10 +222,34 @@ pub fn impact(id: &str, fresh: bool, json: bool, limit: usize) -> Result<String,
         }
         json!(report).to_string()
     } else {
-        impact_text(age, &tracker, &report, limit, required)
+        match reading::Reader::here() {
+            Some(reader) => age + &impact_for_a_person(&s, &reader, &tracker, number, &report)?,
+            None => impact_text(age, &tracker, &report, limit, required),
+        }
     };
     let Some(run) = report.run else { return Ok(text) };
     s.present(&text, vec![(number, Shown { run: Some(run), ..Shown::default() })], None)
+}
+
+/// The same as [`impact_text`] with a heading for each part, and with the titles.
+fn impact_for_a_person(s: &Session, reader: &reading::Reader, tracker: &Tracker, number: u64, report: &Impact) -> Result<String, Exit> {
+    let rows = |numbers: &[u64]| -> Result<Vec<_>, Exit> {
+        numbers.iter().map(|n| Ok(s.known(*n)?.map_or_else(|| (tracker.name(*n), String::new()), |issue| reading::row(tracker, &issue)))).collect()
+    };
+    let indirect: Vec<_> = report.downstream.iter().copied().filter(|n| !report.blocks.contains(n)).collect();
+    let mut facts = vec![("Now", report.reason.clone().unwrap_or_else(|| "ready to be claimed".into()))];
+    if report.downstream.is_empty() {
+        facts.push(("Afterwards", "nothing waits for it".into()));
+    }
+    let lists = [
+        ("Waits for", rows(&report.blocked_by)?),
+        ("Its sub-issues wait for", rows(&report.part_blockers)?),
+        ("These wait for it", rows(&report.blocks)?),
+        ("These wait for one of those", rows(&indirect)?),
+        ("Can start once it is Done", rows(&report.unlocks)?),
+    ];
+    let title = s.known(number)?.map(|issue| issue.title).unwrap_or_default();
+    Ok(reader.plan(&format!("{}  {title}", report.name), &facts, ("", ""), &lists))
 }
 
 fn impact_text(mut out: String, tracker: &Tracker, report: &Impact, limit: usize, required: usize) -> String {

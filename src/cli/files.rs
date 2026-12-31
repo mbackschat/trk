@@ -21,6 +21,7 @@ use std::{
 #[derive(Args)]
 #[command(after_help = "Attach with --attach PATH or --attach NAME=PATH on trk new, set, comment and finish.")]
 pub struct Files {
+    /// The issue, for example 17
     pub(super) id: String,
     /// Only these, for example A1 A3
     #[arg(value_name = "FILE")]
@@ -37,6 +38,7 @@ pub struct Files {
     /// Bring removed ones back
     #[arg(long, requires = "files", conflicts_with = "get")]
     restore: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

@@ -190,7 +190,7 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
     page
 }
 
-fn blocks(blocks: &[Block], lines: &mut Vec<Line<'static>>, theme: Theme, width: usize, indent: &str) {
+pub fn blocks(blocks: &[Block], lines: &mut Vec<Line<'static>>, theme: Theme, width: usize, indent: &str) {
     for (index, block) in blocks.iter().enumerate() {
         // Lists stand close together, everything else has air around it.
         if index > 0 && !(indent.len() > 2 && matches!(block, Block::List(..))) {
@@ -287,7 +287,7 @@ pub fn two(left: &str, right: &str, width: usize) -> String {
 }
 
 /// The first line begins with `sign`, the others below its text.
-fn hanging(lines: &mut Vec<Line<'static>>, sign: &str, spans: Vec<Span<'static>>, width: usize) {
+pub fn hanging(lines: &mut Vec<Line<'static>>, sign: &str, spans: Vec<Span<'static>>, width: usize) {
     let taken = Span::raw(sign).width();
     let quote = sign.contains('│');
     for (index, mut line) in wrap(spans, width.saturating_sub(taken).max(10)).into_iter().enumerate() {

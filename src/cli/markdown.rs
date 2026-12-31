@@ -119,8 +119,8 @@ pub fn list(tracker: &Tracker, issues: &[Issue]) -> String {
     table(&["Issue", "State", "Priority", "Assignee", "Title"], &rows)
 }
 
-/// The whole issue. `history` is long and rarely wanted, so it is a choice.
-pub fn issue(tracker: &Tracker, issue: &Issue, children: &[Issue], history: bool, questions: bool, others: impl Fn(u64) -> Option<Issue>) -> String {
+/// What is known about it in a word or two, without what does not apply.
+pub fn facts(tracker: &Tracker, issue: &Issue) -> Vec<(&'static str, String)> {
     let mut facts = vec![("State", tracker.state_name(&issue.state).to_owned()), ("Priority", show::priority_name(issue).to_owned())];
     facts.push(("Lead", issue.lead.clone().unwrap_or_default()));
     facts.push(("Assignee", issue.assignee.clone().unwrap_or_default()));
@@ -128,14 +128,31 @@ pub fn issue(tracker: &Tracker, issue: &Issue, children: &[Issue], history: bool
     facts.push(("Due", issue.due.clone().unwrap_or_default()));
     facts.push(("Labels", tracker.label_names(&issue.labels).into_iter().collect::<Vec<_>>().join(", ")));
     facts.push(("Milestone", show::milestone(tracker, issue).unwrap_or_default()));
-    facts.push(("Relations", show::relations(tracker, issue, others).join("; ")));
+    facts.push(("Project", tracker.project_of(issue).map(|project| project.name.clone()).unwrap_or_default()));
+    facts.push(("Sprint", show::sprint(tracker, issue).unwrap_or_default()));
+    facts.push(("Repeats", issue.repeat.clone().unwrap_or_default()));
+    facts.push(("Put off until", issue.snoozed.map(show::moment).unwrap_or_default()));
     let files = issue.files().map(|file| format!("{} {}", file.id, file.name)).collect::<Vec<_>>();
     facts.push(("Attachments", files.join(", ")));
     facts.push(("Links", issue.links.iter().map(|l| format!("{} {}", l.kind, l.text())).collect::<Vec<_>>().join(", ")));
+    facts.push(("Reactions", show::reactions(issue, None)));
     facts.push(("Created", show::moment(issue.created)));
     facts.push(("Changed", show::moment(issue.updated)));
     facts.push(("Closed", issue.completed.or(issue.canceled).map(show::moment).unwrap_or_default()));
-    let facts: Vec<_> = facts.into_iter().filter(|(_, value)| !value.is_empty()).map(|(name, value)| vec![name.into(), value]).collect();
+    facts.retain(|(_, value)| !value.is_empty());
+    facts
+}
+
+/// The whole issue. `history` is long and rarely wanted, so it is a choice.
+pub fn issue(tracker: &Tracker, issue: &Issue, children: &[Issue], history: bool, questions: bool, others: impl Fn(u64) -> Option<Issue>) -> String {
+    let mut facts = facts(tracker, issue);
+    let relations = show::relations(tracker, issue, others).join("; ");
+    if !relations.is_empty() {
+        // Where the reader looks for it: before the files, links and dates.
+        let place = facts.iter().position(|(name, _)| ["Attachments", "Links", "Reactions", "Created"].contains(name)).unwrap_or(facts.len());
+        facts.insert(place, ("Relations", relations));
+    }
+    let facts: Vec<_> = facts.into_iter().map(|(name, value)| vec![name.into(), value]).collect();
     let progress = &issue.progress;
     let next = if progress.next.is_empty() { String::new() } else { format!("Next step: {}\n", inline(&progress.next)) };
     let plan = [checklist(&progress.plan), next].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n");

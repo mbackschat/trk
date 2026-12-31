@@ -1,5 +1,5 @@
 //! `trk draft` and `trk new --draft`, `docs/specs/drafts.md`.
-use super::{Exit, bulk, count, document::Document, edit, issues, session::Session, text};
+use super::{Exit, bulk, count, document::Document, edit, issues, reading, session::Session, text};
 use crate::{
     rules::Plan,
     tracker::{Draft, Drafts},
@@ -21,6 +21,7 @@ const PUBLISHED: &str = "published";
 pub struct Drafting {
     /// D1, D2 and so on. Without it, list all or make a new one
     id: Option<String>,
+    /// Its new title
     #[arg(long)]
     title: Option<String>,
     #[command(flatten)]
@@ -217,6 +218,9 @@ impl Drafting {
         if self.json {
             return Ok(plan(&draft) + "\n");
         }
+        if let Some(reader) = reading::Reader::here().filter(|_| !changed && draft.issues.len() == 1) {
+            return Ok(for_a_person(&reader, &draft));
+        }
         Ok(if changed { line(&draft) } else { line(&draft) + &shown(&draft) })
     }
 }
@@ -346,6 +350,18 @@ fn shown(draft: &Draft) -> String {
     let head: String = head.filter(|line| !line.ends_with(":\n") && !line.starts_with("# Save ")).collect();
     let body = text.splitn(3, "---\n").nth(2).unwrap_or_default();
     format!("{}{body}", head.replace("\n# ", "\n"))
+}
+
+/// The same as [`shown`] with a heading for each part.
+fn for_a_person(reader: &reading::Reader, draft: &Draft) -> String {
+    let Some(row) = draft.issues.first() else { return line(draft) };
+    let apart = ["ref", "title", "description", "criteria"];
+    let mut facts: Vec<_> = row.iter().filter(|(name, _)| !apart.contains(&name.as_str())).map(|(name, value)| (name.as_str(), plain(value))).collect();
+    let saved = draft.changed.to_string()[..10].to_owned();
+    facts.push(("Saved", draft.ended.as_ref().map_or(saved.clone(), |(_, became)| format!("{saved}, {became}"))));
+    let points = row.get("criteria").and_then(Value::as_array).into_iter().flatten().map(|point| (String::new(), plain(point))).collect();
+    let title = format!("{}  {}", draft.name(), if draft.title().is_empty() { "without a title" } else { draft.title() });
+    reader.plan(&title, &facts, ("Description", &row.get("description").map(plain).unwrap_or_default()), &[("Done when", points)])
 }
 
 fn words(draft: &Draft) -> Result<String, Exit> {

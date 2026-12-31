@@ -14,6 +14,7 @@ use serde_json::json;
 #[derive(Args)]
 #[command(after_help = "Examples:\n  trk relation implements --inverse \"implemented by\"\n  trk set 17 --relates implements=9")]
 pub struct Relation {
+    /// A new or existing one. Without it, lists them
     name: Option<String>,
     /// What the other end is called. Without it, both ends say the same
     #[arg(long, value_name = "NAME", requires = "name")]
@@ -27,8 +28,10 @@ pub struct Relation {
     /// Do not use it any more. Its issues stay related, or blocked, without the name
     #[arg(long, requires = "name", conflicts_with = "restore")]
     remove: bool,
+    /// Use a removed one again
     #[arg(long, requires = "name")]
     restore: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

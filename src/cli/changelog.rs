@@ -21,6 +21,7 @@ pub struct Changelog {
     /// Whole summaries, not only their beginning
     #[arg(long)]
     full: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

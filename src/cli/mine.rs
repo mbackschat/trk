@@ -26,9 +26,10 @@ pub struct Mine {
     /// What is new since then instead of since you looked last: 12h, 7d or a date
     #[arg(long, value_name = "PERIOD")]
     since: Option<String>,
-    /// Ask the shared tracker now
+    /// Ask the server first
     #[arg(long)]
     fresh: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }
@@ -36,6 +37,7 @@ pub struct Mine {
 #[derive(Args)]
 #[command(after_help = "Examples:\n  trk follow 17 9 --list Release\n  trk follow --view backend\n  trk follow 17 --stop")]
 pub struct Follow {
+    /// The issues, for example 17 9
     #[arg(value_name = "ID")]
     ids: Vec<String>,
     /// Also a view of the project. Can be repeated

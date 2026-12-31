@@ -10,7 +10,7 @@ pub mod steps;
 pub use steps::loose;
 mod window;
 
-use super::{Exit, commits, drafts, export, intent, markdown, session::Session, show, text};
+use super::{Exit, commits, drafts, export, intent, markdown, reading, session::Session, show, text};
 use crate::{
     project,
     rules::{
@@ -65,13 +65,14 @@ pub struct Show {
     tree: bool,
     #[command(flatten)]
     pub(super) export: export::Exporting,
-    /// Get the newest state even if the local copy is recent
+    /// Ask the server first
     #[arg(long)]
     fresh: bool,
 }
 
 #[derive(Args)]
 pub struct Note {
+    /// The issue, for example 17
     pub(super) id: String,
     /// What a successor needs to know. - reads standard input
     text: Option<String>,
@@ -119,8 +120,9 @@ pub struct Finish {
 
 #[derive(Args)]
 pub struct About {
+    /// The issue, for example 17
     pub(super) id: String,
-    /// - reads standard input
+    /// What you have to say. - reads standard input
     pub(super) text: Option<String>,
     /// Read the text from a file
     #[arg(long, value_name = "PATH")]
@@ -170,6 +172,7 @@ pub(super) struct Fields {
     /// Add a "done when" point. Can be repeated
     #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
     criterion: Vec<String>,
+    /// todo, review or another one of trk state
     #[arg(long)]
     pub(super) state: Option<String>,
     /// urgent, high, medium, low or none
@@ -230,6 +233,7 @@ pub(super) struct Fields {
 
 #[derive(Args, Clone)]
 pub struct Create {
+    /// What is to be done, in one line
     title: String,
     /// Existing issues that become its sub-issues
     #[arg(long, value_name = "IDS", value_delimiter = ',')]
@@ -255,7 +259,9 @@ pub struct Create {
 
 #[derive(Args)]
 pub struct Batch {
+    /// What they have in common, in one line
     title: String,
+    /// The issues it consists of
     #[arg(required = true)]
     ids: Vec<String>,
     #[command(flatten)]
@@ -267,6 +273,7 @@ pub struct Set {
     /// One or more issues. Either all change or none
     #[arg(required = true, value_name = "ID")]
     pub(super) ids: Vec<String>,
+    /// Its new title
     #[arg(long)]
     title: Option<String>,
     #[command(flatten)]
@@ -286,6 +293,7 @@ pub struct Set {
     /// Points to remove
     #[arg(long, value_name = "NUMBERS", value_delimiter = ',')]
     not_criterion: Vec<usize>,
+    /// Labels to remove
     #[arg(long, value_name = "NAMES", value_delimiter = ',')]
     not_label: Vec<String>,
     /// Put off a decision for 12h, 7d or 4w, or until a date. A comment or another state ends it, and so does none
@@ -297,13 +305,16 @@ pub struct Set {
     /// Replace all labels, or give an empty string to clear them
     #[arg(long, value_name="NAMES", conflicts_with_all=["label","not_label"])]
     labels: Option<String>,
+    /// Issues that need not wait for this one after all
     #[arg(long, value_name = "IDS", value_delimiter = ',')]
     pub(super) not_blocks: Vec<String>,
+    /// Issues this one need not wait for after all
     #[arg(long, value_name = "IDS", value_delimiter = ',')]
     not_blocked_by: Vec<String>,
+    /// Relations to remove, also NAME=IDS
     #[arg(long, value_name = "IDS")]
     not_relates: Vec<String>,
-    /// By reference or title
+    /// Links to remove, by reference or title
     #[arg(long, value_name = "REF")]
     not_link: Vec<String>,
     /// A file you have changed
@@ -417,6 +428,7 @@ pub struct List {
     /// Also Backlog and closed issues
     #[arg(long)]
     all: bool,
+    /// Only in these states, for example todo,review
     #[arg(long, value_name = "NAMES", value_delimiter = ',')]
     state: Vec<String>,
     /// Urgent, high, medium, low or none (1–4 or 0)
@@ -490,7 +502,7 @@ pub struct List {
     /// For people to read. Much longer
     #[arg(long, conflicts_with = "json")]
     markdown: bool,
-    /// Get the newest state even if the local copy is recent
+    /// Ask the server first
     #[arg(long)]
     fresh: bool,
 }
@@ -1014,6 +1026,14 @@ fn describe_issue(
         }
     }
     shown.push(requirements(issue));
+    if matches!(reading, Reading::Claim(_))
+        && let Some(reader) = reading::Reader::here()
+    {
+        let others = |n| s.known(n).ok().flatten();
+        let around =
+            reading::Around { children: &children, part: reading::is_part(issue, others), others: family::waiting(s, &tracker, issue), holder: String::new() };
+        out = reader.issue(&tracker, issue, &around, false, others);
+    }
     Ok((out, comments))
 }
 
@@ -1105,7 +1125,10 @@ pub fn show(args: &Show) -> Result<String, Exit> {
         let number = s.number(issue)?;
         let age = s.refresh_for(&[number], args.fresh)?;
         let issue = s.known(number)?.ok_or_else(|| rules::missing(&s.issue_name(number)))?;
-        return Ok(age + &show::discussion(&s.tracker()?, &issue, comment)?);
+        let tracker = s.tracker()?;
+        let short = show::discussion(&tracker, &issue, comment)?;
+        let long = reading::Reader::here().map(|reader| reader.discussion(&tracker, &issue, comment));
+        return Ok(age + &long.unwrap_or(short));
     }
     let numbers = s.numbers(&args.ids)?;
     if args.export.export.is_some() {
@@ -1152,6 +1175,18 @@ pub fn show(args: &Show) -> Result<String, Exit> {
     if args.versions {
         s.tracker()?;
         return Ok(age + &show::versions(&s.issue_name(number), &issue));
+    }
+    if !args.markdown
+        && let Some(reader) = reading::Reader::here()
+    {
+        let (tracker, children) = (s.tracker()?, s.children(number)?);
+        let others = |n| s.known(n).ok().flatten();
+        let mut fields = vec![requirements(&issue)];
+        let holder = holder(&s, &issue, held, &mut fields);
+        let part = reading::is_part(&issue, others);
+        let around = reading::Around { children: &children, part, others: family::waiting(&s, &tracker, &issue), holder: holder.trim_end().into() };
+        let text = age + &reader.issue(&tracker, &issue, &around, args.history, others);
+        return s.present(&text, fields, None);
     }
     if args.markdown {
         let children = s.children(number)?;

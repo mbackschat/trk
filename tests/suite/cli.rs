@@ -1334,12 +1334,12 @@ fn an_answer_comes_before_the_task() {
     anna.ok(&["new", "a", "--description", "the task", "--state", "todo"]);
     anna.ok(&["next"]);
     anna.ok(&["finish", "1", "first try"]);
-    assert!(!anna.ok(&["show", "1"]).contains("since the last run"));
+    assert!(!anna.ok(&["show", "1"]).contains("new comments"));
     ben.ok(&["answer", "1", "also for refunds"]);
     let again = anna.ok(&["next"]);
     let at = |part: &str| again.find(part).unwrap_or_else(|| panic!("{part} is missing: {again}"));
     assert!(
-        at("since the last run") < at("also for refunds") && at("also for refunds\nissue\n") < at("the task") && at("the task") < at("first try"),
+        at("new comments") < at("also for refunds") && at("also for refunds\ndescription\n") < at("the task") && at("the task") < at("first try"),
         "{again}"
     );
     assert_eq!(again.matches("also for refunds").count(), 1);
@@ -1427,11 +1427,11 @@ fn an_answer_stands_next_to_its_question() {
     anna.ok(&["comment", "1", "an old remark"]);
     anna.ok(&["next"]);
     anna.ok(&["stuck", "1", "up or to even?"]);
-    assert!(!anna.ok(&["show", "1"]).contains("since the last run"), "nobody has answered");
+    assert!(!anna.ok(&["show", "1"]).contains("new comments"), "nobody has answered");
     ben.ok(&["answer", "1", "up"]);
     let shown = anna.ok(&["next"]);
     let at = |text: &str| shown.find(text).unwrap_or_else(|| panic!("{text} is missing in {shown}"));
-    assert!(at("up or to even?") < at("ben: up\nissue\n") && at("the task") < at("an old remark"), "{shown}");
+    assert!(at("up or to even?") < at("ben: up\ndescription\n") && at("the task") < at("an old remark"), "{shown}");
     assert_eq!(shown.matches("up or to even?").count(), 1, "{shown}");
 }
 

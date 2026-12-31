@@ -233,12 +233,12 @@ fn task_with_answers(issue: &Issue, name: &str, seen: Option<usize>) -> String {
     let mut out = open_discussions(issue, name, seen);
     let (_, answers) = by_last_run(issue);
     if !answers.is_empty() {
-        out.push_str("since the last run\n");
+        out.push_str("new comments\n");
         answers.iter().for_each(|c| out.push_str(&(entry(c) + "\n")));
     }
     if !out.is_empty() {
         // Without a heading the description would read as part of what was said.
-        out.push_str("issue\n");
+        out.push_str("description\n");
     }
     out.push_str(&task(issue));
     out

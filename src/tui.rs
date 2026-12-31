@@ -8,7 +8,7 @@ mod complete;
 mod decide;
 mod draw;
 mod keys;
-mod page;
+pub(crate) mod page;
 mod worker;
 
 pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown};

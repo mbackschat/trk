@@ -17,8 +17,8 @@ shrink() {
     [ "$(size "$folder" | grep . || echo 0)" -le "$limit" ] || cargo clean --quiet --target-dir "$target" --profile "$profile"
     echo "$folder was over $limit MB and has been cleaned"
 }
-# The limit leaves room for several rounds: a complete build with tests and linter needs over 1,500 MB (2026-12-30), and with that as the
-# limit every check deleted our own build and compiled it again. Both limits together keep the folder at 3 GB.
-shrink "$target/debug" 2200 dev
+# The limit leaves room for several rounds: a complete build with tests and linter needs up to 2,100 MB (2026-12-31), and with that as the
+# limit every check deleted our own build and compiled it again. Both limits together keep the folder at about 3 GB.
+shrink "$target/debug" 2600 dev
 # From cargo install, which leaves about 45 MB of each version behind. One round needs 470 MB (2026-12-31).
 shrink "$target/release" 800 release

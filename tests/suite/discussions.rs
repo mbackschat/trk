@@ -98,7 +98,7 @@ fn cl_57_bu_71_open_discussions_come_with_the_task_and_settled_ones_do_not() {
     let shown = anna.ok(&["show", "1"]);
     assert!(
         shown.contains("open discussion (6 of 8, all: trk show PAY-1/C1). Reply or settle it: trk comment PAY-1/C1 \"text\" [--resolve]\nC1 ")
-            && shown.contains("Reply number 7\nissue\nTry again.\n"),
+            && shown.contains("Reply number 7\ndescription\nTry again.\n"),
         "{shown}"
     );
     assert!(!shown.contains("Reply number 2") && !shown.contains("\ncomments"), "each is said once: {shown}");
@@ -194,7 +194,7 @@ fn cl_57_bu_71_a_settled_discussion_is_short_after_a_review() {
     assert_eq!(ben.ok(&["comment", "1/C23", "Seconds", "--resolve"]), "PAY-1/C33 added. C23 is settled. The last reply was C32 by ben\n");
     ben.ok(&["set", "1", "--state", "todo"]);
     let claimed = anna.ok(&["next", "1"]);
-    let (answers, rest) = claimed.split_once("since the last run\n").unwrap().1.split_once("issue\n").unwrap();
+    let (answers, rest) = claimed.split_once("new comments\n").unwrap().1.split_once("description\n").unwrap();
     assert!(answers.lines().count() == 2 && answers.contains("Which unit?") && answers.contains("(resolved): Seconds"), "{claimed}");
     assert!(rest.matches("Thought").count() <= 2, "{claimed}");
 }

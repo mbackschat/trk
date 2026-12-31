@@ -159,10 +159,10 @@ trk next | sed -E 's/[0-9-]{10} [0-9:]{5}Z/(time)/'
 
 ```output
 PAY-3 In Progress anna  Round half cents
-since the last run
+new comments
 C1 (time) anna: Up or to even?
 C2 (time) ben: Always up
-issue
+description
 Discounts can give half cents. Round to even.
 ```
 

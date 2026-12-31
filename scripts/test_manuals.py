@@ -16,9 +16,10 @@ import manuals
 
 ROOT_HELP = """trk: project task tracker for coding agents
 
-All commands, details with trk COMMAND --help or trk guide TOPIC
+Work on an issue:
   next [ID], ls [text]  Find work
 
+Instead of a text, - reads standard input.
 Errors use the same exit conventions.
 """
 
@@ -94,7 +95,7 @@ class PK01Fixtures(unittest.TestCase):
         self.replies["next", "--help"] = help_for("ls")
         with self.assertRaisesRegex(ValueError, "next.*Usage"):
             self.generate()
-        self.replies["--help",] = ROOT_HELP.replace("All commands, details", "Commands and details")
+        self.replies["--help",] = ROOT_HELP.replace("Work on an issue:", "Commands:")
         with self.assertRaisesRegex(ValueError, "command listing"):
             self.generate()
 

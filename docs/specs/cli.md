@@ -90,7 +90,7 @@ What an agent reads to find its way costs tokens in every session, so each text 
 | Text | Read | Contains |
 | --- | --- | --- |
 | [Instructions for the project](../../src/cli/agent-instructions.md), printed by `trk init` for `CLAUDE.md` or `AGENTS.md` | In every session | The common cases, so that nothing else has to be read |
-| [`trk --help`](../../src/cli/help.txt) | When the instructions are missing or do not cover the case | The usual way as an example, all other cases, all commands |
+| [`trk --help`](../../src/cli/help.txt) | When the instructions are missing or do not cover the case | The usual way as an example, then all commands by purpose |
 | Replies and errors | When the case arises | What to do next, such as how to finish a batch, or that a planned issue has no "done when" point yet |
 | [`trk guide plans --section good-issues`](../guides/plans.md#good-issues) | Before creating several issues | What is worth an issue, its size and what a good point is |
 | `trk <command> --help` | Rarely | All options |
@@ -118,13 +118,13 @@ Guides are local even in a worker directory. They read no tracker or project set
 
 ## Output
 
-1. **Compact text by default.** One issue per line, no colors, tables or decoration. `--json` prints JSON limited to the named fields: `--json number,state`.
+1. **Compact text by default.** One issue per line, no colors, tables or decoration. Only [a person at a terminal](#for-a-person-at-a-terminal) gets one issue and the help of a command in a layout of their own. `--json` prints JSON limited to the named fields: `--json number,state`.
 2. **Names, never UUIDs.** States, labels and members match without regard to case. `17` and `pay-17` mean `PAY-17`.
 3. **A change prints one line with the resulting state**, so no second read is needed.
 4. **An error names the fix**: the valid states, who holds the issue, or the command to run next. It never sends the agent to the help. Common words of other tools work too, such as `list`, `create` and `done`. Where it is printed: [pipes and scripts](#pipes-and-scripts).
 5. **Nothing is cut silently.** A shortened list says how many entries are missing and how to get them, in the output itself. `--json` cannot say that, so it refuses instead.
 6. **Long text comes from standard input (`-`) or from a file (`--file PATH`)**, so Markdown needs no escaping. A file also works where an agent's sandbox does not allow pipes.
-7. **`trk -h` fits in 20 lines, `trk --help` in 2.7 KB.** Agents open the long one. Hints are conditional ("if tests need a browser, …"), because agents follow unconditional ones even when they do not apply.
+7. **`trk -h` fits in 20 lines, `trk --help` in 2.7 KB and 80 columns.** Both list the commands by purpose, each name in the first column and its meaning in the second. Agents open the long one. Hints are conditional ("if tests need a browser, …"), because agents follow unconditional ones even when they do not apply.
 8. **Notices ride along.** News for the current run, such as a new comment or a lost claim, is added to the reply to its next command. The agent never needs to poll.
 
 ```text
@@ -282,6 +282,14 @@ Texts are kept as Markdown and never converted. Only empty space around a commen
 
 Where finished work goes is decided with [`trk finish-state`](issues.md#states).
 
+## For a person at a terminal
+
+`trk show 17` has two forms. An agent pays for each heading, so it gets the compact text: the first line is number, state, priority, assignee and title, and short words such as `done when:`, `new comments`, `description` and `blocked by` say what follows. Fields by name are in `--json title,criteria`, and a wrong name lists all of them. A person at a terminal gets the whole issue with a heading for each part: what is known about it, the description, the points, the plan, the notes, relations and sub-issues with their titles, questions, and the comments from the oldest to the newest. Each heading ends with a colon, so that it stays one in a copied text without colors. The same form serves everything that describes one thing: `next`, `milestone M1`, `project NAME`, `sprint`, `questions`, `show 17/C3`, `draft D1`, `template NAME` and `impact`. Lists keep one line for each issue. Nothing should read this form with a program, because a description can contain the same words. Lines break at the width of the terminal, at most 100 characters. Control characters in texts are left out. `NO_COLOR` switches the colors off, and a terminal without such signs gets plain text.
+
+The help of a command follows the same rule. A person gets broken lines, and for commands with more than 13 options these in sections. An agent or a pipe gets one line for each option. The sections were suggested by the help of [Backlog.md](https://github.com/MrLesk/Backlog.md).
+
+A person is whoever types and reads at a terminal without a [known agent](#instructions-for-agents) having started the command. `trk show 17 | less` therefore gives the compact text, and `--markdown` the long form anywhere.
+
 ## Markdown for people
 
 `trk show PAY-17 --markdown` prints the whole issue as a document, with all comments and notes, and with `--history` also every change. `trk ls --markdown` and `trk stats --markdown` print tables. All work with the other options and can be written to a file with `> file.md`. The output is much longer than the usual one, so neither replies nor instructions for agents mention it.
@@ -382,6 +390,7 @@ A rule covers only `trk` alone. With a pipe, as in `trk show 1 | head`, the whol
 | CL-39 | Taking over several claims changes all of them or none. The new claims are recorded in the clone before they are published, so a repetition after any interruption finds them and makes no second run. Claims of several sessions are named before they are replaced, the replaced session can no longer write, and nothing counts as read that was not shown. |
 | CL-49 | Claiming several named issues claims all of them or none, in one change, and shows each. An issue may wait for another one of them. A refusal names every other obstacle. Repeated in the same session it shows them again and makes no second run. |
 | CL-50 | One report names what needs somebody and the reason, counts each issue once and leaves out what goes well. An unplanned, missing or canceled prerequisite is told apart, and a silent claim from a busy one. |
+| CL-75 | In a terminal of 80 columns no line of the help is longer, and a command with more than 13 options has them in sections, each in exactly one. Every argument and option says what it does, and every heading ends with a colon. An agent gets one line for each option and no sections. |
 | CL-74 | For an issue that waits for a person, `trk next` names the command that takes it up again once that is settled, and `trk finish` the one that hands it over. Both work as printed, and each refusal fits in 250 bytes. |
 | CL-63 | Instructions, help, README, guides and specifications call an issue nothing else, except in the name "task tracker" and for the tasks of other tools. |
 | CL-62 | Help, replies, errors, guides and specifications use the word only for a [label group](README.md#terms), and always in full. |

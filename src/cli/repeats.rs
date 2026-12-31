@@ -38,6 +38,7 @@ pub struct Repeats {
     /// Also those that have ended
     #[arg(long)]
     all: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }

@@ -13,7 +13,7 @@ from fixtures import INTEL, MAC, release
 FAKE = """#!/bin/sh
 case "$1" in
 --version) echo "trk 0.0.0" ;;
---help) printf '  $ trk next\\n\\nAll commands, details with trk COMMAND --help or trk guide TOPIC\\n  next [ID]  take work\\n\\n' ;;
+--help) printf '  $ trk next\\n\\nWork on an issue:\\n  next [ID]  take work\\n\\nInstead of a text\\n' ;;
 guide) echo "tour  A day with trk" ;;
 init|new|note) echo ok ;;
 next) echo "PAY-1 In Progress qualify  Refund currency" ;;

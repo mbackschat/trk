@@ -1,47 +1,62 @@
 trk: project task tracker for coding agents
 
-These commands are enough for one issue. Reading more help is optional.
+Usage: trk COMMAND [OPTIONS]    Options: trk COMMAND --help    Topics: trk guide
+
+People: trk tui shows what waits for you.
+Agents: two commands do for an issue. Reading more help is optional.
 
   $ trk next
   PAY-1 In Progress anna  Refund lacks currency
   done when: [ ]1 receipts show it  [ ]2 a test covers it
   (do the work, test it, commit)
-  $ trk finish 1 "Receipts show the currency, tested with EUR and JPY" --met 1,2
+  $ trk finish 1 "Receipts show the currency, tested with EUR" --met 1,2
   PAY-1 Review
 
-In other cases
-  Claim the next in the same push: trk finish ID "..." --next
-  Claim a certain issue: trk next ID. Read it again: trk show ID
-  By label: trk next --label db,cli for both, --any-label for either, --not label=ui
-  Review several: trk show 4 9 2 --json name,criteria
-  A decision or access is missing: trk stuck ID "what is needed", then stop on it
-  Your earlier session broke off: trk next ID --take-over
-  Work of several steps, or you have to stop midway:
-    trk note ID "what a successor must know" --plan "step" --plan "step"
-    trk note ID --tick 1 --next "next step"
-  Something else is worth doing: search with trk ls "text", then
-    trk new "title" --description "why, and open questions" --criterion "done when"
-    It waits for a person. Also: --blocked-by ID, --parent ID, several --criterion
-  Several issues: one call, since each costs a push. Same change: trk set 4 9 2 --priority high
-    Different: trk set-many FILE. Also create-many, finish-many. trk guide plans
-  Small issues claimed together: trk batch "title" ID ID
+Work on an issue:
+  next [ID]            claim the next or this one: --label api, --take-over
+  show ID...           read one, or several: --json name,criteria
+  note ID "text"       save progress: --plan "step" --tick 1 --next "next step"
+  finish ID "text"     hand it over: --met 1,2, and --next claims another
+  stuck ID "reason"    a decision or access is missing. Then stop
+  ask ID "question"    ask and go on, or stop with --blocking
+  release ID           give up a claim
+  flush                send waiting notes now
 
-All commands, details with trk COMMAND --help or trk guide TOPIC
-  next, show, note, finish, stuck, new, batch, create-many, set-many, finish-many
-  flush                confirm waiting notes, or note ID TEXT --flush
-  ls [text]            list issues; --ready, --waiting, --state, --priority, --all
-  mine, follow ID, draft, tui  yours; tui: for people
-  status, impact ID    progress; blockers and what would unlock
-  set ID..., edit ID   change fields; edit --old "text" --new "text"
-  ask, questions       ask ID [--blocking] "text". Answer one with answer ID --question Q1 "text"
-  comment, answer      a plain answer also returns it to Todo
-  release ID, undo ID  end a claim; last change
-  triage               apply your rules to new issues
-  label, state, milestone, project, sprint, points, relation, template, repeat, files  list or change
-  stats, changelog, commits ID  figures, notes, commits
-  doctor, upgrade      check data, compatibility
-  init, use, move, import, compact, serve, finish-state, settings  set up
+Record and find:
+  new "title"          record work for later:
+                       --description "why" --criterion "done when" --parent ID
+  ls [text]            find issues: --ready, --waiting, --state, --label, --all
+  batch "title" ID...  small issues for one session
+  create-many, set-many, finish-many
+                       several issues in one push: trk guide plans
 
-Instead of a text, - reads standard input and --file PATH reads a file.
-Errors are printed to standard output and name the way out. Exit codes: 1 refused,
-2 wrong usage, 3 tracker not reachable or outcome unknown; then repeat the command.
+Decide and change:
+  mine, questions      what waits for you, and questions
+  answer ID "text"     answer, which returns a stopped issue to Todo
+  set ID...            change issues: --state, --priority, --label
+  edit ID              change the description: --old "text" --new "text"
+  comment ID "text"    say something
+  undo ID              take back your last change
+  tui, follow, draft   screen, own list, issues only you see
+
+See how it goes:
+  status, impact ID    counts, what waits for an issue
+  milestone, project, sprint
+                       goals and periods
+  stats, changelog, commits
+                       figures, release notes, commits
+
+Set up:
+  init, use, move, import
+                       create, choose, move or fill a tracker
+  label, template      what issues are about, forms for new ones
+  state, finish-state  how far issues are, where finished work goes
+  points, repeat       what all must meet, what comes again
+  relation, files      names for links, attachments
+  settings, triage     rules of the project, for new work
+  doctor, upgrade, compact, serve
+                       check, renew, tidy, share
+
+Instead of a text, - reads standard input and --file PATH a file.
+Exit codes: 1 refused, 2 wrong usage, 3 not reachable or outcome unknown: then
+repeat the command.

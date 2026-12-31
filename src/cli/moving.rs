@@ -23,6 +23,7 @@ const CONTENT: &str = "content";
 
 #[derive(Args)]
 pub struct Move {
+    /// Name of the tracker to copy, see trk use
     from: String,
     /// Name of the new tracker
     to: String,

@@ -2,6 +2,7 @@
 use super::{
     Exit,
     issues::{self, current},
+    reading,
     session::Session,
     show, text,
 };
@@ -50,6 +51,7 @@ pub struct Projects {
     /// Only if none of its issues is open
     #[arg(long, conflicts_with_all = ["reopen", "remove"])]
     close: bool,
+    /// Open a closed one again
     #[arg(long, conflicts_with = "remove")]
     reopen: bool,
     /// Take it out for good, with --issues if it has any
@@ -61,6 +63,7 @@ pub struct Projects {
     /// Also closed ones
     #[arg(long)]
     all: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }
@@ -152,6 +155,9 @@ pub fn projects(args: Projects) -> Result<String, Exit> {
             outside.iter().map(|(issue, by)| (tracker.name(*issue), json!(by.iter().map(|n| tracker.name(*n)).collect::<Vec<_>>()))).collect();
         return present(out.to_string());
     }
+    if let Some(reader) = reading::Reader::here() {
+        return present(age + &for_a_person(&reader, &tracker, &all, found, &waiting, &outside, today.as_deref()));
+    }
     present(age + &whole(&tracker, &all, found, &waiting, &outside, today.as_deref()))
 }
 
@@ -222,6 +228,36 @@ fn whole(tracker: &Tracker, all: &[Issue], project: &Project, waiting: &[u64], o
         let _ = writeln!(out, "{} more wait for issues outside: trk ls --project \"{}\" --steps", outside.len() - MOST, project.name);
     }
     out
+}
+
+/// The same as [`whole`] with a heading for each part.
+fn for_a_person(
+    reader: &reading::Reader,
+    tracker: &Tracker,
+    all: &[Issue],
+    project: &Project,
+    waiting: &[u64],
+    outside: &Outside,
+    today: Option<&str>,
+) -> String {
+    let (done, count) = rules::project_progress(tracker, all, &project.key);
+    let mut facts = vec![("Done", format!("{done}/{count}{}", if project.closed.is_some() { " closed" } else { "" }))];
+    facts.extend(project.lead.clone().map(|lead| ("Lead", lead)));
+    facts.extend(project.due.as_deref().zip(today).map(|(due, today)| ("Due", reading::due(due, project.closed.is_none(), today))));
+    let milestones = inside(tracker, project).map(|milestone| {
+        let (done, count) = rules::milestone_progress(tracker, all, milestone.number);
+        (milestone.name(), format!("{}  ({done}/{count}{})", milestone.title, if milestone.closed.is_some() { " closed" } else { "" }))
+    });
+    let direct = all.iter().filter(|issue| issue.is_open() && issue.milestone.is_none() && issue.project.as_ref() == Some(&project.key));
+    let known = |number: &u64| all.iter().find(|issue| issue.number == *number).map(|issue| reading::row(tracker, issue));
+    let others = outside.iter().map(|(issue, by)| (tracker.name(*issue), format!("waits for {}", names(tracker, by))));
+    let lists = [
+        ("Milestones", milestones.collect()),
+        ("Open issues without a milestone", direct.map(|issue| reading::row(tracker, issue)).collect()),
+        ("Waits for a person", waiting.iter().filter_map(known).collect()),
+        ("Waits for issues outside", others.collect()),
+    ];
+    reader.plan(&project.name, &facts, ("Goal", &project.description), &lists)
 }
 
 const MOST: usize = 10;

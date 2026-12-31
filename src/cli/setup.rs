@@ -37,7 +37,7 @@ pub struct Import {
     /// Only say what would happen
     #[arg(long)]
     check: bool,
-    /// The file comes from there and not from trk
+    /// The file comes from there and not from trk: JSON of gh issue list or the REST API, the CSV of Linear, or any table with a header
     #[arg(long, value_name = "TRACKER")]
     from: Option<foreign::Source>,
     /// Names there and here as JSON, in a file or directly: {"states":{"QA":"review"},"people":{"octocat":"anna"}}. Also labels, priorities, columns, only and name

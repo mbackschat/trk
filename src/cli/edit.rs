@@ -21,6 +21,7 @@ const AT_ONCE: Duration = Duration::from_secs(2);
 
 #[derive(Args)]
 pub struct Edit {
+    /// The issue, for example 17
     pub(super) id: String,
     /// The passage of the description to replace. It must be unique
     #[arg(long, value_name = "TEXT", requires = "new", allow_hyphen_values = true)]

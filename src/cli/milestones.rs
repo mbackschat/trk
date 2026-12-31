@@ -1,6 +1,6 @@
 //! `trk milestone`, `docs/specs/issues.md#milestones`.
 
-use super::{Exit, markdown, session::Session, show, text};
+use super::{Exit, markdown, reading, session::Session, show, text};
 use crate::{
     rules::{self, Description, Issue, Milestone, MilestoneEdit, Removal, Tracker},
     tracker::Shown,
@@ -13,6 +13,7 @@ use std::{path::PathBuf, time::Duration};
 pub struct Milestones {
     /// M1 to show or change one, or the title of a new one. Without it, lists them
     which: Option<String>,
+    /// Its new title
     #[arg(long, value_name = "TEXT")]
     title: Option<String>,
     /// Its goal and how it is proven, as Markdown. - reads standard input
@@ -24,6 +25,7 @@ pub struct Milestones {
     /// Only if none of its issues is open
     #[arg(long, conflicts_with = "reopen")]
     close: bool,
+    /// Open a closed one again
     #[arg(long)]
     reopen: bool,
     /// The last day, like 2026-12-31, or none
@@ -41,7 +43,7 @@ pub struct Milestones {
     /// Bring back an archived or removed one
     #[arg(long, conflicts_with_all = ["close", "remove"])]
     restore: bool,
-    /// Take it out for good reason, with --issues if it has any. Its number is not used again
+    /// Take it out for good, with --issues if it has any. Its number is not used again
     #[arg(long, conflicts_with_all = ["close", "reopen"])]
     remove: bool,
     /// With --remove: keep (they still name it), clear, or another milestone that takes them
@@ -59,6 +61,7 @@ pub struct Milestones {
     /// For people to read
     #[arg(long, conflicts_with = "json")]
     markdown: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }
@@ -191,6 +194,13 @@ pub fn milestones(args: Milestones) -> Result<String, Exit> {
     open.sort_by_key(|i| (std::cmp::Reverse(rank(i)), i.priority.wrapping_sub(1), i.number));
     if args.markdown {
         return present(age + &markdown::milestone(&tracker, found, &progress(&tracker, &issues, found), &open));
+    }
+    if let Some(reader) = reading::Reader::here() {
+        let mut facts = vec![("Done", progress(&tracker, &issues, found))];
+        facts.extend(found.due.as_deref().zip(today.as_deref()).map(|(due, today)| ("Due", reading::due(due, found.closed.is_none(), today))));
+        facts.extend(found.project.as_deref().and_then(|key| tracker.project(key)).map(|project| ("Project", project.name.clone())));
+        let rows = open.iter().map(|issue| reading::row(&tracker, issue)).collect();
+        return present(age + &reader.plan(&format!("{}  {}", found.name(), found.title), &facts, ("Goal", &found.description), &[("Open issues", rows)]));
     }
     let description = if found.description.is_empty() { String::new() } else { format!("{}\n", found.description) };
     let lines: String = open.iter().map(|i| show::line(&tracker, i) + "\n").collect();

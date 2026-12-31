@@ -2,12 +2,13 @@
 use super::{
     Exit,
     issues::{READ, current},
+    reading,
     session::Session,
     text,
 };
 use crate::rules::{self, Template, Tracker};
 use clap::Args;
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[derive(Args)]
 #[command(after_help = r#"Example:
@@ -57,7 +58,7 @@ impl Templates {
             .expect("only texts and numbers"));
         }
         if let Some(name) = &self.name {
-            return Ok(age + &describe(&tracker, name)?);
+            return Ok(age + &reading::Reader::here().map_or_else(|| describe(&tracker, name), |reader| for_a_person(&reader, &tracker, name))?);
         }
         let line = |(name, template): (&String, &Template)| {
             let asks = template.require.iter().chain(template.questions.iter().map(|q| &q.name)).cloned().collect::<Vec<_>>().join(", ");
@@ -66,6 +67,29 @@ impl Templates {
         let out: String = tracker.templates().map(line).collect();
         Ok(age + &if out.is_empty() { "no templates. trk template --help shows how to define one".into() } else { out })
     }
+}
+
+/// The same as [`describe`] with a heading for each part.
+fn for_a_person(reader: &reading::Reader, tracker: &Tracker, wanted: &str) -> Result<String, Exit> {
+    let (name, template) = tracker.template(wanted)?;
+    let words = |value: &Value| match value {
+        Value::String(text) => text.clone(),
+        Value::Array(all) => all.iter().map(|one| one.as_str().map_or_else(|| one.to_string(), str::to_owned)).collect::<Vec<_>>().join(", "),
+        other => other.to_string(),
+    };
+    let asks = template
+        .questions
+        .iter()
+        .map(|question| (question.name.clone(), format!("{}{}", question.wanted(), if question.required { "" } else { ", optional" })));
+    let needs = template.require.iter().map(|wanted| (wanted.clone(), tracker.required(wanted).unwrap_or_else(|| "is gone. Correct the template".into())));
+    let titles = template.sub_issues.iter().map(|row| (String::new(), json!(row).get("title").map(words).unwrap_or_default()));
+    let lists = [
+        ("Fills in", json!(template.issue).as_object().into_iter().flatten().map(|(field, value)| (field.clone(), words(value))).collect()),
+        ("Needs from you", needs.collect()),
+        ("Asks, answered with --answer \"NAME=TEXT\"", asks.collect()),
+        ("Adds these sub-issues", titles.collect()),
+    ];
+    Ok(reader.plan(&format!("Template {name}"), &[("Version", template.version.to_string())], ("", ""), &lists))
 }
 
 /// Everything that whoever uses it has to know, so that the first attempt succeeds.

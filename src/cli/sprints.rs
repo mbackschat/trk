@@ -1,5 +1,5 @@
 //! `trk sprint`, `docs/specs/sprints.md`.
-use super::{Exit, issues, session::Session, show};
+use super::{Exit, issues, reading, session::Session, show};
 use crate::rules::{self, Amount, Issue, Sprint, SprintEdit, SprintReport, Time, Tracker};
 use clap::Args;
 use serde_json::{Value, json};
@@ -44,6 +44,7 @@ pub struct Sprints {
     /// All of them as iCalendar, for the calendar of a team
     #[arg(long, conflicts_with_all = ["which", "json"])]
     ics: bool,
+    /// As JSON
     #[arg(long)]
     json: bool,
 }
@@ -129,6 +130,9 @@ impl Sprints {
         if self.json {
             issues::current(&age)?;
             return Ok(record(&tracker, found, &report, now).to_string());
+        }
+        if let Some(reader) = reading::Reader::here() {
+            return Ok(age + &for_a_person(&reader, &tracker, &all, found, &report, now));
         }
         Ok(age + &whole(&tracker, &all, found, &report, now))
     }
@@ -259,6 +263,38 @@ fn whole(tracker: &Tracker, issues: &[Issue], sprint: &Sprint, found: &SprintRep
     // Those who look back at an older one do not ask what comes next.
     out.extend(tracker.find_sprint("next", now).err().filter(|_| !ended || last).map(|why| why + "\n"));
     out
+}
+
+/// The same as [`whole`] with a heading for each part.
+fn for_a_person(reader: &reading::Reader, tracker: &Tracker, issues: &[Issue], sprint: &Sprint, found: &SprintReport, now: Time) -> String {
+    let ended = sprint.has_ended(now);
+    let mut facts = vec![("Period", period(sprint, now).trim_start_matches(&sprint.name()).trim().to_owned())];
+    if sprint.starts <= now {
+        facts.push(("Finished", format!("{} of {}", found.finished.words(), found.total.words())));
+    }
+    facts.push(("Planned", if sprint.starts <= now { found.planned.len().to_string() } else { found.total.words() }));
+    match &found.capacity {
+        Some(capacity) => facts.push(("Capacity", format!("about {}, as in {}", capacity.amount.words(), capacity.of.join(", ")))),
+        None if !ended => facts.push(("Capacity", "unknown until a sprint has ended".into())),
+        None => {}
+    }
+    for (name, numbers) in [("Carried over", &found.carried_in), ("Added later", &found.later), ("Taken out", &found.taken_out), ("Canceled", &found.canceled)]
+    {
+        if !numbers.is_empty() {
+            facts.push((name, numbers.iter().map(|n| tracker.name(*n)).collect::<Vec<_>>().join(", ")));
+        }
+    }
+    let rows =
+        |numbers: &[u64]| numbers.iter().filter_map(|n| issues.iter().find(|issue| issue.number == *n)).map(|issue| reading::row(tracker, issue)).collect();
+    let mut open: Vec<_> = issues.iter().filter(|issue| found.open.contains(&issue.number)).collect();
+    open.sort_by_key(|issue| (tracker.states.iter().rev().position(|state| state.key == issue.state), tracker.turn(issue, now), issue.number));
+    let lists = [
+        (if ended { "Not finished" } else { "Open issues" }, open.into_iter().map(|issue| reading::row(tracker, issue)).collect()),
+        ("Finished", rows(&found.done)),
+        ("Finished after the end", rows(&found.afterwards)),
+        ("Finished without a sprint", rows(&found.outside)),
+    ];
+    reader.plan(&format!("Sprint {}", sprint.name()), &facts, ("Goal", &sprint.goal), &lists)
 }
 
 /// RFC 5545. The day after the last one ends an entry that takes whole days.

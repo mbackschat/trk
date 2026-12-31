@@ -60,6 +60,7 @@ pub struct Filter {
     /// What waits for this issue
     #[arg(long, value_name = "ID")]
     blocked_by: Option<String>,
+    /// Related to this issue
     #[arg(long, value_name = "ID")]
     related: Option<String>,
     /// Everything below this issue, not only its direct sub-issues
