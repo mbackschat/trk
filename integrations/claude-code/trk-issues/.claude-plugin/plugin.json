@@ -1,7 +1,7 @@
 {
   "name": "trk-issues",
   "version": "0.1.0",
-  "description": "Shows above the prompt which trk issues this session works on, and has what you ask for recorded in trk",
+  "description": "Shows above the prompt which trk issues this session works on",
   "types": "./types/index.d.ts",
   "userConfig": {
     "view": {
@@ -13,8 +13,8 @@
     "remind": {
       "type": "boolean",
       "title": "Remind",
-      "description": "Tell the agent with each of your messages to record in trk what you ask for. About 30 tokens a message",
-      "default": true
+      "description": "Tell the agent with each of your messages to record in trk what you ask for. For long sessions. About 30 tokens a message",
+      "default": false
     }
   }
 }

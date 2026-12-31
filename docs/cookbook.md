@@ -119,6 +119,24 @@ Claude Code can show a list of tasks below the conversation, with what is open, 
 
 The list is only a view. Claims, points and reviews are in the tracker, and ticking something off in the list changes no issue. Each entry costs the agent about three calls: add, start, tick off. Claude Code also shows the whole list to the agent again from time to time, so keep it short. For one or two issues it is not worth it.
 
+## Requests
+
+You need not say "add an issue". With the lines of `trk guide agents` in your `CLAUDE.md` or `AGENTS.md`, the agent records what you ask for in your own words, before it starts. If you want it otherwise, change that line: it is yours.
+
+| You want | Do this |
+| --- | --- |
+| Every request recorded | Nothing more. In [short sessions](research/field-notes.md#a-line-beside-each-request) this was enough: 6 of 6 wishes were recorded. |
+| Only what you name | Replace the line that begins with "When a person asks for work" by "Record an issue only if I ask for it" |
+| Every request recorded, also after many hours | Add the reminder below. In one long session six requests were missed although the rule was there. |
+
+The reminder repeats the rule beside each message. You do not see it, it costs about 30 tokens a message, and nobody has measured yet whether it helps. In Claude Code switch on the option `remind` of the [mod](../integrations/claude-code/README.md), which leaves out short answers and names the issue in progress. Without the mod a hook in `.claude/settings.json` of the project does it for every message, where all can read it:
+
+```json
+{ "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "echo 'If this asks for work, record it in trk first. Not for a question or a tiny edit.'" } ] } ] } }
+```
+
+Codex knows [hooks](https://learn.chatgpt.com/docs/hooks) of the same name in `.codex/hooks.json`. We have not tried it there.
+
 ## Draft
 
 Collect what you know, look at it again, and only then tell the team.

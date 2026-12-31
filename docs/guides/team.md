@@ -52,7 +52,7 @@ trk set 1 --state done
 
 | You want to | Do this |
 | --- | --- |
-| Have something done | Tell your agent in your own words, as a task, a bug or an idea. It records an issue before it starts. In Claude Code a [mod](../../integrations/claude-code/README.md) reminds it and shows what it works on. |
+| Have something done | Tell your agent in your own words, as a task, a bug or an idea. It records an issue before it starts. In Claude Code a [mod](../../integrations/claude-code/README.md) shows what it works on. |
 | Look around, decide and plan on one screen | `trk tui`, with a [round of five minutes](screen.md). The terminal rings when something new waits for you. |
 | See what waits for you | `trk mine`: questions of agents, reviews, issues you answer for |
 | See who does what | `trk status`, and `trk ls --state in-progress` |

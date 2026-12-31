@@ -191,7 +191,7 @@ const beside = async ($: any, prompt: object) => {
 }
 const REQUEST = 'The heading should name the milestone too'
 
-test('CT-08: a request of a person comes with one line about recording it and the issue in progress', async ($, on) => {
+test('CT-08: a request of a person comes with one line about recording it and the issue in progress', { options: { remind: true } }, async ($, on) => {
   engine(on, () => [row(3, 'finished', 'Currency'), row(12, 'working', 'Export')])
   await $.session.start(START)
   await settled()
@@ -209,7 +209,7 @@ for (const [what, prompt] of [
   ['a command', { text: '/review the last three commits', command: { name: 'review', args: 'the last three commits' }, origin: { kind: 'composer' } }],
   ['a notification', { text: 'The background task has completed now', origin: { kind: 'task-notification' } }],
 ] as const) {
-  test(`CT-08: ${what} gets no line`, async ($, on) => {
+  test(`CT-08: ${what} gets no line`, { options: { remind: true } }, async ($, on) => {
     engine(on, () => [row(12, 'working', 'Export')])
     await $.session.start(START)
     await settled()
@@ -217,14 +217,14 @@ for (const [what, prompt] of [
   })
 }
 
-test('CT-08: outside a project with trk nothing is added', async ($, on) => {
+test('CT-08: outside a project with trk nothing is added', { options: { remind: true } }, async ($, on) => {
   engine(on, () => [], 2)
   await $.session.start(START)
   await settled()
   expect(await beside($, { text: REQUEST, origin: { kind: 'composer' } })).toBeUndefined()
 })
 
-test('CT-08: it can be switched off', { options: { remind: false } }, async ($, on) => {
+test('CT-08: nobody gets the line without asking for it', async ($, on) => {
   engine(on, () => [row(12, 'working', 'Export')])
   await $.session.start(START)
   await settled()

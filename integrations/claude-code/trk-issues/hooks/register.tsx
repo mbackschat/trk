@@ -69,10 +69,11 @@ export const register: Register = (on, options) => {
   })
 
   // Rules at the beginning of a long conversation fade. On 2026-12-31 an agent worked on six requests of a person without recording one, although
-  // its instructions said so. This line stands beside the request itself, also of one that is typed while the agent works.
+  // its instructions said so. This line stands beside the request itself, also of one that is typed while the agent works. Nobody sees it and
+  // its benefit is not proven, so it is for those who ask for it.
   on('prompt.submit', async ($, e, next) => {
     const isRequest = PEOPLE.includes(e.origin.kind) && !e.command && !e.isMeta && e.text.trim().split(/\s+/).length >= WORDS
-    if (options.remind === false || !isProject || !isRequest) return next(e)
+    if (options.remind !== true || !isProject || !isRequest) return next(e)
     const working = (await read($, shown)).filter(issue => issue.stage === 'working').map(issue => issue.name)
     const now = working.length ? ` You work on ${working.slice(0, MOST).join(', ')}.` : ''
     const line = `If this asks for work, record it in trk before you start: trk new, or a point of an open issue. Not for a question or a tiny edit.${now}`

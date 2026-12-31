@@ -22,15 +22,7 @@ It lists at most five issues, the finished ones last, and counts the rest by the
 
 ## What you ask for is recorded
 
-You need not say "add an issue". Ask for something in your own words, as a task, a bug or an idea, also while the agent works on something else. With each message of four words or more, the mod gives the agent one line that you do not see:
-
-```text
-If this asks for work, record it in trk before you start: trk new, or a point of an open issue. Not for a question or a tiny edit. You work on PAY-12.
-```
-
-The [lines for `CLAUDE.md`](../../docs/specs/cli.md#instructions-for-agents) say the same once at the beginning. This one stands beside the request, because rules fade in a long conversation. It is about 30 tokens for each message, and nothing for commands, notifications, short answers and projects without `trk`. The option `remind` of the mod switches it off. In [short sessions](../../docs/research/field-notes.md#a-line-beside-each-request) it changed nothing, and for long ones its benefit is not proven.
-
-Codex can do the same without a mod: a [hook](https://learn.chatgpt.com/docs/hooks) for `UserPromptSubmit` in `.codex/hooks.json` may return `additionalContext`, once the person has trusted it. It cannot choose by the kind of message, so a script has to leave out short answers itself. We do not ship one and have not tried it.
+That the agent records your requests is a rule in the [lines for `CLAUDE.md`](../../docs/specs/cli.md#instructions-for-agents), which you can read and change. For long sessions the mod can repeat it beside each of your messages. This is off unless you switch on the option `remind`, because you do not see the line and its benefit is not proven. The [cookbook](../../docs/cookbook.md#requests) says when it is worth trying and how to do the same without the mod.
 
 ## Install
 
@@ -55,7 +47,7 @@ A mod runs with your rights. This one is a single file, [register.tsx](trk-issue
 | CT-03 | The reply of the agent's command is passed on unchanged, and only commands with `trk` lead to a new look. |
 | CT-03 | The strip costs no tokens. Measured on 2026-12-30 with Claude Code 2.1.358 and two sessions with the same two prompts, one with the strip: the first request had 45,126 tokens in both, later ones differed only by what the model had written itself, and the text of the strip was nowhere in the recorded conversation. |
 | CT-04 | Without a usable answer there is no strip, and the agent's command ends as usual. |
-| CT-08 | A request of a person, also one typed while the agent works, comes with one line about recording it and the issue in progress. Commands, short answers, notifications and projects without `trk` get none, and an option switches it off. |
+| CT-08 | A request of a person, also one typed while the agent works, comes with one line about recording it and the issue in progress. Commands, short answers, notifications and projects without `trk` get none, and nobody gets it without the option `remind`. |
 | CT-07 | The heading names the milestone of the unfinished issues with its progress, or several without their titles, and none if they have none. |
 | CT-09 | The heading begins with the name of the issue that waits for the person, or the first one and how many more, and fits 80 columns. |
 | CT-06 | After a look that failed or was too slow, the end of the turn brings the strip back. A view that cannot be read hides only its own issues. |
