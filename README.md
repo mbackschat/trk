@@ -262,7 +262,7 @@ A tracker works without any settings. What you decide holds for the whole team a
 | --- | --- |
 | [A day with trk](docs/walkthrough.md) | The whole way of an issue with real replies, also `trk guide tour` |
 | [Work as a team](docs/guides/team.md) | The first day of a member, several teams in one repository, also `trk guide team` |
-| [Decide and plan on one screen](docs/guides/screen.md) | A round of five minutes with `trk tui`, also `trk guide screen` |
+| [Decide and plan on one screen](docs/guides/screen.md) | Practice `trk tui` in ten minutes, then use it every day. Also `trk guide screen` |
 | [trk in scripts](docs/scripts.md) | JSON, `jq` and other tools, also `trk guide scripts` |
 | [In Claude Code](integrations/claude-code/README.md) | See above the prompt what a session works on |
 | [Cookbook](docs/cookbook.md) | Moving from Backlog.md and Linear, Docker |

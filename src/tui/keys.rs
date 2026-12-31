@@ -204,7 +204,7 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Board], Act::Right, "→", "the next column", true, (KeyCode::Right, NONE)),
     key!(&[Place::Issue], Act::Back, "Esc", "back", true, (KeyCode::Esc, NONE), (KeyCode::Left, NONE), (KeyCode::Backspace, NONE)),
     key!(&[Place::Help], Act::Back, "Esc", "close this", true, (KeyCode::Esc, NONE), (KeyCode::Char('?'), NONE), (KeyCode::Char('q'), NONE)),
-    key!(&[Place::Issue], Act::NextLink, "Tab", "next issue named here", true, (KeyCode::Tab, NONE)),
+    key!(&[Place::Issue], Act::NextLink, "Tab", "next link", true, (KeyCode::Tab, NONE)),
     key!(
         &[Place::Issue],
         Act::PreviousLink,
@@ -224,7 +224,7 @@ pub const KEYS: &[Binding] = &[
     key!(EVERYWHERE, Act::First, "Home", "to the beginning", false, (KeyCode::Home, NONE)),
     key!(EVERYWHERE, Act::Last, "End", "to the end", false, (KeyCode::End, NONE)),
     // Not on an opened page, where Tab goes through the issues that are named, as through the links of a website.
-    key!(LISTS, Act::NextView, "Tab", "the next view", false, (KeyCode::Tab, NONE)),
+    key!(LISTS, Act::NextView, "Tab", "next view", true, (KeyCode::Tab, NONE)),
     key!(LISTS, Act::PreviousView, "Shift-Tab", "the view before", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
     key!(PAGES, Act::View(0), "1", "what waits for you", false, (KeyCode::Char('1'), NONE)),
     key!(PAGES, Act::View(1), "2", "who works on what", false, (KeyCode::Char('2'), NONE)),
@@ -233,8 +233,8 @@ pub const KEYS: &[Binding] = &[
     key!(LISTS, Act::Split, "g", "work by state, milestone, sprint, step, priority or order by hand", false, (KeyCode::Char('g'), NONE)),
     key!(LISTS, Act::Filter, "/", "show only some work", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
     key!(LISTS, Act::Board, "v", "work as a board, and back", false, (KeyCode::Char('v'), NONE)),
-    key!(PAGES, Act::Edit, "e", "the whole issue in your editor", true, (KeyCode::Char('e'), NONE)),
-    key!(PAGES, Act::Refresh, "R", "fetch what others have changed", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
+    key!(PAGES, Act::Edit, "e", "edit the whole issue", true, (KeyCode::Char('e'), NONE)),
+    key!(PAGES, Act::Refresh, "R", "refresh", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
     key!(ALL, Act::Suspend, "Ctrl-Z", "pause, fg brings it back", false, (KeyCode::Char('z'), CONTROL)),
     key!(EVERYWHERE, Act::Leave, "Ctrl-C", "quit at once, what is not sent stays here", false, (KeyCode::Char('c'), CONTROL)),

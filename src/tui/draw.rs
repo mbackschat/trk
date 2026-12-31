@@ -2,7 +2,7 @@
 use super::{
     app::{App, Item, Over, Shown},
     decide::{self, Dialog},
-    keys,
+    keys::{self, Act, Place},
     page::{self, Page},
 };
 use crate::{
@@ -61,13 +61,15 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         frame.render_widget(Paragraph::new(page::wrap(vec![Span::raw(text)], area.width.into())), area);
         return;
     }
+    let feet = feet(theme, area);
     let [head, upper, body, lower, foot] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1), Constraint::Length(1), Constraint::Length(1)]).areas(area);
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1), Constraint::Min(1), Constraint::Length(1), Constraint::Length(feet as u16)])
+            .areas(area);
     frame.render_widget(Paragraph::new(header(app, theme, area.width.into())), head);
     let rule = Paragraph::new("─".repeat(area.width.into())).style(theme.quiet());
     frame.render_widget(rule, upper);
     frame.render_widget(Paragraph::new(outgoing(app, theme, area.width.into())), lower);
-    frame.render_widget(Paragraph::new(footer(app, theme, area.width.into())), foot);
+    frame.render_widget(Paragraph::new(footer(app, theme, area.width.into(), feet)), foot);
     (app.height, app.width) = (body.height.into(), area.width.into());
     if let Some((over, scroll)) = app.over {
         let lines = match over {
@@ -190,28 +192,52 @@ fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
     Some(line(false)).filter(|line| line.width() <= width).unwrap_or_else(|| line(true))
 }
 
-fn footer(app: &App, theme: Theme, width: usize) -> Line<'static> {
-    if let Some(message) = &app.message {
-        return Line::styled(page::fit(&format!(" {}", message.lines().next().unwrap_or_default()), width), theme.title());
-    }
-    if app.unused {
-        return Line::styled(page::fit(" Nothing is fetched while nobody is here. Any key goes on", width), theme.quiet());
-    }
-    let mut spans = Vec::new();
-    let mut used = 0;
-    let wanted: Vec<_> = keys::at(app.place()).filter(|binding| binding.foot).collect();
-    let kept = if wanted.iter().any(|binding| binding.act == keys::Act::Help) { 12 } else { 0 };
+/// The keys of a place in as many lines as they need, up to `most`. What does not fit then is under ?, and that one is always named.
+fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Act) -> bool) -> Vec<Line<'static>> {
+    let wanted: Vec<_> = keys::at(place).filter(|binding| binding.foot && fits(binding.act)).collect();
+    // Kept free in the last line until it stands there.
+    let mut help = wanted.iter().find(|binding| binding.act == Act::Help).map_or(0, |binding| binding.sign.len() + binding.words.len() + 4);
+    let (mut lines, mut used) = (vec![Line::default()], 0);
     for binding in wanted {
         let part = [Span::styled(format!(" {}", binding.sign), theme.title()), Span::raw(format!(" {}  ", binding.words))];
-        used += part.iter().map(Span::width).sum::<usize>();
-        // What does not fit is under ?, and that one is always named.
-        if used > width.saturating_sub(kept) && binding.act != keys::Act::Help {
-            used -= part.iter().map(Span::width).sum::<usize>();
-            continue;
+        // The two spaces after the last one may stand beyond the edge.
+        let more = part.iter().map(Span::width).sum::<usize>() - 2;
+        let room = width.saturating_sub(if lines.len() == most && binding.act != Act::Help { help } else { 0 });
+        if used + more > room {
+            if lines.len() == most {
+                continue;
+            }
+            lines.push(Line::default());
+            used = 0;
         }
-        spans.extend(part);
+        used += more + 2;
+        if binding.act == Act::Help {
+            help = 0;
+        }
+        lines.last_mut().expect("it begins with one").spans.extend(part);
     }
-    Line::from(spans)
+    lines
+}
+
+/// How many lines the footer has. The same for a list and an opened issue, so that nothing jumps between them.
+fn feet(theme: Theme, area: Rect) -> usize {
+    const ROOMY: u16 = 20;
+    let most = if area.height < ROOMY { 1 } else { 2 };
+    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |_| true).len()).max().unwrap_or(1)
+}
+
+fn footer(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'static>> {
+    let promised = |act| !matches!(act, Act::NextLink | Act::Open) || app.place() != Place::Issue || !app.links().is_empty();
+    let mut lines = signs(app.place(), theme, width, height, promised);
+    let said = match &app.message {
+        Some(message) => Line::styled(page::fit(&format!(" {}", message.lines().next().unwrap_or_default()), width), theme.title()),
+        None if app.unused => Line::styled(page::fit(" Nothing is fetched while nobody is here. Any key goes on", width), theme.quiet()),
+        None => return lines,
+    };
+    // In the last line, so that the keys above it stay where they are.
+    lines.resize(height, Line::default());
+    lines[height - 1] = said;
+    lines
 }
 
 fn help(theme: Theme) -> Vec<Line<'static>> {

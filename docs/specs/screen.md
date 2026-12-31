@@ -15,7 +15,7 @@
 - **Which side has the keys:** The highlight shows it. After `Enter` it moves from the row to the title of the issue, the list turns dim and the line between them thick, and `Esc` brings it back.
 - **Every key has a visible answer.** It changes something on the screen, or the last line says why nothing happens: the end of the list, a key that is not for milestones, an issue that is still being read. A key without a meaning says so too, except while somebody writes. Fetching, storing and what is held stay visible until they end, and `↑↓ more` says that a list or page goes on.
 - **The issue:** What an agent has handed over, or why it stopped, comes first. Then the text, the points with who has confirmed them, the commits that name the issue, what can start once it is done, progress, questions, and relations in both directions. `Tab` chooses an issue named there, `Enter` opens it and `Esc` goes back one step.
-- **Keys:** `1` to `4` open a view. One table defines all keys for behavior, footer and the help under `?`.
+- **Keys:** `1` to `4` open a view. One table defines all keys for behavior, footer and the help under `?`. The footer takes a second line before it leaves one out, from 20 lines of height on, and on an opened issue it names `Tab` and `Enter` only if another issue is named there.
 - **`Tab` goes on, `Shift-Tab` back,** wherever there is something to go to: the views, the issues named on a page, the choices and points of a dialog, the steps of a new issue. In the filter it completes. In any other text, in the help and before a yes there is only one thing, so it does nothing, and it never becomes part of a text.
 - **For people:** An agent is refused with the commands to use instead. So is a pipe.
 - **Colors:** The 16 of the terminal, or none with `NO_COLOR`. The chosen row also has `>`, and states are words.
@@ -130,3 +130,4 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-17 | Selected issues go into a sprint or out of it in one push, also parts of the same batch, and the sections by sprint have the issues of `trk ls --sprint`. Without a calendar the key says how to plan one, and no section mentions sprints. |
 | UI-18 | Whether the list or the issue has the keys is visible in every width, also without colors. |
 | UI-19 | Each key of the table, pressed in each place, on a small and a wide screen and while an issue is still being read, changes the screen or says why not. What takes time and what does not fit is visible. |
+| UI-20 | The practice of the [guide](../guides/screen.md#practice) works as it is written: its commands build the tracker, and its keys show what the table says. |

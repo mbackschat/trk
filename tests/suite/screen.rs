@@ -1900,9 +1900,9 @@ fn ui_18_it_is_visible_which_side_has_the_keys() {
         let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
         terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
         let screen = terminal.backend().buffer().clone();
-        // The first two lines are the views and a rule.
+        // Above are the views and a rule, below a rule and the keys.
         let of = |columns: std::ops::Range<u16>, sign: Modifier| {
-            (2..28).flat_map(|y| columns.clone().map(move |x| (x, y))).filter(|at| screen[*at].modifier.contains(sign) && screen[*at].symbol() != " ").count()
+            (2..27).flat_map(|y| columns.clone().map(move |x| (x, y))).filter(|at| screen[*at].modifier.contains(sign) && screen[*at].symbol() != " ").count()
         };
         let half = if width > 100 { width / 2 } else { 0 };
         (
@@ -2008,6 +2008,101 @@ fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
     // Whoever writes is not disturbed.
     deciding::press(&mut board.app, "nz");
     assert_eq!(board.app.message, None);
+}
+
+/// The footer had left out Tab on an opened issue, because it did not fit, and nobody could know of it.
+#[test]
+fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
+    use ratatui::{Terminal, backend::TestBackend};
+    use trk::tui::{Message, Place, at};
+    let (world, claude, _anna) = waiting("sqlite");
+    claude.ok(&["new", "Later", "--state", "todo", "--blocked-by", "1"]);
+    desk(&world, |desk, now| {
+        let mut app = trk::tui::App::of("here".into());
+        app.update(Message::Fetched(Ok(String::new())));
+        app.update(loaded(desk, now, Vec::new()));
+        let foot = |app: &mut trk::tui::App, size: (u16, u16)| {
+            let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
+            terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme { color: false })).unwrap();
+            let text = terminal.backend().to_string();
+            let lines: Vec<&str> = text.lines().map(|line| line.trim_matches('"').trim_end()).collect();
+            // Everything below the last rule.
+            lines[lines.iter().rposition(|line| line.starts_with('─')).unwrap() + 1..].iter().map(|line| (*line).to_owned()).collect::<Vec<_>>()
+        };
+        for (keys, place) in [("", Place::List), ("\n", Place::Issue)] {
+            deciding::press(&mut app, keys);
+            app.update(Message::Issue(1, Ok(desk.issue(1).unwrap().map(Box::new))));
+            for width in [100, 120, 240] {
+                let shown = foot(&mut app, (width, 30));
+                assert_eq!(shown.len(), if width == 240 { 1 } else { 2 }, "{width} {shown:?}");
+                for key in at(place).filter(|key| key.foot) {
+                    assert!(shown.join(" ").contains(&format!(" {} {}", key.sign, key.words)), "{} at {width}: {shown:?}", key.sign);
+                }
+            }
+            let small = foot(&mut app, (80, 15));
+            assert!(small.len() == 1 && small[0].ends_with("? all keys"), "{small:?}");
+        }
+        // What nobody can go to is not promised.
+        deciding::press(&mut app, "\u{1b}3\n");
+        let alone = app.items().iter().find_map(|(item, _)| if let trk::tui::Item::Issue(n) = item { Some(*n).filter(|n| *n == 3) } else { None }).unwrap();
+        app.opened.last_mut().unwrap().item = trk::tui::Item::Issue(alone);
+        app.update(Message::Issue(alone, Ok(desk.issue(alone).unwrap().map(Box::new))));
+        let shown = foot(&mut app, (120, 30)).join(" ");
+        assert!(!shown.contains(" Tab ") && !shown.contains("Enter") && shown.contains("Esc back"), "{shown}");
+    });
+}
+
+/// The commands and the keys are taken from the page, so it cannot promise something else.
+#[test]
+fn ui_20_the_practice_in_the_guide_can_be_followed() {
+    let page = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/guides/screen.md")).unwrap();
+    let part = page.split_once("\n## Practice\n").unwrap().1.split_once("\n## ").unwrap().0;
+    let setup = part.split_once("```sh\n").unwrap().1.split_once("trk tui\n```").unwrap().0;
+    let (world, desk) = World::new("sqlite");
+    let mut anna = desk.person();
+    // Outside the checkout of the test, which has a tracker already.
+    let home = world.root.0.join("practice");
+    std::fs::create_dir(&home).unwrap();
+    let programs = std::path::Path::new(env!("CARGO_BIN_EXE_trk")).parent().unwrap();
+    let path = format!("{}:{}", programs.display(), std::env::var("PATH").unwrap());
+    let out = std::process::Command::new("sh")
+        .args(["-e", "-c", setup])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", &path)
+        .env("TRK_MEMBER", "anna")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    anna.folder = home.join("trk-demo");
+    let data = anna.folder.join("data").display().to_string();
+    let mut screen = terminal::Terminal::start(&anna, (124, 30), &[("SSH_CONNECTION", "test"), ("XDG_DATA_HOME", &data), ("HOME", home.to_str().unwrap())]);
+    screen.until("the question", |text| text.contains("Up or down?"));
+    let quoted = |cell: &str| cell.split('`').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
+    let steps: Vec<Vec<&str>> = part
+        .lines()
+        .filter(|line| line.starts_with("| ") && !line.starts_with("| To |") && !line.starts_with("| ---"))
+        .map(|line| line.trim_matches('|').split(" | ").collect())
+        .collect();
+    assert!(steps.len() > 15);
+    for step in steps {
+        for key in quoted(step[1]) {
+            let keys = match key.as_str() {
+                "Enter" => "\r",
+                "Tab" => "\t",
+                "Esc" => "\u{1b}",
+                "Space" => " ",
+                "Ctrl-U" => "\u{15}",
+                other => other,
+            };
+            screen.press(keys);
+            // An escape directly before another key would be read as Alt.
+            std::thread::sleep(std::time::Duration::from_millis(if keys == "\u{1b}" { 150 } else { 20 }));
+        }
+        let wanted = step.get(2).map(|cell| quoted(cell)).unwrap_or_default();
+        screen.until(&format!("{step:?}"), |text| wanted.iter().all(|part| text.contains(part.as_str())));
+    }
+    assert!(screen.ends().success());
 }
 
 /// What a dialog offers is reached with Tab as well, and a text that has no other step stays as it is.

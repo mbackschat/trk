@@ -2,7 +2,56 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-Start it in the checkout in which your agents work. It needs no setup. `1` to `4` or `Tab` change the view, `?` shows all keys, and `q` leaves.
+New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `4` or `Tab` change the view, `?` shows all keys, and `q` leaves.
+
+## Practice
+
+This makes a small tracker in one folder, in which an agent has asked something, finished something and still works on something. It sends nothing anywhere. Use a terminal of its own, at least 120 columns wide:
+
+```sh
+mkdir -p ~/trk-demo && cd ~/trk-demo
+export XDG_DATA_HOME="$PWD/data"
+trk init demo --key PAY --backend sqlite
+trk milestone "Refunds work"
+trk new "Round half cents" --state todo --milestone M1 --criterion "0.005 becomes 0.01"
+trk new "Show the currency" --state todo --milestone M1 --criterion "Receipts show EUR and USD"
+trk new "Export refunds as CSV" --state todo --milestone M1 --criterion "Every refund has a row"
+trk new "Send a receipt by mail" --state todo --blocked-by 2
+trk new "Refund several orders at once" --state todo
+
+export TRK_AGENT=claude # what follows is the work of an agent
+trk next 1 && trk stuck 1 "Up or down? I advise to round up, as the tax office does."
+trk next 2 && trk finish 2 "Receipts show EUR and USD, tested with both" --met 1
+trk next 3 && trk note 3 "The header is written" --next "Write the rows"
+unset TRK_AGENT
+trk tui
+```
+
+The number in brackets at the top is the view you are in. The line at the bottom names the keys, and says why if a key does nothing.
+
+| To | Press | You see |
+| --- | --- | --- |
+| Answer the agent's question | `r` `Round up` `Enter` | `→ Todo, Round up`, and the next issue is chosen |
+| Accept the finished work | `a` | `→ Done`, `not sent yet` |
+| Think again | `u` | `taken back` |
+| Accept it after all | `a` | `2 not sent` |
+| Store both, or wait five seconds | `S` | `2 decisions stored` |
+| See who works on what | `Tab` | `claude`, `next: Write the rows` |
+| Go on to the work | `Tab` | `by state`, and `PAY-4` can start now |
+| Give two issues the same priority | `Space` `j` `Space` `p` | `How urgent is PAY-1, PAY-5?` |
+| Choose by typing | `hi` `Enter` | `→ priority high` |
+| Open an issue, scroll with `j` | `Enter` | The highlight moves to its title, `Esc back` |
+| Go back | `Esc` | `Enter open` |
+| See the work as a board, and the list again | `v` `v` | `by state` |
+| Show only some work | `/` `--st` `Tab` `in` `Tab` `Enter` | `only --state 'In Progress'` |
+| Show everything again | `/` `Ctrl-U` `Enter` | `PAY-4` |
+| Write down an idea | `n` `Export` | `Perhaps it is there already` |
+| Close it without storing. The text waits for the next `n` | `Esc` | `Enter open` |
+| See how far the milestone is | `4` | `Refunds work` |
+| See the commands that would have done the same | `c` | `trk set PAY-` |
+| Close that, and leave | `Esc` `q` | |
+
+Then close the terminal, because it still points to the practice folder, and delete `~/trk-demo`.
 
 ## A round in five minutes
 
