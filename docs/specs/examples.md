@@ -14,6 +14,10 @@ Use the same isolated initial issue and real CLI replies in a silent, fixed-size
 
 Measured on 2026-12-30: 24 seconds at 1,220 by 400 pixels, 59,731 bytes. The refusal stays for 6 seconds and all replies for the last 6. The [text of the tour](../walkthrough.md#finish) says the same. A recording changes no command or reply, so agents pay nothing for it.
 
+## Picture of the screen
+
+The front page shows [`trk tui`](screen.md) in one picture, because it is what a person sees most. `cargo test --test suite picture -- --ignored` draws [it](../media/screen.svg) again. The code of the screen fills it from a synthetic tracker, so it cannot show something that does not exist. SVG is text: 10 KB, sharp at any size, and a change of it is a small difference in Git. No check compares it, because a changed word on the screen should not need a new picture. Further pictures wait until the screen has settled (TRK-251).
+
 ## Checks
 
 | ID | Evidence |

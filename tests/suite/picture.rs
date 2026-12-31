@@ -1,0 +1,186 @@
+//! The picture of `trk tui` on the front page, drawn by the code of the screen from a synthetic tracker. SVG is text, so it stays small and sharp.
+//! After a change of the screen: `cargo test --test suite picture -- --ignored`
+use super::{
+    cli::World,
+    screen::{aged, loaded},
+};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::{Buffer, Cell},
+    style::{Color, Modifier},
+};
+use serde_json::Value;
+use std::{fmt::Write, fs, path::Path};
+use trk::{
+    rules::Time,
+    tui::{App, Message, Theme, draw},
+};
+
+const SIZE: (u16, u16) = (116, 23);
+/// Width and height of a character, and where the first one stands.
+const CELL: (f32, f32) = (8.4, 19.0);
+const EDGE: (f32, f32) = (14.0, 40.0);
+const PAPER: &str = "#0d1117";
+
+#[test]
+#[ignore = "writes the picture for the front page, on request only"]
+fn picture_of_the_screen() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["state", "Triage", "--category", "backlog", "--next", "person", "--first-for", "agents"]);
+    let issues: &[&[&str]] = &[
+        &["Round half cents", "--criterion", "0.005 becomes 0.01"],
+        &["Show the currency on receipts", "--criterion", "Refund receipts show EUR and USD", "--criterion", "A test covers both"],
+        &["Export refunds as CSV", "--criterion", "Every refund has a row", "--criterion", "Empty exports keep the headers"],
+        &["Send a receipt by mail", "--blocked-by", "2"],
+        &["Refund several orders at once", "--blocked-by", "2"],
+        &["Keep the cart after a login"],
+        &["Search orders by customer"],
+    ];
+    anna.ok(&["milestone", "Refunds abroad"]);
+    for issue in issues {
+        anna.ok(&[&["new", "--state", "todo", "--milestone", "M1"][..], issue].concat());
+    }
+    claude.ok(&["next", "1"]);
+    claude.ok(&["ask", "1", "Up or down? I advise up, as the tax office does.", "--blocking"]);
+    claude.ok(&["next", "2"]);
+    claude.ok(&["finish", "2", "Receipts take the currency of the order. Tested with EUR and USD, also for partial refunds.", "--met", "1,2"]);
+    claude.ok(&["next", "3"]);
+    claude.ok(&["finish", "3", "One row for each refund, with headers", "--met", "1,2"]);
+    claude.ok(&["next", "6"]);
+    claude.ok(&["new", "Crash on an empty cart"]);
+    // Nobody hands over everything in the same second.
+    let minutes = |number: u64| match number {
+        1 => 14,
+        2 => 42,
+        3 => 65,
+        8 => 190,
+        _ => 300,
+    };
+    aged(
+        &world,
+        |path, record| older(record, minutes(path.strip_prefix("issues/").and_then(|n| n.parse().ok()).unwrap_or(0)) * 60),
+        |desk, now| {
+            let mut app = App::of("here".into());
+            app.update(Message::Fetched(Ok(String::new())));
+            let Message::Loaded(Ok(mut shown)) = loaded(desk, now, Vec::new()) else { unreachable!() };
+            // Since when each one waits is read from the copy, which still has the present times.
+            for row in shown.decisions.sections.iter_mut().flat_map(|section| &mut section.rows) {
+                let age = minutes(row.issue.number) * 60;
+                row.asks.iter_mut().for_each(|asked| asked.seconds = Some(age));
+            }
+            app.update(Message::Loaded(Ok(shown)));
+            super::screen::deciding::press(&mut app, "↓");
+            app.update(Message::Issue(2, Ok(desk.issue(2).unwrap().map(Box::new))));
+            let mut terminal = Terminal::new(TestBackend::new(SIZE.0, SIZE.1)).unwrap();
+            terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
+            let picture = svg(terminal.backend().buffer());
+            assert!(picture.contains("PAY-2") && picture.len() < 40_000, "{} bytes", picture.len());
+            fs::write(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/media/screen.svg"), picture).unwrap();
+        },
+    );
+}
+
+/// Every time in the record that much earlier.
+fn older(record: Value, seconds: u64) -> Value {
+    match record {
+        Value::String(text) => text.parse::<Time>().map_or(Value::String(text), |time| Time(time.0 - seconds).to_string().into()),
+        Value::Array(all) => all.into_iter().map(|one| older(one, seconds)).collect(),
+        Value::Object(all) => Value::Object(all.into_iter().map(|(name, one)| (name, older(one, seconds))).collect()),
+        other => other,
+    }
+}
+
+fn svg(screen: &Buffer) -> String {
+    let (columns, rows) = (screen.area.width, screen.area.height);
+    let (width, height) = (f32::from(columns) * CELL.0 + 2.0 * EDGE.0, f32::from(rows) * CELL.1 + EDGE.1 + 12.0);
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width:.0} {height:.0}\" font-family=\"ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace\" font-size=\"14\">\n\
+         <rect x=\".5\" y=\".5\" width=\"{:.0}\" height=\"{:.0}\" rx=\"9\" fill=\"{PAPER}\" stroke=\"#30363d\"/>\n\
+         <circle cx=\"20\" cy=\"18\" r=\"5.5\" fill=\"#ff5f57\"/><circle cx=\"38\" cy=\"18\" r=\"5.5\" fill=\"#febc2e\"/><circle cx=\"56\" cy=\"18\" r=\"5.5\" fill=\"#28c840\"/>\n\
+         <text x=\"{:.0}\" y=\"23\" fill=\"#8b949e\" text-anchor=\"middle\">trk tui</text>\n",
+        width - 1.0,
+        height - 1.0,
+        width / 2.0
+    );
+    for row in 0..rows {
+        let mut from = 0;
+        while from < columns {
+            let look = look(&screen[(from, row)]);
+            let mut to = from + 1;
+            while to < columns && self::look(&screen[(to, row)]) == look {
+                to += 1;
+            }
+            run(&mut out, screen, row, from..to, look);
+            from = to;
+        }
+    }
+    out + "</svg>\n"
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Look {
+    ink: &'static str,
+    bold: bool,
+    reversed: bool,
+    line: bool,
+}
+
+fn look(cell: &Cell) -> Look {
+    let (dim, reversed) = (cell.modifier.contains(Modifier::DIM), cell.modifier.contains(Modifier::REVERSED));
+    let ink = match cell.fg {
+        _ if reversed => PAPER,
+        Color::Cyan => "#56d4dd",
+        Color::Red => "#ff7b72",
+        Color::Green => "#56d364",
+        _ if dim => "#8b949e",
+        _ => "#e6edf3",
+    };
+    Look { ink, bold: cell.modifier.contains(Modifier::BOLD), reversed, line: matches!(cell.symbol(), "─" | "│" | "┃") }
+}
+
+/// Characters of one look. Lines are drawn, because the fonts of a browser leave gaps between them.
+fn run(out: &mut String, screen: &Buffer, row: u16, columns: std::ops::Range<u16>, look: Look) {
+    let left = |column: u16| EDGE.0 + f32::from(column) * CELL.0;
+    let (top, end) = (EDGE.1 + f32::from(row) * CELL.1, columns.end);
+    if look.reversed {
+        let wide = f32::from(end - columns.start) * CELL.0;
+        writeln!(out, "<rect x=\"{:.1}\" y=\"{top:.1}\" width=\"{wide:.1}\" height=\"{}\" fill=\"#79c0ff\"/>", left(columns.start), CELL.1).unwrap();
+    }
+    let symbol = |column: u16| screen[(column, row)].symbol();
+    if look.line {
+        let path = if symbol(columns.start) == "─" {
+            format!("M{:.1} {:.1}H{:.1}", left(columns.start), top + CELL.1 / 2.0, left(end))
+        } else {
+            format!("M{:.1} {top:.1}V{:.1}", left(columns.start) + CELL.0 / 2.0, top + CELL.1)
+        };
+        writeln!(out, "<path d=\"{path}\" stroke=\"#30363d\"/>").unwrap();
+        return;
+    }
+    // Words that stand together are one text of a fixed length, so that columns stay columns in every font.
+    let mut from = columns.start;
+    while from < end {
+        if symbol(from) == " " {
+            from += 1;
+            continue;
+        }
+        let mut to = from + 1;
+        while to < end && !(symbol(to) == " " && (to + 1 == end || symbol(to + 1) == " ")) {
+            to += 1;
+        }
+        let words: String = (from..to).map(symbol).collect();
+        let words = words.trim_end().replace('&', "&amp;").replace('<', "&lt;");
+        let length = f32::from(to - from) * CELL.0;
+        let bold = if look.bold { " font-weight=\"bold\"" } else { "" };
+        writeln!(
+            out,
+            "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"{}\"{bold} textLength=\"{length:.1}\" lengthAdjust=\"spacingAndGlyphs\">{words}</text>",
+            left(from),
+            top + 14.0,
+            look.ink
+        )
+        .unwrap();
+        from = to;
+    }
+}

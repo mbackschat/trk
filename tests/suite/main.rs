@@ -40,6 +40,7 @@ mod naming;
 mod originals;
 mod page;
 mod pending;
+mod picture;
 mod places;
 mod planning;
 mod projects;
