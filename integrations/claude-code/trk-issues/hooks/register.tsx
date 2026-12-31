@@ -6,7 +6,7 @@ import type { Issue } from '../types'
 const shown = atom({ plugin: 'trk-issues', key: 'issues' } as const, [])
 
 const SIGNS = { asked: '!', working: '◼', open: '◻', finished: '✔' } as const
-const NAMES = { asked: 'waiting for an answer', working: 'in progress', open: 'open', finished: 'done' } as const
+const NAMES = { asked: 'waiting for you', working: 'in progress', open: 'open', finished: 'done' } as const
 const ORDER = Object.keys(SIGNS) as Issue['stage'][]
 const MOST = 5
 /** Where the words of a person come from: the terminal, another device, a program that asks for them. */
@@ -86,8 +86,12 @@ export const register: Register = (on, options) => {
 
     const { Box, Text } = $.ui.resolve(e)
     const count = (stage: Issue['stage'], among = issues) => among.filter(issue => issue.stage === stage).length
+    const sorted = [...issues].sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || a.number - b.number)
     const parts = [`${count('finished')} of ${issues.length} done`]
-    for (const stage of ['working', 'asked'] as const) if (count(stage)) parts.push(`${count(stage)} ${NAMES[stage]}`)
+    if (count('working')) parts.push(`${count('working')} ${NAMES.working}`)
+    // A bare number made a person ask what it was (2026-12-31). It can be a question or a step that only a person can do.
+    const others = count('asked') - 1
+    if (others >= 0) parts.unshift(`${sorted[0].name} ${others ? `and ${others} more wait` : 'waits'} for you`)
 
     // Finished issues of an earlier milestone would only distract from the one that is worked on.
     const milestones = new Map(issues.flatMap(({ stage, milestone_progress: m }) => (m && stage !== 'finished' ? [[m.name, m] as const] : [])))
@@ -96,7 +100,6 @@ export const register: Register = (on, options) => {
     }
 
     const unfinished = new Map(issues.filter(issue => issue.stage !== 'finished').map(issue => [issue.number, issue.name]))
-    const sorted = [...issues].sort((a, b) => ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || a.number - b.number)
     const rest = sorted.slice(MOST)
     const kinds = ORDER.filter(stage => count(stage, rest)).map(stage => `${count(stage, rest)} ${NAMES[stage]}`)
     const more = kinds.length > 1 ? `${rest.length} issues (${kinds.join(', ')})` : kinds[0]

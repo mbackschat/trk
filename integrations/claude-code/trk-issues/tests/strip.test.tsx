@@ -44,7 +44,7 @@ test('CT-01: the strip orders the issues, says what waits, and shortens the list
   await settled()
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
-    for (const text of [/^trk · 1 of 6 done · 1 in progress · 1 waiting for an answer$/, /^! PAY-8 Rounding$/, /^◼ PAY-12 Export$/, /^◻ PAY-14 Refund › waits for PAY-12$/, /^… \+1 done$/]) {
+    for (const text of [/^trk · PAY-8 waits for you · 1 of 6 done · 1 in progress$/, /^! PAY-8 Rounding$/, /^◼ PAY-12 Export$/, /^◻ PAY-14 Refund › waits for PAY-12$/, /^… \+1 done$/]) {
       expect((await ui.find({ type: 'Text', text }))?.text).toBeDefined()
     }
     expect(await ui.find({ type: 'Text', text: /PAY-3 / })).toBeUndefined()
@@ -149,6 +149,18 @@ test('CT-01: what does not fit is counted by its stage', async ($, on) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^… \+8 issues \(1 in progress, 4 open, 3 done\)$/ }))?.text).toBeDefined()
   await ui.unmount()
+})
+
+test('CT-09: the heading begins with what waits for the person and fits 80 columns', async ($, on) => {
+  const milestone = { name: 'M2', title: 'Tax', done: 3, issues: 8 }
+  engine(on, () => [...[8, 9, 253].map(number => row(number, 'asked', 'Upload')), row(12, 'working', 'Export', [], milestone), row(3, 'finished', 'Currency')])
+  await $.session.start(START)
+  await settled()
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const heading = (await ui.find({ type: 'Text', text: /^trk · / }))?.text
+  await ui.unmount()
+  expect(heading).toBe('trk · PAY-8 and 2 more wait for you · 1 of 5 done · 1 in progress · M2 3/8 Tax')
+  expect(heading!.length).toBeLessThan(81)
 })
 
 test('CT-07: the heading ends with the milestone of the unfinished issues and its progress', async ($, on) => {

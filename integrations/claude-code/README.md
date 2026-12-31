@@ -3,7 +3,7 @@
 `trk-issues` is a [mod](https://code.claude.com/docs/en/plugins/mods/overview.md) for Claude Code. It shows above the prompt which issues the session works on:
 
 ```text
-trk · 2 of 5 done · 1 in progress · 1 waiting for an answer · M2 3/8 Tax office
+trk · PAY-8 waits for you · 2 of 5 done · 1 in progress · M2 3/8 Tax office
   ! PAY-8 Rounding of half cents
   ◼ PAY-12 Export for the tax office
   ◻ PAY-14 Refund in instalments › waits for PAY-12
@@ -13,12 +13,12 @@ trk · 2 of 5 done · 1 in progress · 1 waiting for an answer · M2 3/8 Tax off
 
 | Sign | Meaning |
 | --- | --- |
-| ! | Stopped until a person answers |
+| ! | Waits for you: a question, or a step that only a person can do |
 | ◼ | This session works on it |
 | ◻ | Open: a part of a claimed batch, or in the view you have named |
 | ✔ | Handed over or closed |
 
-It lists at most five issues, the finished ones last, and counts the rest by their stage: `… +6 issues (4 open, 2 done)`. The heading ends with the [milestone](../../docs/specs/issues.md#milestones) of the unfinished issues and how many of all its issues are done. Once all of them are finished, it goes away until the session claims the next one. It is a display: nothing can be changed in it, and Claude Code can fold it away. It looks again when a session starts, after a command of the agent with `trk`, and at the end of a turn. Each look reads [only the copy in this clone](../../docs/specs/finding.md#for-a-display), so it sends nothing to the server, and a change by somebody else appears once this clone knows of it. Without `trk`, outside a project, after an error or after two seconds there is no strip until the next look, and the agent's commands are not affected.
+It lists at most five issues, the finished ones last, and counts the rest by their stage: `… +6 issues (4 open, 2 done)`. The heading begins with what waits for you and ends with the [milestone](../../docs/specs/issues.md#milestones) of the unfinished issues and how many of all its issues are done. Once all of them are finished, it goes away until the session claims the next one. It is a display: nothing can be changed in it, and Claude Code can fold it away. It looks again when a session starts, after a command of the agent with `trk`, and at the end of a turn. Each look reads [only the copy in this clone](../../docs/specs/finding.md#for-a-display), so it sends nothing to the server, and a change by somebody else appears once this clone knows of it. Without `trk`, outside a project, after an error or after two seconds there is no strip until the next look, and the agent's commands are not affected.
 
 ## What you ask for is recorded
 
@@ -57,4 +57,5 @@ A mod runs with your rights. This one is a single file, [register.tsx](trk-issue
 | CT-04 | Without a usable answer there is no strip, and the agent's command ends as usual. |
 | CT-08 | A request of a person, also one typed while the agent works, comes with one line about recording it and the issue in progress. Commands, short answers, notifications and projects without `trk` get none, and an option switches it off. |
 | CT-07 | The heading names the milestone of the unfinished issues with its progress, or several without their titles, and none if they have none. |
+| CT-09 | The heading begins with the name of the issue that waits for the person, or the first one and how many more, and fits 80 columns. |
 | CT-06 | After a look that failed or was too slow, the end of the turn brings the strip back. A view that cannot be read hides only its own issues. |
