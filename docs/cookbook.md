@@ -169,6 +169,7 @@ curl -fsSL https://github.com/mbackschat/trk/releases/latest/download/install.sh
 | --- | --- |
 | Two open hosts | `github.com` and `release-assets.githubusercontent.com`, to which GitHub sends each download |
 | A folder on the `PATH` | It installs into `~/.local/bin` and says if that is not on the `PATH`. Shells of agents often read no profile. Then add `--to FOLDER` after `sh -s --`, where `FOLDER/bin` is on the `PATH` and you may write |
+| Only npm is open | `npm install -g trk-cli`, where also a proxy for npm serves it. It does not get every release, and some proxies hold back versions younger than 7 days |
 | No open host at all | Copy the archive and `SHA256SUMS` of the [release](https://github.com/mbackschat/trk/releases) and `install.sh` into the sandbox, and run `sh install.sh --from FOLDER` |
 
 | Sandbox | Where the lines go |

@@ -120,6 +120,7 @@ The [script](packaging/install.sh) checks the checksum and puts the program into
 | Instead | Command |
 | --- | --- |
 | [Homebrew](https://brew.sh), macOS and Linux | `brew install mbackschat/tap/trk` |
+| [npm](https://www.npmjs.com/package/trk-cli), where GitHub cannot be reached. It does not get every release | `npm install -g trk-cli` |
 | [Rust](https://www.rust-lang.org/tools/install) 1.98 or newer | `cargo install --git https://github.com/mbackschat/trk --locked` |
 | In a Dockerfile or a [sandbox for agents](docs/cookbook.md#sandbox) | the script, ending with `sh -s -- --to /usr/local` |
 

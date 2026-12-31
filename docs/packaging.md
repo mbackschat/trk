@@ -79,7 +79,7 @@ Decided on 2026-12-31. The script serves every distribution with one command, an
 | Container image | One program needs none: a Dockerfile runs the [script](cookbook.md#sandbox) | – |
 | Main catalog of Homebrew | It takes only projects that are known well enough | About 75 stars |
 
-The name `trk-cli` was free at all three registries on 2026-12-31. None of them lets anybody reserve a name: [npm](https://docs.npmjs.com/policies/disputes), [crates.io](https://crates.io/policies) and [PyPI](https://peps.python.org/pep-0541/) forbid packages that only hold one. Only publishing a working `trk` takes it. So the owner decided on 2026-12-31 to publish 0.2.0 on npm once.
+The name `trk-cli` was free at all three registries on 2026-12-31. None of them lets anybody reserve a name: [npm](https://docs.npmjs.com/policies/disputes), [crates.io](https://crates.io/policies) and [PyPI](https://peps.python.org/pep-0541/) forbid packages that only hold one. Only publishing a working `trk` takes it. So the owner published 0.2.0 on npm on that day, once.
 
 ## Build
 
@@ -156,7 +156,7 @@ brew uninstall OWNER/TAP/trk
 | No script at installation and no dependency | Sandboxes forbid scripts of packages and unknown hosts |
 | No update by `trk` itself | Some proxies hold back versions younger than 7 days |
 
-The owner uploads it with `npm publish dist/VERSION/trk-cli-VERSION.tgz`. npm shows the mail address of the account to everybody. A version can never be uploaded a second time with other content.
+The owner uploads it with `npm publish dist/VERSION/trk-cli-VERSION.tgz`. npm shows the mail address of the account to everybody. A version can never be uploaded a second time with other content. After the first upload npm listed only `0.0.0-stage`, a placeholder of its own, for a few minutes.
 
 ## What ran and what did not
 
@@ -178,6 +178,7 @@ On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](htt
 | 0.2.0, `compile` for all three targets on the Mac, one after the other | 9 minutes in all, 57 files in each archive, 7.1 to 7.7 MB, no local path |
 | 0.2.0 on real Linux, x86-64 and ARM: the three images as before, and the [npm package](#npm) on Ubuntu 24.04, offline and without root | [All eight passed](https://github.com/mbackschat/trk/actions/runs/52987066180) |
 | 0.2.0 on the Mac: public command in an empty home folder, `brew install` from the tap, npm package | Each installed and answered as 0.2.0 |
+| 0.2.0 from npm on the Mac: `npm install -g trk-cli` without a login, into an empty folder | The same bytes as the package built here, and a handover on SQLite. The file could be fetched about 7 minutes after the upload |
 | `brew style`, `brew audit`, `brew test` | Not run: they download Ruby gems, and rubygems.org did not answer on 2026-12-31. The test block of the formula passed with the stand-in |
 | `brew install` on Linux, mise, OpenShell, Enclave | Not run |
 
