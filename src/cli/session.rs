@@ -697,6 +697,14 @@ impl Session {
             state::BACKLOG => format!(
                 "{name} is in {now}, so nobody works on it yet. A person reads it before planning it: put questions there with trk set {name} --description"
             ),
+            state::NEEDS_ATTENTION => {
+                let open: Vec<_> = issue.criteria.iter().enumerate().filter(|(_, point)| !point.done).map(|(i, _)| (i + 1).to_string()).collect();
+                let met = if open.is_empty() { String::new() } else { format!(" --met {}", open.join(",")) };
+                format!(
+                    "{name} is in {now} and waits for a person. Add to it with trk comment {name}. Once that is settled and the work is done: trk set {name} --state {}{met} --comment \"what changed\"",
+                    state::REVIEW
+                )
+            }
             _ => format!("{name} is in {now} and not claimed. Add to it with trk comment {name}"),
         })
     }

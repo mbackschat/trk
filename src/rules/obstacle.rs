@@ -49,6 +49,12 @@ impl Obstacle {
             Self::Held { member, machine, since } => format!("{name} is held by {member} on {machine} since {since}. trk next claims another"),
             Self::Question(n) => format!("{name}/Q{n} is blocking. Ask a person to use trk answer {name} --question Q{n} \"answer\""),
             Self::PartOf(batch) => format!("{name} is part of batch {0}. Claim the batch: trk next {0}", tracker.name(*batch)),
+            // Whoever has settled it may have done so without a word here, for example an upload.
+            Self::NotPlanned(now) if now == state::NEEDS_ATTENTION => format!(
+                "{name} is in {} and waits for a person. Once that is settled: trk set {name} --state {} && trk next {name}",
+                tracker.state_name(now),
+                state::TODO
+            ),
             Self::NotPlanned(now) => format!("{name} is in {}. Only issues in {} can be claimed", tracker.state_name(now), tracker.state_name(state::TODO)),
             Self::Assigned(other) => format!("{name} is assigned to {other}. trk next claims another"),
             Self::Blocked(by) => format!("{name} is blocked by {}. trk next claims another", names(by)),

@@ -216,6 +216,33 @@ fn is_15_bu_30_an_individual_answer_cannot_release_another_hold_or_start_a_run()
     assert_eq!(issue(&ben, "3")["state"], "Todo");
 }
 
+/// Each refusal names the command that goes on, and the test runs exactly that command.
+#[test]
+fn cl_74_work_that_a_person_has_settled_goes_on_with_the_command_from_the_refusal() {
+    let (_world, anna) = World::new("sqlite");
+    for number in ["1", "2"] {
+        anna.ok(&["new", "Upload", "--criterion", "It is public", "--state", "todo"]);
+        anna.ok(&["next", number]);
+        anna.ok(&["stuck", number, "Only you can log in"]);
+    }
+    let named = |arguments: &[&str], begin: &str| {
+        let (code, text) = anna.run(arguments);
+        assert!(code == 1 && text.contains("Needs Attention") && text.contains("person") && text.len() <= 250, "{text}");
+        let command = text.split(begin).nth(1).unwrap_or_else(|| panic!("no {begin} in {text}")).trim();
+        format!("{begin}{command}")
+    };
+    let again = named(&["next", "1"], "trk set ");
+    assert_eq!(again, "trk set PAY-1 --state todo && trk next PAY-1");
+    for command in again.split(" && ") {
+        anna.ok(&command.split(' ').skip(1).collect::<Vec<_>>());
+    }
+    assert_eq!(issue(&anna, "1")["state"], "In Progress");
+    let over = named(&["finish", "2", "Uploaded", "--met", "1"], "trk set ");
+    assert_eq!(over, "trk set PAY-2 --state review --met 1 --comment \"what changed\"");
+    anna.ok(&["set", "PAY-2", "--state", "review", "--met", "1", "--comment", "what changed"]);
+    assert_eq!(issue(&anna, "2")["state"], "Review");
+}
+
 #[test]
 fn is_16_bu_30_a_new_decision_returns_the_evidence_once_and_rolls_back_submitted_marks() {
     for kind in ["sqlite", "server"] {
