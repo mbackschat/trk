@@ -1,6 +1,6 @@
 # Libraries for a terminal and a browser view
 
-**31 December 2026.** Evidence for the proposal [See and steer the work on one screen](../proposals/interactive-views.md): which libraries a terminal and a browser view of `trk` could use, what they cost, and how a view notices changes. Nothing here is built into `trk`. The first part is about the terminal, then come [the page](#libraries-for-a-page), [noticing changes](#noticing-changes) and [the size of a drawing](#how-large-a-drawing-gets).
+**31 December 2026.** Evidence for the [decision about screens](../proposals/README.md#interactive-views): which libraries a terminal and a browser view of `trk` could use, what they cost, and how a view notices changes. Written before [`trk tui`](../specs/screen.md) was built. The first part is about the terminal, then come [the page](#libraries-for-a-page), [noticing changes](#noticing-changes) and [the size of a drawing](#how-large-a-drawing-gets).
 
 **[M]** = measured here (macOS arm64, rustc 1.98.0, release, `strip`, thin LTO; one minimal list-and-detail program per library). **[R]** = read in documentation or source. Versions are non-yanked and at least 14 days old, dependencies included; a fresh resolve today pulls younger ones (`libc`, `syn`, `bitflags` and others), so pin with `cargo update --precise`.
 

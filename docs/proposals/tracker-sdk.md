@@ -1,6 +1,6 @@
 # Use the tracker from other programs
 
-Status: under discussion, an idea of the owner from 2026-12-29. Nothing here is approved or planned. [See and steer the work on one screen](interactive-views.md) proposes the first layer, the operations, with a terminal view as its first client. This proposal then only covers programs outside `trk`.
+Status: under discussion, an idea of the owner from 2026-12-29. Nothing here is approved or planned. The first layer, the operations, [exists](../specs/screen.md#one-layer-below-all-screens) with `trk tui` as its first client. This proposal then only covers programs outside `trk`.
 
 ## Problem
 

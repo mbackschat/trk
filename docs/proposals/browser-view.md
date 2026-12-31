@@ -1,6 +1,6 @@
 # See and steer the work in the browser
 
-Status: postponed. On 2026-12-31 the owner approved the direction below together with the [terminal view](interactive-views.md), which comes first. Building it is not approved. The idea waits as TRK-37. [To pick it up](#to-pick-it-up) says how to begin.
+Status: postponed. On 2026-12-31 the owner approved the direction below together with the [terminal view](../specs/screen.md), which came first. Building it is not approved. The idea waits as TRK-37. [To pick it up](#to-pick-it-up) says how to begin.
 
 ## Problem
 
@@ -8,13 +8,13 @@ The terminal view answers what has to be decided. Some things a terminal shows b
 
 ## Design
 
-`trk web` starts a small web server inside `trk`, prints one address and ends with `Ctrl-C`. The page has the [views, words and keys](interactive-views.md#the-views) of `trk tui`, and [several decisions are one push](interactive-views.md#several-decisions-one-push) here as well. `trk serve` is something else, the shared storage of a team.
+`trk web` starts a small web server inside `trk`, prints one address and ends with `Ctrl-C`. The page has the [views, words and keys](../specs/screen.md#trk-tui) of `trk tui`, and [several decisions are one push](../specs/screen.md#several-decisions-one-push) here as well. `trk serve` is something else, the shared storage of a team.
 
 ```text
 page (TypeScript) ◄── JSON, live changes ──► trk web (Rust) ─► shared layer ─► rules
 ```
 
-The page contains no rule. What is ready, what is allowed and what has not been sent comes from the [shared layer](interactive-views.md#one-layer-for-both). Terminal and browser can therefore not disagree.
+The page contains no rule. What is ready, what is allowed and what has not been sent comes from the [shared layer](../specs/screen.md#one-layer-below-all-screens). Terminal and browser can therefore not disagree.
 
 ### What to see
 
@@ -105,7 +105,7 @@ Reopen when people who use `trk tui` miss drawings, pictures, comfortable readin
 | WB-01 | A request without the secret, or with a foreign origin or host, is refused, also for reading. The page cannot be framed. |
 | WB-02 | Text, names of files and links from an issue run nothing, whatever they contain. Nothing is loaded from elsewhere. |
 | WB-03 | Each view shows the same issues, order and reasons as `trk tui`. A drawing and its list contain the same. |
-| WB-04 | Every decision, also a dragged one, follows UI-02 to UI-04 of the [terminal view](interactive-views.md#checks). |
+| WB-04 | Every decision, also a dragged one, follows UI-02 to UI-04 of the [terminal view](../specs/screen.md#checks). |
 | WB-05 | Everything can be done with the keyboard. Light, dark and reduced motion are respected. |
 | WB-06 | The page in the program belongs to its source and stays below its size. Installing needs no Node. |
 | WB-07 | An open page that nobody uses causes no Git process after five minutes, and `Ctrl-C` leaves no process behind. |

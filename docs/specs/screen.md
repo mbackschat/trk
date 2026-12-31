@@ -1,6 +1,6 @@
 # What a screen shows
 
-`trk tui`, and later `trk web`, show a person what waits for a decision, who works on what and what comes next. The [approved design](../proposals/interactive-views.md) describes everything that is planned. This specification owns what is built of it. `trk tui` shows everything, opens the [editor](cli.md#editing-texts), decides what waits for a person, plans the work and ends claims.
+`trk tui`, and later `trk web`, show a person what waits for a decision, who works on what and what comes next. The [browser](../proposals/browser-view.md) is kept for later. `trk tui` shows everything, opens the [editor](cli.md#editing-texts), decides what waits for a person, plans the work and ends claims.
 
 ## `trk tui`
 
@@ -25,6 +25,8 @@
 - **Slow networks:** Fetching has a thread of its own, so lists and pages stay quick meanwhile. What is chosen stays chosen when the list changes.
 - **Signal:** When a question, stopped work, a review or an arrival comes to wait, the bell of the terminal rings once and the last line names it. What arrives within ten seconds after that is one more signal together. It rings for work that is assigned to you, that you lead or that your agent has done, and for work of nobody. What you have caused yourself gives none, nor does what was already there when the screen was opened. `trk tui --silent` keeps only the line.
 - **Leaving:** After quitting, an error, a signal, `Ctrl-Z` or a visit to the editor the terminal is as before. If the window closes, the program ends, and a Git that was only reading is ended with it. What is being stored is not broken off.
+
+**Left out on purpose:** starting or steering agents, because whoever does the work claims it. Settings, states and rules, which change rarely and have commands. Documents, which an editor shows better, charts, and access from the network.
 
 ## Deciding
 

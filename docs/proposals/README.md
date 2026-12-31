@@ -36,14 +36,13 @@ Approval ends discussion of the accepted scope. The draft stays linked until its
 
 ### Approved designs
 
-| Design | Original | Delivery issue | Checks | Draft |
-| --- | --- | --- | --- | --- |
-| <a name="interactive-views"></a>A person decides, plans and watches agents in the terminal, and several decisions are one push. The browser is [kept for later](browser-view.md). [See and steer the work on one screen](interactive-views.md) | `fcfe6e9` | TRK-214 | UI-01–08 | To come in the [specifications](../specs/README.md) and a guide |
+None at present.
 
 ### Retired designs
 
 | Design | Original | Delivery issue | Checks | Lasting references |
 | --- | --- | --- | --- | --- |
+| <a name="interactive-views"></a>A person decides, plans and watches agents in the terminal, and several decisions are one push. The browser is [kept for later](browser-view.md). | `fcfe6e9` | TRK-214 | UI-01–08 | [What a screen shows](../specs/screen.md) and [guide](../guides/screen.md) |
 | <a name="page-for-readers"></a>Export issues as one page that every browser shows, for people without the tracker. A board and filters were not approved. | `9256b45` | TRK-240 | PG-01–04 | [Page](../specs/export.md#page) and [example](../scripts.md#refresh-a-page-for-others) |
 | <a name="finished-elsewhere"></a>A claim says when a blocker is finished but its code is on another branch. It is a remark and refuses nothing. | `10d6a80` | TRK-230 | FE-01–02 | [Finished, but not in this branch](../specs/commits.md#finished-but-not-in-this-branch) |
 | <a name="issues-above-the-prompt"></a>Show the issues of a session above the prompt in Claude Code. The list there and the one of Claude Code stay separate. | `b1357ae` | TRK-208 | CT-01–05 | [Strip for Claude Code](../../integrations/claude-code/README.md) and [lists for a display](../specs/finding.md#for-a-display) |
