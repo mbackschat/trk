@@ -6,7 +6,7 @@ Be the project task tracker for coding agents: each agent gets its next issue, e
 
 ## Name and boundaries
 
-The product, the command and the repository have one name, **trk**, always in lowercase. The description is "the project task tracker for coding agents", also on GitHub. Agents manage issues, dependencies, claims and handovers with it. A package is to be called `trk-cli`, because `trk` itself is taken on crates.io, npm and PyPI (checked on 2026-12-30). It installs the command `trk`. A few small time trackers have a command of that name too, but no Homebrew formula and no Debian package does.
+The product, the command and the repository have one name, **trk**, always in lowercase. The description is "the project task tracker for coding agents", also on GitHub. Agents manage issues, dependencies, claims and handovers with it. On crates.io, npm and PyPI `trk` belongs to others (checked on 2026-12-31), so trk is [not published there](packaging.md#ways-that-are-not-offered). If it ever is, the package is called `trk-cli` and installs the command `trk`. A few small time trackers have a command of that name too, but no Homebrew formula and no Debian package does.
 
 **It starts nothing.** A person, a coding agent or a program of the project's own choice uses its commands, and the project decides which steps the work takes. The tracker is the authority for claims and issue transitions.
 

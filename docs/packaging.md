@@ -45,7 +45,7 @@ No local path, user name or address of the builder may be in an archive. The che
 
 Addresses of other people remain: authors in license texts, and names inside bundled certificates and code.
 
-`cargo install` leaves such paths in the program: the one installed on 2026-12-30 held 466 below the builder's home folder. `compile` therefore builds with `--remap-path-prefix` for Rust and `-ffile-prefix-map` for the C code of SQLite and ring. On 2026-12-30 the macOS program built this way had none of these paths left. **Open** (TRK-137): the same for Linux. The check decides whether it is clean.
+`cargo install` leaves such paths in the program: the one installed on 2026-12-30 held 466 below the builder's home folder. `compile` therefore builds with `--remap-path-prefix` for Rust and `-ffile-prefix-map` for the C code of SQLite and ring. On 2026-12-30 the macOS program built this way had none of these paths left. On 2026-12-31 the same held for both Linux programs.
 
 ### Licenses
 
@@ -144,7 +144,7 @@ brew uninstall OWNER/TAP/trk
 
 ## What ran and what did not
 
-On 2026-12-30 on an Apple Silicon Mac.
+On 2026-12-30 on an Apple Silicon Mac, and on 2026-12-31 for [release 0.1.0](https://github.com/mbackschat/trk/releases/tag/v0.1.0).
 
 | Check | Result |
 | --- | --- |
@@ -155,9 +155,12 @@ On 2026-12-30 on an Apple Silicon Mac.
 | Notices for both Linux targets | Generated, without an executable |
 | Formula for this archive and two synthetic Linux archives | `ruby -c`, three platforms, refusal of Intel, stand-in install and test, reading by Homebrew passed |
 | `compile` for macOS at revision `411c633`, then archive, verifier and qualification | No local path, accepted without `--allow-local-paths`, 52 files, 6.6 MB, 7 checks passed in 1.5 s |
-| `compile` for Linux, any Linux program, any Linux qualification | Not run |
-| `brew style` | Not run: it tried to download Ruby gems |
-| `brew audit`, `brew install`, `brew test` | Not run: they need a tap |
+| 0.1.0, `compile` for all three targets on the Mac | About 90 s each. No local path in any of them, 57 files in each archive, 7.0 to 7.7 MB |
+| 0.1.0 on real Linux, x86-64 and ARM: Debian 13, Fedora 45 and Alpine, small images | [All six passed](https://github.com/mbackschat/trk/actions/runs/52965911783): installation, update, a handover on SQLite and one with a shared Git repository. The first run found two faults of the script on Fedora, which were corrected before the release |
+| 0.1.0 from its public address into an empty home folder on the Mac | Installed, then "up to date" |
+| 0.1.0 with `brew install` from the tap on the Mac | Installed and used, then removed |
+| `brew style`, `brew audit`, `brew test` | Not run: they download Ruby gems, and rubygems.org did not answer on 2026-12-31. The test block of the formula passed with the stand-in |
+| `brew install` on Linux, mise, OpenShell, Enclave | Not run |
 
 ## Making a release
 

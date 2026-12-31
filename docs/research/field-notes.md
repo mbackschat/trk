@@ -163,3 +163,17 @@ On 2026-12-30 two agents (Sonnet, effort `xhigh`) worked with `trk` at `81e0804`
 **What changed.** Both agents lost calls at the same places. A claim now says what waits for the issue, a list what an issue waits for, and a claim that finds nothing names the issues and the reason ([CL-60](../specs/finding.md#checks)). The hint after the third handover names a way that fits work on one issue after the other. Both agents named only what was missing, without advice, so the instructions now ask for a recommendation with `trk stuck`. These changes are not measured again.
 
 **Limits.** Two runs on one model with small tasks prove no saving in general, by our [own rules](../agent-tests.md#rules-for-conclusions). Work of several people, a restart and larger tasks were not tried.
+
+## A line beside each request
+
+On 2026-12-31 six sessions (Sonnet, effort `xhigh`, Claude Code 2.1.358) worked in fresh local projects with the lines of `trk guide agents`, three with the [line beside each request](../../integrations/claude-code/README.md#what-you-ask-for-is-recorded) and three without. Each had three messages: do an issue, do the next one with two more wishes in the same sentence, and a question about the code.
+
+| | With the line | Without |
+| --- | ---: | ---: |
+| Wishes recorded, as a point or an issue | 6 of 6 | 6 of 6 |
+| Questions that became issues by mistake | 0 of 3 | 0 of 3 |
+| New input, tokens | 115,204 | 114,703 |
+| Output, tokens | 45,507 | 47,998 |
+| Cost | 2.49 USD | 2.53 USD |
+
+In sessions this short the instructions alone are enough, and the line costs nothing that can be measured. The case it was made for is another one: in a session of many hours six requests went unrecorded although the same rules were there. A trial of that length was not made, so its benefit is **Open**. We keep it, because it is cheap and can be switched off. The line was given by a hook with the same words, not by the mod itself, which [CT-08](../../integrations/claude-code/README.md#checks) covers.
