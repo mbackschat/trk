@@ -13,8 +13,9 @@ export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" RUST_TEST_THREADS="${RUST_TEST_
 # to be tidied up, and on macOS not the launcher /usr/bin/git, which costs as much again as a small git command (2026-12-29).
 mkdir -p target/tools
 export GIT_CONFIG_GLOBAL="$PWD/target/tools/gitconfig"
-# A file, because git does not hand settings from the environment to the receiving side of a push.
-printf '[include]\n\tpath = ~/.gitconfig\n[core]\n\tfsync = none\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n' > "$GIT_CONFIG_GLOBAL"
+# A file, because git does not hand settings from the environment to the receiving side of a push. Nothing personal is in it: a test that
+# needed the name of whoever runs it passed on the Mac and failed on Linux (2026-12-31).
+printf '[core]\n\tfsync = none\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n' > "$GIT_CONFIG_GLOBAL"
 # No test may ever reach a real host, not even by mistake: hundreds of pushes look like abuse.
 printf '[url "file:///tests-never-use-a-real-host/"]\n\tinsteadOf = https://github.com/\n\tinsteadOf = git@github.com:\n\tinsteadOf = ssh://git@github.com/\n' >> "$GIT_CONFIG_GLOBAL"
 if [ "$(command -v git)" = /usr/bin/git ] && real=$(xcrun -f git 2>/dev/null) && [ "$real" != /usr/bin/git ]; then

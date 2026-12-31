@@ -293,6 +293,9 @@ fn fb_03_a_move_shows_what_it_does_and_does_only_that() {
     git(&anna, &["push", "--quiet", "origin", "main"]);
     let clone = world.root.0.join("clone");
     git(&anna, &["clone", "--quiet", "--branch", "main", &team, clone.to_str().unwrap()]);
+    // A clone does not take the name of its author along.
+    crate::kit::git(&clone, &["config", "user.name", "ben"]);
+    crate::kit::git(&clone, &["config", "user.email", "ben@example.org"]);
     let ben = anna.at(clone, world.root.0.join("home-ben"));
     assert_eq!(ben.ok(&["show", "1", "--history"]), before);
     assert_eq!(ben.ok(&["new", "From a clone"]), "PAY-5 Backlog  From a clone\n");
