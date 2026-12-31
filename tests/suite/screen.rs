@@ -280,7 +280,9 @@ mod terminal {
             // SAFETY: both calls are allowed between fork and exec. They make the terminal the program's own, so that closing it is noticed.
             unsafe {
                 command.pre_exec(|| {
-                    if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY.into(), 0) < 0 {
+                    #[allow(clippy::useless_conversion, reason = "the width differs between macOS and Linux")]
+                    let own_terminal = libc::TIOCSCTTY.into();
+                    if libc::setsid() < 0 || libc::ioctl(0, own_terminal, 0) < 0 {
                         return Err(std::io::Error::last_os_error());
                     }
                     Ok(())
