@@ -41,7 +41,7 @@ fn fm_01_the_documented_snapshot_matches_a_freshly_initialized_tracker() {
 }
 
 fn who() -> Context {
-    Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "m1".into() }
+    Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "m1".into(), used: Default::default() }
 }
 
 fn import_numbers(backend: &dyn Backend, numbers: &[u64]) {

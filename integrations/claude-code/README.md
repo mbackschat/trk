@@ -24,6 +24,12 @@ It lists at most five issues, the finished ones last, and counts the rest by the
 
 That the agent records your requests is a rule in the [lines for `CLAUDE.md`](../../docs/specs/cli.md#instructions-for-agents), which you can read and change. For long sessions the mod can repeat it beside each of your messages. This is off unless you switch on the option `remind`, because you do not see the line and its benefit is not proven. The [cookbook](../../docs/cookbook.md#requests) says when it is worth trying and how to do the same without the mod.
 
+## What an issue has cost
+
+The mod also counts the tokens of the session, including those of its subagents, and [`trk stats`](../../docs/specs/budgets.md#figures) shows them for each finished issue, member or label. Before each `trk` command of the agent it tells `trk` on this computer how many there were since the last one, and the handover takes the sum along. That costs the model nothing and sends nothing of its own. Only the three numbers for new input, cached input and output are stored, and **everybody who can read the tracker sees them**. The option `tokens` switches it off.
+
+A session that holds several issues divides its tokens equally among them. A claim made before the mod counted stays unknown, and so does one that is handed over in another clone.
+
 ## Install
 
 You need Claude Code 2.1.287 or newer and a `trk` that knows `trk ls --session`. In a terminal, in the checkout of this repository:
@@ -50,4 +56,5 @@ A mod runs with your rights. This one is a single file, [register.tsx](trk-issue
 | CT-08 | A request of a person, also one typed while the agent works, comes with one line about recording it and the issue in progress. Commands, short answers, notifications and projects without `trk` get none, and nobody gets it without the option `remind`. |
 | CT-07 | The heading names the milestone of the unfinished issues with its progress, or several without their titles, and none if they have none. |
 | CT-09 | The heading begins with the name of the issue that waits for the person, or the first one and how many more, and fits 80 columns. |
+| CT-10 | The tokens of the session, its subagents and its compactions are reported before the agent's next command with `trk`, none twice and none lost after a failed report. The option `tokens` switches it off. |
 | CT-06 | After a look that failed or was too slow, the end of the turn brings the strip back. A view that cannot be read hides only its own issues. |

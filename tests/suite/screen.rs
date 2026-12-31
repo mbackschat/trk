@@ -62,7 +62,7 @@ fn ui_01_a_screen_has_the_same_issues_order_and_reasons_as_the_commands() {
     let mut copy = Copy::in_memory();
     copy.sync(&*backend).unwrap();
     let now = Time(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs());
-    let context = Context { now, member: "anna".into(), agent: None, machine: "here".into() };
+    let context = Context { now, member: "anna".into(), agent: None, machine: "here".into(), used: Default::default() };
     let records = copy.records().unwrap();
     let tracker = rules::settings(records["tracker"].clone()).unwrap();
     let issues: Vec<Issue> = records
@@ -836,7 +836,7 @@ pub(super) fn aged<T>(world: &World, change: impl Fn(&str, Value) -> Value, look
     let mut copy = Copy::in_memory();
     copy.sync(&*backend).unwrap();
     let now = Time(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs());
-    let context = Context { now, member: "anna".into(), agent: None, machine: "here".into() };
+    let context = Context { now, member: "anna".into(), agent: None, machine: "here".into(), used: Default::default() };
     let records: BTreeMap<_, _> = copy.records().unwrap().into_iter().map(|(path, record)| (path.clone(), change(&path, record))).collect();
     let tracker = rules::settings(records["tracker"].clone()).unwrap();
     let read = |record: &Value| {

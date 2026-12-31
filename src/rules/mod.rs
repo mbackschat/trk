@@ -271,6 +271,8 @@ pub struct Context {
     pub member: String,
     pub agent: Option<String>,
     pub machine: String,
+    /// What runs of this machine have used, as far as it was counted from their beginning (BU-80). A run takes it along when it ends.
+    pub used: std::collections::BTreeMap<String, crate::usage::Tokens>,
 }
 
 impl Context {

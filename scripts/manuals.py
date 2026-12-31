@@ -12,7 +12,7 @@ from pathlib import Path
 
 METADATA = Path(__file__).with_suffix(".json")
 COMMAND = r"[a-z][a-z0-9-]*"
-PRIVATE_COMMANDS = {"record"}
+PRIVATE_COMMANDS = {"record", "spent"}
 MAIN_GUIDE = ("tour", "the-agent-takes-an-issue")
 MANUAL_DATE = "2026-12-29"
 

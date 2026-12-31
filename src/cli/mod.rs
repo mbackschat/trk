@@ -245,6 +245,18 @@ enum Do {
     /// For a program that starts agents: add facts to a run
     #[command(hide = true)]
     Record(issues::Facts),
+    /// For a program that sees the tokens of a session: what it has used since the last report. Stored on this computer only
+    #[command(hide = true)]
+    Spent {
+        /// New input
+        #[arg(long)]
+        input: u64,
+        /// Input from a cache
+        #[arg(long)]
+        cached: u64,
+        #[arg(long)]
+        output: u64,
+    },
     /// Show or decide where finished work goes: review, or merging to skip it
     FinishState {
         /// review or merging. Without it, shows which one it is
@@ -545,6 +557,7 @@ fn run(command: Do) -> Result<String, Exit> {
         Do::Compact => setup::compact(),
         Do::Doctor(doctor) => doctor::doctor(&doctor),
         Do::Record(facts) => issues::record(&facts),
+        Do::Spent { input, cached, output } => issues::spent([input, cached, output]),
         Do::FinishState { state } => issues::finish_state(state.as_deref()),
         Do::Settings(settings) => issues::planning::settings(settings),
         Do::Serve { data, listen, add_member } => match add_member {

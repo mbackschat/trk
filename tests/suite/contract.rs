@@ -345,7 +345,7 @@ fn is_11_opposite_parent_edits_cannot_create_a_cycle(kind: &'static str) {
     let team = Team::empty(kind);
     let first = team.open(0);
     first.create(&[Change::put("tracker", json!(Tracker::new("PAY")))], &command("create")).unwrap();
-    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "desk".into() };
+    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "desk".into(), used: Default::default() };
     let mut copy = Copy::in_memory();
     for title in ["One", "Two"] {
         let new = New { id: uuid::Uuid::new_v4().to_string(), title: title.to_owned(), ..New::default() };
@@ -378,7 +378,7 @@ fn is_11_opposite_parent_edits_cannot_create_a_cycle(kind: &'static str) {
 fn is_02_is_03_ba_01_real_rules_hold_with_simulated_machines(kind: &'static str) {
     let team = Team::empty(kind);
     team.open(0).create(&[Change::put("tracker", json!(Tracker::new("PAY")))], &command("create")).unwrap();
-    let context = |m: usize| Context { now: Time(1_800_000_000), member: format!("m{m}"), agent: None, machine: format!("mac{m}") };
+    let context = |m: usize| Context { now: Time(1_800_000_000), member: format!("m{m}"), agent: None, machine: format!("mac{m}"), used: Default::default() };
     let todo = || Edit { state: Some("todo".into()), ..Edit::default() };
     let machines: Vec<_> = (0..3).map(|m| team.open(m)).collect();
     let create =
@@ -596,7 +596,7 @@ fn scoped_claim_tasks(backend: &dyn trk::storage::Backend, context: &Context, ta
 fn is_07_a_stale_renewal_must_observe_time_at_the_next_decision(kind: &'static str) {
     let team = Team::empty(kind);
     let (a, b) = (team.open(0), team.open(1));
-    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "desk".into() };
+    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "desk".into(), used: Default::default() };
     let mut copy = scoped_claim_tasks(&*a, &context, &[("One", "Database"), ("Two", "CLI"), ("Third", "Database"), ("Next", "CLI")]);
     let mut rival = Copy::in_memory();
     let mut now = context;
@@ -649,7 +649,7 @@ fn mr_01_a_relabel_rechecks_the_queue_at_publication(kind: &'static str) {
 fn relabeled_between_choice_and_claim(kind: &'static str, queued: bool) {
     let team = Team::empty(kind);
     let (anna, ben) = (team.open(0), team.open(1));
-    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "anna-desk".into() };
+    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "anna-desk".into(), used: Default::default() };
     let editor = Context { member: "ben".into(), machine: "ben-desk".into(), ..context.clone() };
     let mut copy = scoped_claim_tasks(&*anna, &context, &[("Index", "Database"), ("Command", "CLI"), ("Migration", "Database")]);
     let mut other = Copy::in_memory().synced(&*ben);
@@ -689,7 +689,7 @@ fn asked<'a>(run: &'a str, scope: &'a rules::LabelScope, queue: Option<&'a rules
 fn sc_03_overlapping_specialists_cannot_both_claim_one_issue(kind: &'static str) {
     let team = Team::empty(kind);
     let (anna, ben) = (team.open(0), team.open(1));
-    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "anna-desk".into() };
+    let context = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "anna-desk".into(), used: Default::default() };
     let rival = Context { member: "ben".into(), machine: "ben-desk".into(), ..context.clone() };
     let mut copy = scoped_claim_tasks(&*anna, &context, &[("Index", "Database"), ("Command", "CLI")]);
     let mut other = Copy::in_memory().synced(&*ben);

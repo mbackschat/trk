@@ -166,7 +166,7 @@ fn re_01_opposite_edits_from_one_revision_cannot_both_publish() {
         let team = Team::empty(backend);
         let (anna, ben) = (team.open(0), team.open(1));
         anna.create(&[Change::put("tracker", json!(Tracker::new("PAY")))], &command("create")).unwrap();
-        let author = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "anna-desk".into() };
+        let author = Context { now: Time(1_800_000_000), member: "anna".into(), agent: None, machine: "anna-desk".into(), used: Default::default() };
         let rival = Context { member: "ben".into(), machine: "ben-desk".into(), ..author.clone() };
         let mut delayed = Copy::in_memory();
         for title in ["One", "Two"] {

@@ -32,6 +32,10 @@ Each run records the agent, model, effort, member, start, end, outcome, session 
 
 The [program that started the agent](issues.md#claims-by-a-program) adds what only it knows. Only model, effort, session count, message count, token totals and [changed files](#changed-files) are writable through `trk record --facts`. The two text fields accept strings, the counts are unsigned and token totals contain unsigned `input`, `cached` and `output` counts or an `overflow` marker in an affected field. For an incomplete report, `tokens` contains just `partial`, holding the known counters or `null` if there is no usable report. Null leaves an allowed field unchanged. Reject unknown fields inside token counts as well as at the top level. Refuse a malformed report as a unit, including any associated extension of the deadline. Keep other stored fields intact. Only the dedicated time option can move the deadline on a live run. A claim or extension must produce a UTC timestamp through year 9999.
 
+### Tokens of a session
+
+`trk spent --input N --cached N --output N` is for a program that sees the requests of a session, such as the [mod for Claude Code](../../integrations/claude-code/README.md#what-an-issue-has-cost). It says what the session in `TRK_SESSION` has used since the last report. `trk` keeps the sum on this computer, divided equally among the claims the session holds at that moment, and writes it into the run when it ends. A run whose session was not yet counted at the claim stays unknown, because its sum would be too small. Numbers from `trk record` take precedence.
+
 ### Changed files
 
 `changes` says which files a run has changed, as far as its program has compared them. `trk show ID --json runs` returns it.
@@ -136,6 +140,7 @@ The first comparison was another one: [the same tasks with Backlog.md](../resear
 | BU-73 | Routing up to 50 arrivals takes one call and at most one publication, with one line for each and one for all that wait. |
 | BU-74 | Going on with the next issue takes no call and no push of its own: handover and claim are one publication with one reply. |
 | BU-75 | The whole schedule, with the order and the prerequisites of every open milestone, takes one call and fewer bytes than the milestones and their steps one by one. |
+| BU-80 | A session whose tokens are counted from before a claim hands them over with it, without a call of the agent or a publication of its own. Several claims share them. A claim that was not counted from its beginning stays unknown. |
 | BU-79 | Work of the current sprint reaches an agent with the ordinary claim. How a sprint stands takes one call and at most 1,200 bytes with ten open issues shown. Its end takes no call and no publication. |
 | BU-78 | A recurring issue takes one call to set up. `trk repeat` tells the next date in at most 200 bytes for each, however many issues it has made. A claim costs no more publications and no more processes unless an issue is due. |
 | BU-77 | Moving an issue takes one call with at most 100 reply bytes, which name its neighbors, so nobody reads the list again. Bringing twelve issues into a new order takes one call and one publication. |

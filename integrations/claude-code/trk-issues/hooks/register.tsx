@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, ModelUsage, Register } from 'claude-code'
 
 import type { Issue } from '../types'
 
@@ -16,6 +16,31 @@ const WORDS = 4
 
 let latest = 0
 let isProject = false
+/** New input, cached input and output of the session since the last report. */
+let used = [0, 0, 0]
+let reports: Promise<unknown> = Promise.resolve()
+
+const add = (usage?: ModelUsage | null) => {
+  if (!usage) return
+  // What is written to the cache was read for the first time, so it is new input.
+  const now = [usage.input_tokens + usage.cache_creation_input_tokens, usage.cache_read_input_tokens, usage.output_tokens]
+  used = used.map((count, index) => count + now[index]!)
+}
+
+/** Tells trk on this computer what the session has used. The handover takes it along, so that it needs no push of its own. */
+function report($: EngineInterface) {
+  reports = reports.then(async () => {
+    const now = used
+    if (now.every(count => count === 0)) return
+    used = [0, 0, 0]
+    const ran = await $.process
+      .run(['trk', 'spent', '--input', `${now[0]}`, '--cached', `${now[1]}`, '--output', `${now[2]}`], { env: { CLAUDE_CODE_SESSION_ID: await $.session.id() }, timeoutMs: 2000 })
+      .catch(() => undefined)
+    // An older trk or a busy computer: they come with the next report.
+    if (ran?.exitCode !== 0) used = used.map((count, index) => count + now[index]!)
+  })
+  return reports
+}
 
 /** Only the copy in this clone is read, so that no look becomes a request to the server. */
 async function list($: EngineInterface, words: string[]): Promise<Issue[]> {
@@ -57,14 +82,35 @@ export const register: Register = (on, options) => {
     return started
   })
 
+  if (options.tokens !== false) {
+    // Also the requests of subagents, which work for the same session.
+    on('turn.step', async function* ($, e, next) {
+      const step = yield* next(e)
+      add(step.usage)
+      return step
+    })
+
+    on('session.compact', async ($, e, next) => {
+      const compacted = await next(e)
+      if ('usage' in compacted) add(compacted.usage)
+      return compacted
+    })
+  }
+
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const isTrk = /\btrk\b/.test(e.command)
+    // Before the command: a claim begins with it and a handover ends with it.
+    if (isTrk) await report($)
     const ran = await next(e)
-    if (/\btrk\b/.test(e.command)) void refresh($, view)
+    if (isTrk) void refresh($, view)
     return ran
   })
 
   on('turn.complete', async ($, e, next) => {
-    if (isProject) void refresh($, view)
+    if (isProject) {
+      void report($)
+      void refresh($, view)
+    }
     return next(e)
   })
 

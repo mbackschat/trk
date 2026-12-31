@@ -15,6 +15,12 @@
       "title": "Remind",
       "description": "Tell the agent with each of your messages to record in trk what you ask for. For long sessions. About 30 tokens a message",
       "default": false
+    },
+    "tokens": {
+      "type": "boolean",
+      "title": "Tokens",
+      "description": "Record with each issue how many tokens the session has used for it. Everybody who can read the tracker sees the numbers in trk stats",
+      "default": true
     }
   }
 }

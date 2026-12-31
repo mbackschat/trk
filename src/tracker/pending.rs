@@ -1,7 +1,10 @@
 //! Notes that wait on this machine for the next shared write, `docs/specs/storage.md#confirmed-and-pending`.
 
 use super::copy::{describe, open_file, stamp};
-use crate::storage::{Error, Result};
+use crate::{
+    storage::{Error, Result},
+    usage::{Count, Tokens},
+};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 use std::{
@@ -21,6 +24,12 @@ const SCHEMA: &str = "
 ";
 
 const WORKED: &str = "CREATE TABLE IF NOT EXISTS worked (session TEXT, issue INTEGER, at INTEGER NOT NULL, PRIMARY KEY (session, issue));";
+
+/// Which sessions have their tokens counted, and what each run has used since it was claimed (BU-80). An older trk leaves both alone.
+const USED: &str = "
+    CREATE TABLE IF NOT EXISTS counted (session TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS used (run TEXT PRIMARY KEY, input INTEGER NOT NULL, cached INTEGER NOT NULL, output INTEGER NOT NULL);
+";
 
 fn check_version(version: u64) -> Result<()> {
     match version {
@@ -525,9 +534,52 @@ impl Pending {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(0));
         let result = self.file.execute_batch(WORKED).and_then(|()| {
             self.file.execute("INSERT OR REPLACE INTO worked VALUES (?1, ?2, ?3)", params![session, held.issue.cast_signed(), now])?;
-            self.file.execute("DELETE FROM worked WHERE at < ?1", [now - i64::try_from(REMEMBERED.as_micros()).unwrap_or(i64::MAX)])
+            self.file.execute("DELETE FROM worked WHERE at < ?1", [now - i64::try_from(REMEMBERED.as_micros()).unwrap_or(i64::MAX)])?;
+            // A run that nobody counts from here on would show too little, so nothing is known about it then.
+            self.file.execute_batch(USED)?;
+            self.file.execute("DELETE FROM used WHERE run = ?1 AND NOT EXISTS (SELECT 1 FROM counted WHERE session = ?2)", params![held.run, session])?;
+            self.file.execute("INSERT OR IGNORE INTO used SELECT ?1, 0, 0, 0 FROM counted WHERE session = ?2", params![held.run, session])
         });
         self.checked(result).map(drop)
+    }
+
+    /// Adds what a session has used since the last report to the runs it holds, in equal parts. A run that it held before its first report
+    /// is left out, because its beginning is not known.
+    pub fn spend(&mut self, session: &str, [input, cached, output]: [u64; 3]) -> Result<()> {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(0));
+        let write = || {
+            self.file.execute_batch(USED)?;
+            let tx = self.file.unchecked_transaction()?;
+            tx.execute("INSERT OR REPLACE INTO counted VALUES (?1, ?2)", params![session, now])?;
+            tx.execute("DELETE FROM counted WHERE at < ?1", [now - i64::try_from(REMEMBERED.as_micros()).unwrap_or(i64::MAX)])?;
+            let runs = tx
+                .prepare("SELECT run FROM used JOIN held USING (run) WHERE held.session = ?1 ORDER BY run")?
+                .query_map([session], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for (index, run) in runs.iter().enumerate() {
+                let (count, index) = (runs.len() as u64, index as u64);
+                let [input, cached, output] = [input, cached, output].map(|all| (all / count + u64::from(index < all % count)).cast_signed());
+                tx.execute(
+                    "UPDATE used SET input = input + ?2, cached = cached + ?3, output = output + ?4 WHERE run = ?1",
+                    params![run, input, cached, output],
+                )?;
+            }
+            tx.commit()
+        };
+        self.checked(write())
+    }
+
+    pub fn used(&self) -> Result<BTreeMap<String, Tokens>> {
+        let known = self.file.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='used')", [], |row| row.get::<_, bool>(0));
+        if !self.checked(known)? {
+            return Ok(BTreeMap::new());
+        }
+        let count = |n: i64| Count::Exact(n.cast_unsigned());
+        let rows = self.file.prepare_cached("SELECT run, input, cached, output FROM used").and_then(|mut query| {
+            let row = |row: &rusqlite::Row| Ok((row.get(0)?, Tokens { input: count(row.get(1)?), cached: count(row.get(2)?), output: count(row.get(3)?) }));
+            query.query_map([], row)?.collect::<rusqlite::Result<_>>()
+        });
+        self.checked(rows)
     }
 
     /// What a session has claimed, also after it handed the issue over.
@@ -588,7 +640,10 @@ impl Pending {
 
     /// Forgets a claim, unless notes of it still wait: they could not be delivered without it.
     pub fn let_go(&mut self, run: &str) -> Result<()> {
-        let result = self.file.execute("DELETE FROM held WHERE run = ?1 AND NOT EXISTS (SELECT 1 FROM notes WHERE run = ?1)", [run]);
+        let result = self.file.execute("DELETE FROM held WHERE run = ?1 AND NOT EXISTS (SELECT 1 FROM notes WHERE run = ?1)", [run]).and_then(|_| {
+            self.file.execute_batch(USED)?;
+            self.file.execute("DELETE FROM used WHERE run NOT IN (SELECT run FROM held)", [])
+        });
         self.checked(result).map(drop)
     }
 

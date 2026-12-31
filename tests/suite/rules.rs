@@ -108,7 +108,7 @@ impl Board {
     }
 
     pub(super) fn who(&self, member: &str) -> Context {
-        Context { now: self.now, member: member.into(), agent: None, machine: format!("{member}s-mac") }
+        Context { now: self.now, member: member.into(), agent: None, machine: format!("{member}s-mac"), used: Default::default() }
     }
 
     fn create(&mut self, new: New) -> std::result::Result<u64, String> {

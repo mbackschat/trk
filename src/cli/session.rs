@@ -111,17 +111,10 @@ impl Session {
         let entry = project.trackers.get(name).cloned().ok_or_else(|| format!("there is no tracker \"{name}\". Available: {}", project.names()))?;
         let backend = Arc::from(project.open(name, &entry.settings)?);
         let folder = project.local_folder(&entry.key);
-        let context = context(&project)?;
-        Ok(Self {
-            copy: Copy::open(&project.copy_folder(&entry))?,
-            pending: Pending::open(&folder)?,
-            name: name.into(),
-            project,
-            entry,
-            backend,
-            context,
-            folder,
-        })
+        let pending = Pending::open(&folder)?;
+        // Missing figures must not stop any work.
+        let context = Context { used: pending.used().unwrap_or_default(), ..context(&project)? };
+        Ok(Self { copy: Copy::open(&project.copy_folder(&entry))?, pending, name: name.into(), project, entry, backend, context, folder })
     }
 
     pub fn issue_name(&self, number: u64) -> String {
@@ -968,7 +961,7 @@ pub fn here() -> Result<Project, Exit> {
 }
 
 pub fn context(project: &Project) -> Result<Context, Exit> {
-    Ok(Context { now: Time::now()?, member: project::member(&project.root)?, agent: project::agent(), machine: project::machine() })
+    Ok(Context { now: Time::now()?, member: project::member(&project.root)?, agent: project::agent(), machine: project::machine(), used: BTreeMap::new() })
 }
 
 /// Another key means that the configuration points at somebody else's tracker.

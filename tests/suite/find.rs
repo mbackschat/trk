@@ -643,6 +643,50 @@ fn ct_01_a_session_sees_what_it_claimed_and_what_became_of_it() {
     assert!(String::from_utf8_lossy(&output.stderr).contains("needs the ID of an agent session"), "{output:?}");
 }
 
+/// The tokens of none of our 192 runs were known, because only a program that starts agents reported them (2027-01-01).
+#[test]
+fn bu_80_a_handover_takes_the_tokens_of_its_session_along() {
+    let (_world, desk) = World::new("sqlite");
+    for title in ["Early", "Alone", "Shared", "Also shared", "Given back"] {
+        desk.ok(&["new", title, "--state", "todo"]);
+    }
+    let of = |session: &str, args: &[&str]| {
+        let output = desk.command(args).env("TRK_SESSION", session).output().unwrap();
+        assert!(output.status.success(), "{args:?} {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let spent =
+        |session: &str, [input, cached, output]: [&str; 3]| assert_eq!(of(session, &["spent", "--input", input, "--cached", cached, "--output", output]), "");
+    let tokens = |id: &str| {
+        let issue: Value = serde_json::from_str(&desk.ok(&["show", id, "--json", "runs"])).unwrap();
+        issue["runs"].as_array().unwrap().last().unwrap()["tokens"].clone()
+    };
+    of("one", &["next", "1"]);
+    // What came before the claim of issue 2 is not its cost, and the beginning of issue 1 is not known.
+    spent("one", ["900", "900", "900"]);
+    of("one", &["finish", "1", "done"]);
+    of("one", &["next", "2"]);
+    spent("one", ["10", "2000", "5"]);
+    spent("two", ["7", "7", "7"]);
+    spent("one", ["1", "3000", "6"]);
+    assert_eq!(tokens("2"), Value::Null, "only the end of a claim publishes them");
+    of("one", &["finish", "2", "done", "--next"]);
+    of("one", &["next", "4"]);
+    spent("one", ["101", "50", "0"]);
+    of("one", &["finish", "3", "done"]);
+    of("one", &["finish", "4", "done"]);
+    assert_eq!(tokens("1"), Value::Null);
+    assert_eq!(tokens("2"), serde_json::json!({"input": 11, "cached": 5000, "output": 11}));
+    let (first, second) = (tokens("3"), tokens("4"));
+    assert_eq!(first["input"].as_u64().unwrap() + second["input"].as_u64().unwrap(), 101);
+    assert_eq!((&first["cached"], &second["cached"]), (&serde_json::json!(25), &serde_json::json!(25)));
+    of("one", &["next", "5"]);
+    spent("one", ["3", "0", "0"]);
+    of("one", &["release", "5"]);
+    assert_eq!(tokens("5")["input"], 3);
+    assert!(desk.ok(&["stats"]).contains("115 input, 5k cached input, 11 output"), "{}", desk.ok(&["stats"]));
+}
+
 /// Asked again and again by a display, this must not become load for the server.
 #[test]
 fn ct_02_an_offline_list_asks_nobody_and_says_how_old_it_is() {

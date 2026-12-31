@@ -32,6 +32,57 @@ declare function setTimeout(run: (value?: unknown) => void, ms: number): unknown
 /** The look runs beside the event that caused it, so that nobody waits for it. */
 const settled = () => new Promise(resolve => setTimeout(resolve, 20))
 
+const usage = (input: number, written: number, cached: number, output: number) => ({
+  model: 'm', input_tokens: input, cache_creation_input_tokens: written, cache_read_input_tokens: cached, output_tokens: output,
+})
+
+const steps = (on: any, answers: unknown[]) =>
+  on('turn.step', async function* (_: unknown, e: any) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use', usage: answers.shift() }
+  })
+
+const step = async ($: any, index: number, agentId?: string) => {
+  const stream = $.turn.step({ turnId: 't', index, model: 'm', messageCount: 1, ...(agentId ? { agentId } : {}) })
+  while (!(await stream.next()).done);
+}
+
+test('CT-10: what the session has used is told to trk before its command runs, and only then', async ($, on) => {
+  const order: string[] = []
+  let isBusy = true
+  on('session.id', () => ({ value: 's1' }))
+  on('process.run', (_: unknown, e: any) => {
+    if (e.argv[1] !== 'spent') return { value: { exitCode: 0, stderr: '', stdout: '[]' } }
+    order.push(e.argv.slice(2).join(' '))
+    const exitCode = isBusy ? 2 : 0
+    isBusy = false
+    return { value: { exitCode, stderr: '', stdout: '' } }
+  })
+  on('tool.call', (_: unknown, e: any) => (order.push(e.command), { result: { stdout: 'ok' } }))
+  steps(on, [usage(5, 100, 1000, 20), usage(1, 10, 2000, 30), null])
+  await step($, 0)
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.tool.call({ tool: 'Bash', command: 'trk next' })
+  await step($, 1, 'helper')
+  await step($, 2)
+  // The first report failed, so its numbers come with the next one.
+  await $.tool.call({ tool: 'Bash', command: 'trk finish 1 done' })
+  await $.tool.call({ tool: 'Bash', command: 'trk ls' })
+  expect(order).toEqual(['ls', '--input 105 --cached 1000 --output 20', 'trk next', '--input 116 --cached 3000 --output 50', 'trk finish 1 done', 'trk ls'])
+  await settled()
+})
+
+test('CT-10: nothing is counted if a person has switched it off', { options: { tokens: false } }, async ($, on) => {
+  const calls: string[] = []
+  on('session.id', () => ({ value: 's1' }))
+  on('process.run', (_: unknown, e: any) => (calls.push(e.argv[1]), { value: { exitCode: 0, stderr: '', stdout: '[]' } }))
+  on('tool.call', () => ({ result: { stdout: 'ok' } }))
+  steps(on, [usage(5, 100, 1000, 20)])
+  await step($, 0)
+  await $.tool.call({ tool: 'Bash', command: 'trk next' })
+  await settled()
+  expect(calls).toEqual(['ls'])
+})
+
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 
 test('CT-01: the strip orders the issues, says what waits, and shortens the list', async ($, on) => {

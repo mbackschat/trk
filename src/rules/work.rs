@@ -362,10 +362,13 @@ impl<'a> Work<'a> {
     }
 
     pub fn end_run(&mut self, number: u64, end: End) -> Rule<()> {
-        let now = self.context.now;
+        let (now, used) = (self.context.now, self.context.used.clone());
         if let Some(run) = self.issue(number)?.runs.last_mut().filter(|run| run.ended.is_none()) {
             run.ended = Some(now);
             run.end = Some(end);
+            if let Some(used) = used.get(&run.id) {
+                run.other.entry("tokens").or_insert_with(|| serde_json::json!(used));
+            }
         }
         Ok(())
     }
