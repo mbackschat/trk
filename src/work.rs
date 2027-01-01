@@ -34,6 +34,8 @@ pub enum By {
     State(String),
     Sprint(Option<u64>),
     Priority(u8),
+    /// Closed a short time ago.
+    Closed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +61,12 @@ pub struct Row {
     pub step: Option<usize>,
     /// How many open issues wait for it, also through others.
     pub behind: usize,
+    /// Of its points, also the common ones: how many are done, and all.
+    pub points: (usize, usize),
+    /// Of its parts, without canceled ones.
+    pub parts: (usize, usize),
+    /// Without an answer.
+    pub questions: usize,
     pub can: Possible,
 }
 
@@ -171,6 +179,8 @@ pub struct Desk<'a> {
     issues: BTreeMap<u64, Issue>,
     order: rules::Order,
     blocks: BTreeMap<u64, Vec<u64>>,
+    /// How many parts of each issue are done, and all.
+    parts: BTreeMap<u64, (usize, usize)>,
     /// How many notes on each claim still wait on this computer. Whoever opens the desk fills it.
     pub unsent: BTreeMap<u64, usize>,
 }
@@ -193,7 +203,23 @@ impl<'a> Desk<'a> {
                 blocks.entry(*before).or_default().push(*number);
             }
         }
-        Ok(Self { view, context, tracker, issues: issues.into_iter().map(|issue| (issue.number, issue)).collect(), order, blocks, unsent: BTreeMap::new() })
+        let mut parts: BTreeMap<u64, (usize, usize)> = BTreeMap::new();
+        for issue in issues.iter().filter(|issue| issue.is_open() || issue.is_completed()) {
+            if let Some(parent) = issue.parent {
+                let (done, all) = parts.entry(parent).or_default();
+                (*done, *all) = (*done + usize::from(issue.is_completed()), *all + 1);
+            }
+        }
+        Ok(Self {
+            view,
+            context,
+            tracker,
+            parts,
+            issues: issues.into_iter().map(|issue| (issue.number, issue)).collect(),
+            order,
+            blocks,
+            unsent: BTreeMap::new(),
+        })
     }
 
     pub fn all(&self) -> impl Iterator<Item = &Issue> {
@@ -259,6 +285,14 @@ impl<'a> Desk<'a> {
         Ok(Page { sections })
     }
 
+    /// What was closed after that, the last one first.
+    pub fn closed(&self, since: Time) -> Result<Section> {
+        let at = |issue: &Issue| issue.completed.or(issue.canceled);
+        let mut found: Vec<(Time, u64)> = self.issues.values().filter_map(|issue| Some((at(issue).filter(|at| *at > since)?, issue.number))).collect();
+        found.sort_unstable_by(|one, other| other.cmp(one));
+        Ok(Section { by: By::Closed, rows: self.rows(found.into_iter().map(|(_, number)| number))? })
+    }
+
     /// The milestones in their order, with the same numbers as `trk milestone`.
     pub fn milestones(&self) -> Result<Vec<Progress>> {
         let all: Vec<Issue> = self.issues.values().cloned().collect();
@@ -314,6 +348,7 @@ impl<'a> Desk<'a> {
         let can = rules::possible(self.view, self.context, &known.iter().map(|issue| issue.number).collect())?;
         let row = |issue: &&Issue| {
             let step = self.order.steps.get(&issue.number);
+            let points = self.points(issue);
             Row {
                 tracker: self.tracker.key.clone(),
                 issue: (*issue).clone(),
@@ -323,6 +358,9 @@ impl<'a> Desk<'a> {
                 blocks: self.blocks.get(&issue.number).cloned().unwrap_or_default(),
                 step: step.and_then(|step| step.step),
                 behind: step.map_or(0, |step| step.behind),
+                points: (points.iter().filter(|point| point.done).count(), points.len()),
+                parts: self.parts.get(&issue.number).copied().unwrap_or_default(),
+                questions: issue.questions().iter().filter(|question| question.answers.is_empty()).count(),
                 can: can.get(&issue.number).cloned().unwrap_or_default(),
             }
         };

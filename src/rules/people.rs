@@ -516,6 +516,16 @@ pub fn state_key(tracker: &Tracker, wanted: &str) -> std::result::Result<String,
     }
 }
 
+/// The states that a name chooses in a list: one of them, or all that are `open` or `closed`. A state of the project with such a name wins.
+pub fn states_named(tracker: &Tracker, wanted: &str) -> std::result::Result<BTreeSet<String>, String> {
+    if let Some(state) = tracker.find_state(wanted) {
+        return Ok(BTreeSet::from([state.key.clone()]));
+    }
+    let both = ["open".to_owned(), "closed".to_owned()];
+    let word = find("state", wanted, tracker.usable_states().map(|state| &state.name).chain(&both))?;
+    Ok(tracker.states.iter().filter(|state| state.category.closed() == (word == both[1])).map(|state| state.key.clone()).collect())
+}
+
 /// Checks individual replacements against the original draft. Grouped choices are checked by Edit::labels_for.
 fn unchanged_since(work: &mut Work, number: u64, base: &Issue, edit: &Edit) -> Rule<()> {
     let name = work.name(number);

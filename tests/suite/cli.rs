@@ -3274,3 +3274,33 @@ fn cl_82_a_lost_reply_neither_creates_nor_claims_twice() {
     // Once it has arrived, the same words are a new wish.
     assert!(desk.ok(&words).starts_with("PAY-2 In Progress"));
 }
+
+/// CL-83: "What is open?" took a list of state names or a second call (TRK-280).
+#[test]
+fn cl_83_open_and_closed_choose_all_states_of_that_kind() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["state", "Waiting for release", "--category", "started", "--next", "person"]);
+    for (title, state) in [("Ready", "todo"), ("Some day", "backlog"), ("Nearly", "waiting-for-release"), ("Finished", "done"), ("Dropped", "canceled")] {
+        anna.ok(&["new", title, "--state", state]);
+    }
+    let lists = |arguments: &[&str], yes: &[&str], no: &[&str]| {
+        let text = claude.ok(arguments);
+        assert!(yes.iter().all(|title| text.contains(title)) && !no.iter().any(|title| text.contains(title)), "{arguments:?}: {text}");
+    };
+    lists(&["ls", "--state", "open"], &["Ready", "Some day", "Nearly"], &["Finished", "Dropped", "more in Backlog"]);
+    lists(&["ls", "--state", "closed"], &["Finished", "Dropped"], &["Ready", "Some day", "Nearly"]);
+    lists(&["ls", "--state", "open,done"], &["Ready", "Finished"], &["Dropped"]);
+    lists(&["ls", "--all", "--not", "state=closed"], &["Ready", "Some day"], &["Finished", "Dropped"]);
+    claude.fails(1, &["ls", "--state", "opened"], &["Canceled, Duplicate, open, closed"]);
+    // No issue can be put into either.
+    anna.fails(1, &["set", "1", "--state", "closed"], &["unknown state \"closed\""]);
+    // Today no state can have such a name. One that got it before, or in another program, keeps its own meaning.
+    anna.fails(1, &["state", "Open", "--category", "unstarted"], &["not one of none, any, open, closed, all"]);
+    super::screen::desk(&world, |desk, _| {
+        let mut tracker = desk.tracker.clone();
+        tracker.states.iter_mut().find(|state| state.key == "todo").unwrap().name = "Open".into();
+        assert_eq!(trk::rules::states_named(&tracker, "open").unwrap().into_iter().collect::<Vec<_>>(), ["todo"]);
+        assert!(trk::rules::states_named(&tracker, "closed").unwrap().contains("done"));
+    });
+}

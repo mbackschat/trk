@@ -824,6 +824,7 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         now,
         decisions: desk.decisions(&[]).unwrap(),
         claims: desk.claims(Time(0)).unwrap(),
+        next: desk.next(),
         work: desk.issues(|_| true, Split::State).unwrap(),
         order: desk.issues(Issue::is_open, Split::Priority).unwrap(),
         sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
@@ -1608,7 +1609,7 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     let pushes = || store.query_row("SELECT count(*) FROM commands", [], |row| row.get::<_, i64>(0)).unwrap();
     let before = pushes();
     let order = |text: &str| -> String {
-        let place = |word: &&str| text.find(&format!("  {word}"));
+        let place = |word: &&str| text.find(&format!(" {word} "));
         let mut words = ["One", "Two", "Three", "Four", "Five"].into_iter().filter(|word| place(word).is_some()).collect::<Vec<_>>();
         words.sort_by_key(place);
         words.join(" ")
@@ -2142,7 +2143,7 @@ fn ui_15_the_schedule_is_that_of_the_command() {
     let named = |text: &str| -> Vec<String> {
         text.split_whitespace()
             .filter(|word| word.starts_with("PAY-") || word.len() == 2 && word.starts_with('M'))
-            .map(|word| word.trim_end_matches([')', ',']).to_owned())
+            .map(|word| word.trim_end_matches([')', ',', '!', '↑', '↓']).to_owned())
             .collect()
     };
     let mut screen = opened(&anna, (90, 40));
@@ -2155,16 +2156,9 @@ fn ui_15_the_schedule_is_that_of_the_command() {
         .filter(|line| !line.contains("waits for others:") && !line.contains("waits for a person:"))
         .collect();
     assert_eq!(named(&list.join("\n")), named(&told), "{told}\n{shown}");
-    for part in [
-        "1/2",
-        "0/3",
-        "0/0",
-        "due 2020-01-31, ",
-        "waits for others: PAY-6",
-        "waits for a person: PAY-2",
-        "Backlog, waits for PAY-6",
-        "1 closed: trk milestone --state closed",
-    ] {
+    for part in
+        ["1/2", "0/3", "0/0", "due 2020-01-31, ", "waits for others: PAY-6", "waits for a person: PAY-2", "Backlog, waits for PAY-6", "Closed milestones"]
+    {
         assert!(shown.contains(part), "{part} is missing in:\n{shown}");
     }
     // UI-29: The number stands before the bar, so that all bars end at the edge, however long the numbers are.
@@ -2920,4 +2914,152 @@ fn ui_11_leaving_waits_until_a_closed_text_is_kept() {
     let effects = board.press("nidea\u{1b}q");
     assert!(effects.iter().any(|effect| matches!(effect, Effect::Keep { text, .. } if text == "idea")) && !effects.contains(&Effect::Quit), "{effects:?}");
     assert!(board.app.update(Message::TextKept).contains(&Effect::Quit));
+}
+
+/// UI-32: Whoever compares issues had to open one after the other, because a row said only the title and who is at it (TRK-299).
+#[test]
+fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["label", "Api"]);
+    for more in [
+        &["Export all refunds of a year as a file", "--state", "todo", "--priority", "high", "--label", "Api", "--due", "2020-01-02"][..],
+        &["Keep the cart", "--state", "todo", "--priority", "low"],
+        &["Write the rows", "--state", "todo", "--parent", "1", "--criterion", "One", "--criterion", "Two"],
+        &["Round half cents", "--state", "todo"],
+        &["Later", "--state", "backlog"],
+    ] {
+        anna.ok(&[&["new"], more].concat());
+    }
+    anna.ok(&["set", "3", "--met", "2"]);
+    for (size, says, lacks) in [
+        ((99, 24), &["PAY-1↑ Export all refunds", "Api", "0/1 parts", " d late", "waits for a part", "1/2 done", "PAY-2↓ Keep"][..], &["…"][..]),
+        ((60, 15), &["PAY-1↑ Export all", " d late", "waits for a part"], &["Api"]),
+        ((40, 12), &["PAY-1↑ Export all", "PAY-2↓ Keep the cart", "PAY-3", "PAY-4", "PAY-5"], &["Api", " d late"]),
+        ((20, 6), &["PAY-1↑ Export"], &["needs"]),
+    ] {
+        let mut screen = terminal::Terminal::start(&anna, size, &[("SSH_CONNECTION", "test")]);
+        screen.until("the tracker", |text| text.contains("ou") && !text.contains("reading") && !text.contains('…'));
+        screen.press("3");
+        let text = screen.until("the rows", |text| text.contains("PAY-1↑"));
+        for word in says {
+            assert!(text.contains(word), "{size:?} {word}: {text}");
+        }
+        for word in lacks {
+            assert!(!text.contains(word), "{size:?} {word}: {text}");
+        }
+        // The line of tabs always says where one is, and that there are others.
+        let tabs = text.lines().next().unwrap();
+        assert!(tabs.contains("[3 Work") && (size.0 > 50 || tabs.contains('‹')), "{text}");
+        // All rows end their columns at the same place.
+        if size.0 == 99 {
+            let end = |word: &str| text.lines().find_map(|line| line.find(word).map(|at| line[..at].chars().count() + word.chars().count())).unwrap();
+            assert_eq!(end("0/1 parts"), end("1/2 done"), "{text}");
+        }
+        screen.press("6");
+        let text = screen.until("the board", |text| text.contains("[6 Board"));
+        assert!(text.contains("PAY-1↑ Export"), "{size:?}: {text}");
+        if size == (60, 15) {
+            assert!(text.contains("Todo · 4") && text.contains("Backlog · 1"), "two columns: {text}");
+            assert!(text.contains("of a year as a file") || text.contains("a year as a file"), "the title goes on: {text}");
+        }
+        screen.press("q");
+        assert!(screen.ends().success());
+    }
+}
+
+/// UI-32: No window makes the program fail, and what is chosen is in sight in each of them.
+#[test]
+fn ui_32_every_tab_and_box_can_be_drawn_in_every_size() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let (world, _claude, anna) = waiting("sqlite");
+    anna.ok(&["milestone", "Release"]);
+    anna.ok(&["set", "1", "--milestone", "M1"]);
+    for keys in ["1", "2", "3", "4", "5", "6", "3r", "3p", "3n", "3\n", "3/", "3f", "?", "c"] {
+        let mut app = trk::tui::App::of("here".into());
+        app.update(seen(&world, Vec::new()));
+        deciding::press(&mut app, keys);
+        for (width, height) in [(20, 6), (24, 9), (31, 7), (40, 12), (52, 10), (59, 15), (60, 15), (99, 20), (100, 20), (200, 50)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| trk::tui::draw(frame, &mut app, trk::tui::Theme { color: false })).unwrap();
+            let text = terminal.backend().to_string();
+            assert!(!text.contains("needs 20"), "{keys} {width} x {height}: {text}");
+            assert!(keys.len() > 1 || "2?c".contains(keys) || text.contains("> "), "{keys} {width} x {height}: {text}");
+        }
+    }
+}
+
+/// UI-33: What is done was nowhere on the screen, and a line named an option instead of leading there (TRK-289).
+#[test]
+fn ui_33_closed_issues_stay_in_sight_for_a_week_and_enter_leads_to_all() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for title in ["Export", "Refund", "Receipt", "Cart"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    anna.ok(&["set", "2", "--state", "done"]);
+    anna.ok(&["set", "3", "--state", "canceled"]);
+    let mut screen = opened(&anna, (80, 24));
+    screen.press("3");
+    let text = screen.shows("Closed in the last seven days · 2");
+    assert!(text.contains("[3 Work 2]") && text.find("PAY-4") < text.find("PAY-2"), "{text}");
+    assert!(text.contains("PAY-2") && text.contains("Done") && text.contains("Canceled") && !text.contains("closed earlier"), "{text}");
+    // Whoever accepts work stays where they are.
+    screen.press("a");
+    screen.until("kept or refused", |text| text.contains("PAY-1"));
+    screen.press("/--state closed\r");
+    let text = screen.shows("2 fit ·");
+    assert!(text.contains("PAY-2") && text.contains("PAY-3") && !text.contains("PAY-1"), "{text}");
+    screen.press("\u{1b}");
+    screen.shows("PAY-1");
+    screen.press("q");
+    assert!(screen.ends().success());
+    // Long ago: one row leads to them, and Enter lists them.
+    let month = 30 * 24 * 3600;
+    let mut app = trk::tui::App::of("here".into());
+    desk(&world, |desk, _| {
+        assert_eq!(desk.closed(Time(0)).unwrap().rows.len(), 2);
+        let later = Time(desk.issue(2).unwrap().unwrap().row.issue.completed.unwrap().0 + month);
+        assert!(desk.closed(later).unwrap().rows.is_empty());
+        let trk::tui::Message::Loaded(Ok(mut shown)) = loaded(desk, later, Vec::new()) else { unreachable!() };
+        shown.work = desk.issues(Issue::is_open, Split::State).unwrap();
+        app.update(trk::tui::Message::Loaded(Ok(shown)));
+    });
+    deciding::press(&mut app, "3↓↓↓↓");
+    assert!(app.items().last().is_some_and(|(item, _)| *item == trk::tui::Item::Earlier));
+    deciding::press(&mut app, "\n");
+    assert_eq!(app.filter, "--state closed", "{:?} {:?}", app.subject(), app.message);
+}
+
+/// UI-34: The same rule as the command, and the selection of several searches together (TRK-290).
+#[test]
+fn ui_34_the_next_issue_is_marked_and_a_selection_outlives_a_search() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for (title, priority) in [("Export refunds", "low"), ("Round cents", "high"), ("Keep the cart", "high")] {
+        anna.ok(&["new", title, "--state", "todo", "--priority", priority]);
+    }
+    let mut screen = opened(&anna, (80, 24));
+    screen.press("3");
+    let text = screen.shows("next up");
+    let marked = text.lines().find(|line| line.contains("next up")).unwrap().to_owned();
+    assert!(marked.contains("PAY-2") && text.matches("next up").count() == 1, "{text}");
+    screen.press("/export\r");
+    screen.shows("1 of 3");
+    screen.press(" ");
+    screen.shows("1 selected");
+    screen.press("/cart\r");
+    screen.until("one more to select", |text| text.contains("1 selected, 1 of them not in sight") && text.contains("> PAY-3"));
+    screen.press(" ");
+    screen.shows("2 selected, 1 of them not in sight");
+    // Esc ends the search first, as its line says.
+    screen.press("\u{1b}");
+    screen.until("both", |text| text.contains(" 2 selected ") && text.contains("PAY-2"));
+    screen.press("p");
+    screen.shows("How urgent is PAY-3, PAY-1?");
+    screen.press("urg\r");
+    screen.shows("priority urgent");
+    screen.press("Sq");
+    assert!(screen.ends().success());
+    assert!(claude.ok(&["next"]).contains("PAY-1"), "the one that is urgent now");
 }

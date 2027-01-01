@@ -77,6 +77,7 @@ impl App {
             Act::Left => "this is the first column",
             Act::Right => "this is the last column",
             _ => match self.subject() {
+                Some(Item::Earlier) => "this leads to the closed issues, and that key is for one of them",
                 Some(Item::Milestone(_)) => "this is a milestone, and that key is for issues",
                 Some(Item::Issue(_)) if self.about().is_none() => "this issue is still being read. Press the key again",
                 _ => "there is nothing to do",

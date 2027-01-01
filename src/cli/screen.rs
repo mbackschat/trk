@@ -16,6 +16,8 @@ use std::{collections::BTreeSet, time::Duration};
 
 /// After this long without news, whoever works on something is shown as quiet, as in `trk status --problems`.
 const QUIET: &str = "7d";
+/// What was closed after that is still in sight.
+const RECENT: &str = "7d";
 
 pub fn run(silent: bool) -> Result<String, Exit> {
     if project::agent().is_some() {
@@ -148,6 +150,7 @@ impl Commands {
         open.session.context.now = Time::now()?;
         let s = &open.session;
         let quiet = s.context.now.since(QUIET).map_err(Exit::usage)?;
+        let recent = s.context.now.since(RECENT).map_err(Exit::usage)?;
         let (collected, drafts) = (open.decisions.all()?, open.decisions.drafts()?);
         open.desk(|desk, missing| {
             let (chosen, wrong) = match (!filter.is_empty()).then(|| issues::listed(s, &desk.tracker, filter)).transpose() {
@@ -165,14 +168,18 @@ impl Commands {
                 section.rows.extend(desk.rows(refused)?);
             }
             let milestones = desk.milestones()?;
+            let mut work = desk.issues(Issue::is_open, Split::State)?;
+            work.sections.extend(Some(desk.closed(recent)?).filter(|section| !section.rows.is_empty()));
             // Asked only if a date is shown, because it can take a process. Without an answer the date alone is shown.
-            let dated = milestones.iter().any(|progress| progress.milestone.closed.is_none() && progress.milestone.due.is_some());
+            let planned = desk.all().any(|issue| issue.is_open() && issue.due.is_some());
+            let dated = planned || milestones.iter().any(|progress| progress.milestone.closed.is_none() && progress.milestone.due.is_some());
             let today = dated.then(|| issues::planning::today(s, &desk.tracker).ok()).flatten();
             Ok(Shown {
                 now: s.context.now,
                 decisions,
                 claims: desk.claims(quiet)?,
-                work: desk.issues(Issue::is_open, Split::State)?,
+                work,
+                next: desk.next(),
                 order: desk.issues(is_next, Split::Priority)?,
                 sprints: desk.issues(Issue::is_open, Split::Sprint)?,
                 fits: desk.issues(fits, Split::State)?,

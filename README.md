@@ -81,14 +81,14 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 | --- | --- |
 | **For you** | What do I have to decide? Questions, stopped work, reviews and new reports, with what each one holds up. |
 | **Agents** | Who works on what, at which step, and who has gone quiet? |
-| **Work** | What is open in which state, and why is something not ready? |
+| **Work** | What is open, how urgent and how far is it, why is something not ready, and what was done this week? |
 | **Milestones** | How far is the release, and what holds it up? What belongs to none yet? |
 | **Order** | What do agents take next? Move an issue up or down. |
 | **Board** | The work in columns, as many as your window has room for. |
 | **Sprint** | What is planned for which sprint? Only if the project has sprints. |
 
 <p align="center">
-  <a href="docs/guides/screen.md#plan"><img src="docs/media/board.svg" alt="trk tui with the tab Board and an active filter. Only issues of high priority are shown, in the columns Todo, In Progress and Needs Attention. The numbers of all tabs say how many fit, and a highlighted line at the bottom says priority high, 4 of 8, Esc shows all." width="100%"></a>
+  <a href="docs/guides/screen.md#plan"><img src="docs/media/board.svg" alt="trk tui with the tab Board and an active filter. Only issues of high priority are shown, in the columns Todo, In Progress, Needs Attention and Review, each with what it waits for. The numbers of all tabs say how many fit, and a highlighted line at the bottom says priority high, 4 of 8, Esc shows all." width="100%"></a>
 </p>
 
 
@@ -96,7 +96,7 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 - **Live beside your agents.** What they do in this checkout appears within a second. The terminal rings when something new waits for you.
 - **Safe.** If somebody has changed the issue meanwhile, your decision is not stored over it, and you see why.
 - **Find it again.** `f` chooses what to show, by state, label, priority, milestone or person, and `/` searches for words. Both narrow every tab at once, the tabs say where something fits, and a highlighted line reminds you until `Esc`.
-- **Any terminal.** It is used with the keyboard and names its commands at the bottom. It works without colors, over SSH and from 60 × 15 characters on.
+- **Any terminal.** It is used with the keyboard and names its commands at the bottom. It works without colors, over SSH and in a narrow window.
 
 [Practice it in ten minutes](docs/guides/screen.md#practice) with a small tracker of its own, also offline with `trk guide screen`.
 

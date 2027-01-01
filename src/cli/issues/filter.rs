@@ -80,7 +80,7 @@ pub(super) struct Chosen<'a> {
 enum Not {
     Text(String),
     Label(BTreeSet<String>),
-    State(String),
+    State(BTreeSet<String>),
     Priority(u8),
     Assignee(Option<String>),
     Lead(Option<String>),
@@ -212,7 +212,7 @@ impl Not {
                 Some((_, group)) => group.labels.clone(),
                 None => BTreeSet::from([tracker.label(value)?]),
             }),
-            "state" => Self::State(rules::state_key(tracker, value)?),
+            "state" => Self::State(rules::states_named(tracker, value)?),
             "priority" => Self::Priority(super::show::priority(value).map_err(Exit::usage)?),
             "assignee" => Self::Assignee(someone(s, tracker, value)?),
             "lead" => Self::Lead(someone(s, tracker, value)?),
@@ -229,7 +229,7 @@ impl Not {
         match self {
             Self::Text(text) => [&issue.title, &issue.description].iter().any(|t| t.to_lowercase().contains(text)),
             Self::Label(labels) => !issue.labels.is_disjoint(labels),
-            Self::State(state) => issue.state == *state,
+            Self::State(states) => states.contains(&issue.state),
             Self::Priority(priority) => issue.priority == *priority,
             Self::Assignee(name) => same(issue.assignee.as_ref(), name.as_ref()),
             Self::Lead(name) => same(issue.lead.as_ref(), name.as_ref()),

@@ -432,7 +432,7 @@ pub struct List {
     /// Also Backlog and closed issues
     #[arg(long)]
     all: bool,
-    /// Only in these states, for example todo,review
+    /// Only in these states, for example todo,review, or all that are open or closed
     #[arg(long, value_name = "NAMES", value_delimiter = ',')]
     state: Vec<String>,
     /// Urgent, high, medium, low or none (1–4 or 0)
@@ -2311,7 +2311,7 @@ pub(super) fn choosing(s: &Session, tracker: &Tracker) -> std::collections::BTre
         .map(|(name, arg)| {
             let listed = arg.get_possible_values().iter().map(|value| value.get_name().to_owned()).collect();
             let values = match name {
-                "state" => tracker.states.iter().map(|state| state.name.clone()).collect(),
+                "state" => names(&["open", "closed"], &mut tracker.states.iter().map(|state| state.name.clone())),
                 "priority" => names(&["urgent", "high", "medium", "low", "none"], &mut std::iter::empty()),
                 "assignee" | "lead" => members(),
                 "label" | "any-label" => tracker.label_names(&tracker.labels).into_iter().map(str::to_owned).collect(),
@@ -2618,8 +2618,15 @@ fn select(s: &Session, tracker: &Tracker, args: &List, scope: &rules::LabelScope
     if args.waiting {
         return Ok((decided(rules::waiting(&s.copy, &s.context)?)?, Vec::new()));
     }
-    let wanted = args.state.iter().map(|name| rules::state_key(tracker, name)).collect::<Result<Vec<_>, _>>()?;
-    let closed = |key: &String| tracker.state(key).is_some_and(|t| matches!(t.category, Category::Completed | Category::Canceled | Category::Duplicate));
+    let wanted = args
+        .state
+        .iter()
+        .map(|name| rules::states_named(tracker, name))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .flatten()
+        .collect::<std::collections::BTreeSet<_>>();
+    let closed = |key: &String| tracker.state(key).is_some_and(|state| state.category.closed());
     let mut issues = if args.all || args.session || args.like.is_some() || wanted.iter().any(closed) { s.copy_all()? } else { s.copy_open()? };
     let mut hidden = Vec::new();
     if !wanted.is_empty() {

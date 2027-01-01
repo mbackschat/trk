@@ -7,7 +7,7 @@ use super::{
 use crate::{
     rules::{self, Action, Issue, Moment, Obstacle, Reason, SCHEDULED, Time, Tracker, Waits, state},
     tracker::{Collected, Decided, Sent, Standing},
-    work::{Detail, Page, Progress, Row, Section},
+    work::{By, Detail, Page, Progress, Row, Section},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{
@@ -75,8 +75,10 @@ pub struct Shown {
     pub now: Time,
     pub decisions: Page,
     pub claims: Page,
-    /// All open issues by state.
+    /// All open issues by state, and then what was closed a short time ago.
     pub work: Page,
+    /// What the next claim of this member takes.
+    pub next: Option<u64>,
     /// What agents can be given, by priority and in the order that people have given it.
     pub order: Page,
     pub sprints: Page,
@@ -128,6 +130,18 @@ impl Shown {
         })
     }
 
+    /// The same without the search.
+    pub fn whole(&self, view: View) -> Option<&Page> {
+        Some(match view {
+            View::You => &self.decisions,
+            View::Agents => &self.claims,
+            View::Work | View::Board => &self.work,
+            View::Order => &self.order,
+            View::Sprint => &self.sprints,
+            View::Milestones => return None,
+        })
+    }
+
     /// The open issues without a milestone.
     pub fn loose(&self) -> &[Row] {
         self.found.as_ref().map_or(&self.loose, |found| &found.loose)
@@ -135,19 +149,15 @@ impl Shown {
 
     /// How many rows a tab has, and how many without the search.
     pub fn count(&self, view: View) -> (usize, usize) {
-        let rows = |page: &Page| page.sections.iter().map(|section| section.rows.len()).sum();
+        let rows = |page: &Page| page.sections.iter().filter(|section| section.by != By::Closed).map(|section| section.rows.len()).sum();
         let now = self.list(view).map_or_else(|| self.schedule().map(|(_, rows)| rows.len()).sum::<usize>() + self.loose().len(), rows);
-        let all = match view {
-            View::You => rows(&self.decisions),
-            View::Agents => rows(&self.claims),
-            View::Work | View::Board => rows(&self.work),
-            View::Order => rows(&self.order),
-            View::Sprint => rows(&self.sprints),
-            View::Milestones => {
+        let all = self.whole(view).map_or_else(
+            || {
                 let open = self.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
                 open.map(|progress| progress.open.len().min(SCHEDULED)).sum::<usize>() + self.loose.len()
-            }
-        };
+            },
+            rows,
+        );
         (now, all)
     }
 
@@ -173,6 +183,27 @@ impl Shown {
                 loose: some(&self.loose),
             })
         });
+    }
+
+    /// How many closed issues are not in sight, if the list of the work leads to them.
+    pub fn earlier(&self, view: View) -> Option<usize> {
+        let in_sight: usize = self.work.sections.iter().filter(|section| section.by == By::Closed).map(|section| section.rows.len()).sum();
+        let all = self.issues.iter().filter(|issue| !issue.open).count();
+        (view == View::Work && self.found.is_none()).then(|| all.saturating_sub(in_sight)).filter(|count| *count > 0)
+    }
+
+    /// Whether the search has asked for closed issues too. They belong to no count of the open ones.
+    pub fn finds_closed(&self) -> bool {
+        let rows = self.found.iter().flat_map(|found| &found.work.sections).flat_map(|section| &section.rows);
+        rows.into_iter().any(|row| !row.issue.is_open())
+    }
+
+    /// The last closed one first. A search is about issues and leaves them out.
+    pub fn closed_milestones(&self) -> impl Iterator<Item = &Progress> {
+        let all = if self.found.is_some() { &[][..] } else { &self.milestones };
+        let mut closed: Vec<_> = all.iter().filter(|progress| progress.milestone.closed.is_some()).collect();
+        closed.sort_by_key(|progress| std::cmp::Reverse(progress.milestone.closed));
+        closed.into_iter()
     }
 
     /// Each open milestone with the first of its issues, as `trk milestone --steps` lists them.
@@ -305,6 +336,8 @@ pub enum Over {
 pub enum Item {
     Issue(u64),
     Milestone(u64),
+    /// The way to what was closed earlier.
+    Earlier,
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -497,12 +530,16 @@ impl App {
     pub fn items(&self) -> Vec<(Item, usize)> {
         let issue = |row: &Row| Item::Issue(row.issue.number);
         let items: Vec<_> = match self.page() {
-            Some(_) => self.rows().into_iter().map(issue).collect(),
+            Some(_) => {
+                let earlier = self.shown.as_ref().and_then(|shown| shown.earlier(self.view)).map(|_| Item::Earlier);
+                self.rows().into_iter().map(issue).chain(earlier).collect()
+            }
             None => {
                 let part = |(progress, rows): (&Progress, &[Row])| {
                     std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
                 };
-                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose().iter().map(issue))).collect()
+                let closed = |shown: &Shown| shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number)).collect::<Vec<_>>();
+                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose().iter().map(issue)).chain(closed(shown))).collect()
             }
         };
         let mut counted = BTreeMap::new();
@@ -517,6 +554,12 @@ impl App {
     /// The chosen row by its place in the list.
     pub fn row(&self) -> usize {
         self.place_of(&self.items())
+    }
+
+    /// Whether it stands among what was closed a short time ago.
+    fn is_recent(&self, item: Item) -> bool {
+        let sections = self.page().into_iter().flat_map(|page| &page.sections).filter(|section| section.by == By::Closed);
+        sections.flat_map(|section| &section.rows).any(|row| Item::Issue(row.issue.number) == item)
     }
 
     fn place_of(&self, items: &[(Item, usize)]) -> usize {
@@ -545,7 +588,7 @@ impl App {
                 let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
                 detail.iter().flat_map(|detail| &detail.relations).filter(|(.., other)| other.is_some()).map(|(_, n, _)| *n).collect()
             }
-            None => Vec::new(),
+            Some(Item::Earlier) | None => Vec::new(),
         }
     }
 
@@ -635,6 +678,7 @@ impl App {
                 // It can have been read before the confirmation arrived. No number is used twice.
                 shown.collected.retain(|one| !self.stored.iter().any(|stored| stored.number == one.number));
                 let (row, before) = (self.row(), self.items().get(self.row()).map(|(item, _)| *item));
+                let was_closed = before.is_some_and(|item| self.is_recent(item));
                 let mut own = std::mem::take(&mut self.own);
                 own.extend(self.collected().iter().filter(|one| one.standing == Standing::Sent).filter_map(|one| one.decision.issue));
                 // What an edit or a fetch has just said is worth more.
@@ -653,7 +697,7 @@ impl App {
                 self.notice();
                 self.restore();
                 // A selected issue that is not there any more must not give its key to the row that happens to be chosen.
-                let listed: BTreeSet<u64> = self.rows().iter().map(|row| row.issue.number).collect();
+                let listed = self.selectable();
                 let lost: Vec<u64> = self.selected.difference(&listed).copied().collect();
                 self.selected.retain(|number| listed.contains(number));
                 if let Some(shown) = self.shown.as_ref().filter(|_| !lost.is_empty()) {
@@ -661,8 +705,10 @@ impl App {
                 }
                 // An issue that has left the list gives its place to the next one.
                 let items = self.items();
+                // Nobody who has accepted something wants to be taken to the end of the list, where it stands now.
+                let has_closed = before.is_some_and(|item| !was_closed && self.is_recent(item));
                 // A search that finds nothing leaves the choice, which is there again after it.
-                if !items.is_empty() && !items.iter().any(|item| Some(*item) == self.chosen[self.view as usize]) {
+                if !items.is_empty() && (has_closed || !items.iter().any(|item| Some(*item) == self.chosen[self.view as usize])) {
                     self.chosen[self.view as usize] = items.get(row.min(items.len().saturating_sub(1))).copied();
                     if let (Some(Item::Issue(number)), Some(shown)) = (before.filter(|_| self.opened.is_empty()), &self.shown)
                         && !asked
@@ -829,7 +875,8 @@ impl App {
             Act::Forward | Act::Backward => return self.along(act == Act::Forward),
             Act::Close => return self.close(),
             Act::Mark => return self.mark(),
-            Act::Clear if self.selected.is_empty() && !self.filter.is_empty() => return self.narrow(String::new()),
+            // The line of the search promises that, and what is selected stays.
+            Act::Clear if !self.filter.is_empty() => return self.narrow(String::new()),
             Act::Clear => self.selected.clear(),
             Act::Plan(what) => return self.plan(what),
             Act::Raise => return self.shift(true),
@@ -881,8 +928,9 @@ impl App {
             Act::Edit => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some("a milestone has no text to edit here. trk milestone M1 --description changes it".into()),
-                None => {}
+                Some(Item::Earlier) | None => {}
             },
+            Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),
             Act::Open => {
                 let subject = match self.opened.last() {
                     Some(opened) => opened.link.and_then(|link| self.links().get(link).copied()).map(Item::Issue),
@@ -1117,7 +1165,6 @@ impl App {
             shown.sift(&filter);
         }
         (self.filter, self.dialog) = (filter, None);
-        self.selected.clear();
         self.opened.clear();
         vec![self.load(false)]
     }

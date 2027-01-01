@@ -82,11 +82,11 @@ pub(crate) use overlay::Overlay;
 pub use overview::{Availability, Impact, availability, impact};
 pub use people::{
     Description, Edit, New, Points, answer, close, comment, create, create_and_claim, create_from_attempt, edit, edit_all, find, ready, ready_matching,
-    release, set_finish_state, state_key, waiting, without_effect,
+    release, set_finish_state, state_key, states_named, waiting, without_effect,
 };
 pub use people::{PRIORITIES, priority};
 pub use places::{Move, Place, Places, Side, Within, placed};
-pub use planning::{Planning, SCALES, days_after, distance, due, estimated, overdue};
+pub use planning::{Planning, SCALES, days_after, days_until, distance, due, estimated, overdue};
 pub use problems::{KINDS as PROBLEMS, Problems, Quiet, problems, quiet_claims};
 pub use projects::{Project, ProjectEdit, edit_project, project_progress};
 pub use questions::{Answer, Asking, Decisions, Journal, Question, Receipt, answer_question, ask};

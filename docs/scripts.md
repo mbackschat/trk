@@ -122,7 +122,7 @@ trk ls --state nope --json name | jq length
 ```
 
 ```output
-error: unknown state "nope". Valid: Backlog, Todo, In Progress, Needs Attention, Review, Merging, Done, Canceled, Duplicate
+error: unknown state "nope". Valid: Backlog, Todo, In Progress, Needs Attention, Review, Merging, Done, Canceled, Duplicate, open, closed
 ```
 
 Otherwise it is printed where the reply would be, and in a pipe also on standard error. An empty result therefore always means that nothing was found.
@@ -133,7 +133,7 @@ trk ls --state nope | grep Refund
 ```
 
 ```output
-error: unknown state "nope". Valid: Backlog, Todo, In Progress, Needs Attention, Review, Merging, Done, Canceled, Duplicate
+error: unknown state "nope". Valid: Backlog, Todo, In Progress, Needs Attention, Review, Merging, Done, Canceled, Duplicate, open, closed
 ```
 
 A script that has to stop at the first failure needs `set -o pipefail`, because a shell otherwise reports only how the last program of a pipe ended.

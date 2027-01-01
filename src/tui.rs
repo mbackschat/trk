@@ -4,11 +4,13 @@
 //! fetches, so a slow network delays neither.
 
 mod app;
+mod cells;
 mod complete;
 mod decide;
 mod draw;
 mod keys;
 pub(crate) mod page;
+mod row;
 mod worker;
 
 pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown, Undoable};

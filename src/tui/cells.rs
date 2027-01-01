@@ -1,0 +1,81 @@
+//! What a list says about an issue, in words for any kind of screen: `docs/specs/screen.md#one-layer-below-all-screens`.
+use super::{
+    app::Shown,
+    draw::{ASKED, standing},
+    page::clean,
+};
+use crate::{
+    rules,
+    work::{By, Row},
+};
+
+/// Urgent, high and low. Most issues are medium, and saying that of each would say nothing.
+pub fn mark(priority: u8) -> char {
+    match priority {
+        1 => '!',
+        2 => '↑',
+        4 => '↓',
+        _ => ' ',
+    }
+}
+
+/// What a row says besides its name and title. Knows no widths and nothing of a terminal, so that a page can use it too.
+pub struct Cells {
+    pub labels: String,
+    pub progress: String,
+    pub due: String,
+    pub is_late: bool,
+    /// An agent that asks for work gets this one.
+    pub is_next: bool,
+    pub standing: String,
+}
+
+impl Cells {
+    /// Below the name of its state a row does not say that state again.
+    pub fn of(shown: &Shown, row: &Row, by: &By) -> Self {
+        let is_next = shown.next == Some(row.issue.number);
+        let standing = if is_next { "next up".into() } else { standing(shown, row) };
+        let is_said = matches!(by, By::State(_)) && standing == shown.tracker.state_name(&row.issue.state);
+        let today = shown.today.as_deref();
+        let due = row.issue.due.as_deref().filter(|_| row.issue.is_open());
+        Self {
+            labels: clean(&shown.tracker.label_names(&row.issue.labels).into_iter().collect::<Vec<_>>().join(", ")),
+            progress: progress(row, &standing),
+            due: due.map(|date| until(date, today)).unwrap_or_default(),
+            is_late: today.is_some_and(|today| rules::overdue(&row.issue, today)),
+            is_next,
+            standing: if is_said { String::new() } else { standing },
+        }
+    }
+}
+
+/// Open questions, and how much is done: of its parts if it has any, and otherwise of its points as soon as one is or somebody is at it.
+fn progress(row: &Row, standing: &str) -> String {
+    if !row.issue.is_open() {
+        return String::new();
+    }
+    let asked = match row.questions {
+        0 => String::new(),
+        // Where it stands says so already.
+        1 if standing == ASKED => String::new(),
+        1 => "1 question".into(),
+        n => format!("{n} questions"),
+    };
+    let done = match (row.parts, row.points) {
+        ((done, all @ 1..), _) => format!("{done}/{all} parts"),
+        (_, (done, all @ 1..)) if done > 0 || row.claim.is_some() => format!("{done}/{all} done"),
+        _ => String::new(),
+    };
+    [asked, done].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ")
+}
+
+/// A day that is near is said by how far it is, because nobody counts.
+fn until(date: &str, today: Option<&str>) -> String {
+    const NEAR: i64 = 14;
+    match today.and_then(|today| rules::days_until(date, today)) {
+        Some(days @ ..0) => format!("{} d late", -days),
+        Some(0) => "due today".into(),
+        Some(days @ 1..=NEAR) => format!("due in {days} d"),
+        _ => format!("due {date}"),
+    }
+}

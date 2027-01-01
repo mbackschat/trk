@@ -20,11 +20,32 @@ fn no_title() -> String {
 }
 
 impl App {
+    /// What can be selected here: the rows of this tab, also those that the search leaves out at the moment.
+    fn reach(&self) -> impl Iterator<Item = &Row> {
+        let shown = self.shown.as_deref();
+        let whole = shown.and_then(|shown| shown.whole(self.view));
+        let loose = shown
+            .filter(|_| self.view == View::Milestones)
+            .into_iter()
+            .flat_map(|shown| shown.milestones.iter().flat_map(|progress| &progress.open).chain(&shown.loose));
+        self.rows().into_iter().chain(whole.into_iter().flat_map(|page| &page.sections).flat_map(|section| &section.rows)).chain(loose)
+    }
+
+    pub(super) fn selectable(&self) -> std::collections::BTreeSet<u64> {
+        self.reach().map(|row| row.issue.number).collect()
+    }
+
+    /// How many of the selected ones the search leaves out.
+    pub fn out_of_sight(&self) -> usize {
+        let seen: std::collections::BTreeSet<u64> = self.rows().iter().map(|row| row.issue.number).collect();
+        self.selected.difference(&seen).count()
+    }
+
     /// What a key is about: on a page that issue, in a list the selected ones or else the chosen row.
     pub(super) fn meant(&self) -> Vec<Row> {
         let mut rows: Vec<Row> = Vec::new();
         if self.opened.is_empty() {
-            for row in self.rows().into_iter().filter(|row| self.selected.contains(&row.issue.number)) {
+            for row in self.reach().filter(|row| self.selected.contains(&row.issue.number)) {
                 // An issue can wait for several decisions and then has as many rows.
                 if rows.iter().all(|known| known.issue.number != row.issue.number) {
                     rows.push(row.clone());

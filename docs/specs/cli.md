@@ -156,7 +156,7 @@ One ID retains the full issue and `--json` object. With multiple IDs, text defau
 
 ### Issue links
 
-`trk ls --count` counts every match by state, whatever `--limit` says: `55: 54 Todo, 1 In Progress (5 more in Backlog: --state backlog)`.
+`trk ls --count` counts every match by state, whatever `--limit` says: `55: 54 Todo, 1 In Progress (5 more in Backlog: --state backlog)`. `--state open` chooses all that are not closed, with Backlog, and `--state closed` the others. A state of the project with such a name keeps its own meaning.
 
 `--sort FIELD` orders by [manual](issues.md#an-order-by-hand), number, title, state, priority, created, updated, closed, assignee or milestone, and `:desc` reverses it. Issues without a value come last both ways, and equal ones follow their numbers. Without it the order stays: workflow state, then the most recently closed, priority and age. `--ready` and `--waiting` keep their own order.
 
@@ -407,6 +407,7 @@ A rule covers only `trk` alone. With a pipe, as in `trk show 1 | head`, the whol
 | CL-62 | Help, replies, errors, guides and specifications use the word only for a [label group](README.md#terms), and always in full. |
 | CL-61 | A handover claims the next issue in the same change, by the queue and the labels of the finished claim. Without a claim it is stored all the same and says why. A lost reply leads to the same claim, and a repetition after a reply to none. |
 | CL-58 | Changes of two people to different places of a description are combined in the editor. Neighbouring lines and additions at one place need a decision. Replacing, adding, clearing and leaving out a part differ as documented, and a checkbox in a text marks no point. |
+| CL-83 | `--state open` and `--state closed` choose by whether an issue is closed, also with the states of the project, in lists, views and the search of `trk tui`. A state with such a name wins, the refusal of an unknown state names both, and no change accepts them as a state. |
 | AI-01 | What every session reads, and the replies of `trk new` for ideas and for issues with points, are not longer than before. The advice on whole plans is a section of at most 600 bytes, read only by whoever makes one. |
 | AI-02 | The advice for an issue without a point comes only to an agent, only for a planned issue, and with a command that works. |
 | AI-03 | `trk guide agents` prints what `trk init` prints. The check tells a current, an old and a changed copy apart and writes nothing. |

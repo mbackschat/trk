@@ -66,6 +66,7 @@ impl Field {
     fn words(self, shown: &Shown, value: &str) -> String {
         match self {
             _ if value == "none" => "none".into(),
+            Self::State if value == "open" || value == "closed" => format!("all that are {value}"),
             Self::Milestone => {
                 let found = shown.tracker.milestones.iter().find(|one| one.name() == value);
                 found.map_or_else(|| value.to_owned(), |one| format!("{value}  {}", one.title))

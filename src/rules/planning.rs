@@ -139,6 +139,11 @@ pub fn distance(date: &str, open: bool, today: &str) -> String {
     format!("due {date}{distance}")
 }
 
+/// The day from today on, negative if it is over. None if one of them is no date.
+pub fn days_until(date: &str, today: &str) -> Option<i64> {
+    Some(day(date)?.cast_signed() - day(today)?.cast_signed())
+}
+
 /// Still in time on the day itself.
 pub fn overdue(issue: &Issue, today: &str) -> bool {
     issue.is_open() && issue.due.as_deref().is_some_and(|due| due < today)
