@@ -55,7 +55,7 @@ const DAY: u64 = 86_400;
 
 pub fn stats(args: &Figures) -> Result<String, Exit> {
     let mut s = Session::open()?;
-    let from = s.context.now.since(&args.since).map_err(Exit::usage)?;
+    let from = s.since(&args.since)?;
     let age = s.refresh(Duration::from_secs(30))?;
     if args.json {
         super::issues::current(&age)?;

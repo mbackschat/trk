@@ -279,7 +279,7 @@ impl What {
             }
             Self::Cancel(state) => entry(tracker, issue, json!({"state": state, "comment": text})),
             // A length counts from the decision and not from the moment when it is sent.
-            Self::Later => match Time::now()?.until(text)? {
+            Self::Later => match Time::local_day(text).map_or_else(|| Time::now()?.until(text), |day| Ok(Some(day)))? {
                 Some(until) => entry(tracker, issue, json!({ "snooze": until.to_string() })),
                 None => return Err(format!("It needs a time. {} leaves it as it is", sign(Act::Close))),
             },

@@ -168,7 +168,7 @@ pub fn event(event: &Event, zone: Zone) -> String {
         format!("{what} {} → {}", words(&event.from), words(&event.to))
     } else if event.field == "snoozed" {
         // The one field whose values are instants.
-        let at = |value: &Value| value.as_str().and_then(|text| zone.local(text.parse().ok()?)).unwrap_or_else(|| plain(value));
+        let at = |value: &Value| value.as_str().and_then(|text| zone.for_people(text.parse().ok()?)).unwrap_or_else(|| plain(value));
         format!("{what} {} → {}", at(&event.from), at(&event.to))
     } else {
         format!("{what} {} → {}", plain(&event.from), plain(&event.to))
@@ -405,22 +405,22 @@ pub enum Zone {
     Utc,
     /// `trk tui`, which only a person has.
     Local,
-    /// A reply: the local time for a person at a terminal, else UTC.
+    /// A reply: the local time for a person at a terminal, else UTC in the short form with `Z`.
     Reader,
 }
 
 impl Zone {
-    /// None where UTC is written.
-    fn local(self, at: Time) -> Option<String> {
+    /// None for an agent or a pipe.
+    fn for_people(self, at: Time) -> Option<String> {
         match self {
-            Self::Utc => None,
-            Self::Local => at.local(),
-            Self::Reader => super::edit::is_person(None).then(|| at.local()).flatten(),
+            Self::Utc => Some(at.utc()),
+            Self::Local => Some(at.local()),
+            Self::Reader => super::edit::is_person(None).then(|| at.local()),
         }
     }
 
     pub fn moment(self, at: Time) -> String {
-        self.local(at).unwrap_or_else(|| at.to_string()[..16].replace('T', " ") + "Z")
+        self.for_people(at).unwrap_or_else(|| at.to_string()[..16].replace('T', " ") + "Z")
     }
 }
 
@@ -435,7 +435,7 @@ pub fn held_since(words: &str) -> String {
     let mut out = parts.next().unwrap_or_default().to_owned();
     for part in parts {
         out += "since ";
-        match part.get(..20).and_then(|at| Zone::Reader.local(at.parse().ok()?)) {
+        match part.get(..20).and_then(|at| Zone::Reader.for_people(at.parse().ok()?)) {
             Some(local) => out = out + &local + &part[20..],
             None => out += part,
         }

@@ -59,28 +59,48 @@ impl Time {
         Self(self.0 + seconds)
     }
 
-    /// The day and time of day in the zone of this computer, or of `TZ`, as `2027-01-01 14:05`, with the offset that held at this instant.
-    /// None if the system cannot say it.
-    pub(crate) fn local(self) -> Option<String> {
+    /// The instant as a person reads it, in the zone of this computer or of `TZ`, with the offset that held then: `2027-01-01 14:05`.
+    /// Without an offset `(UTC)` follows, because for a zone that it does not know the system silently takes UTC.
+    pub(crate) fn local(self) -> String {
         // POSIX does not make localtime_r read TZ, so tzset comes first. The libc crate declares it only for Windows (0.2.191).
         unsafe extern "C" {
             fn tzset();
         }
         static ZONE: Once = Once::new();
         // The type comes from localtime_r, because the libc crate marks the name time_t as deprecated for musl.
-        let seconds = self.0.try_into().ok()?;
+        let Ok(seconds) = self.0.try_into() else { return self.utc() };
         let mut parts = MaybeUninit::<libc::tm>::zeroed();
         // SAFETY: tzset takes nothing, and localtime_r fills the structure or returns null, which is checked. The program never changes its
         // environment, which both read.
         let parts = unsafe {
             ZONE.call_once(|| tzset());
             if libc::localtime_r(&raw const seconds, parts.as_mut_ptr()).is_null() {
-                return None;
+                return self.utc();
             }
             parts.assume_init()
         };
+        if parts.tm_gmtoff == 0 {
+            return self.utc();
+        }
         let (year, month) = (parts.tm_year + 1900, parts.tm_mon + 1);
-        Some(format!("{year:04}-{month:02}-{:02} {:02}:{:02}", parts.tm_mday, parts.tm_hour, parts.tm_min))
+        format!("{year:04}-{month:02}-{:02} {:02}:{:02}", parts.tm_mday, parts.tm_hour, parts.tm_min)
+    }
+
+    /// The same for a file that is read anywhere: `2027-01-01 13:05 (UTC)`.
+    pub(crate) fn utc(self) -> String {
+        self.to_string()[..16].replace('T', " ") + " (UTC)"
+    }
+
+    /// When a day such as `2027-01-31` begins for the person at this computer. None if the text is no day.
+    pub(crate) fn local_day(day: &str) -> Option<Self> {
+        let midnight: Self = format!("{day}T00:00:00Z").parse().ok()?;
+        // No zone is a whole day away from UTC. Searching for the first instant of the day also finds it where the clocks skip midnight.
+        let (mut before, mut at) = (midnight.0.saturating_sub(86_400), midnight.0 + 86_400);
+        while before < at {
+            let middle = before.midpoint(at);
+            if &Self(middle).local()[..10] < day { before = middle + 1 } else { at = middle }
+        }
+        Some(Self(at))
     }
 }
 

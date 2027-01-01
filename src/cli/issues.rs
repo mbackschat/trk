@@ -1869,7 +1869,7 @@ pub fn set(args: Set) -> Result<String, Exit> {
     edit.criteria = text(args.criteria, None)?.map(|t| t.lines().map(str::to_owned).collect());
     edit.remove_labels = args.not_label;
     edit.comment = text(args.comment, None)?;
-    edit.snooze = args.snooze;
+    edit.snooze = args.snooze.map(|text| super::edit::typed_day(&text).map_or(text, |day| day.to_string()));
     edit.snooze.as_deref().map(|text| s.context.now.until(text)).transpose().map_err(Exit::usage)?;
     edit.replace_labels = args.labels.map(|raw| if raw.is_empty() { vec![] } else { raw.split(',').map(str::to_owned).collect() });
     edit.not_blocks = s.numbers(&args.not_blocks)?;
@@ -2342,8 +2342,8 @@ impl<'a> Conditions<'a> {
             label: labels.resolve(tracker)?,
             parent: args.parent.as_ref().map(|id| s.number(id)).transpose()?,
             chosen: args.filter.resolve(s, tracker)?,
-            since: args.since.as_ref().map(|text| s.context.now.since(text)).transpose().map_err(Exit::usage)?,
-            unmoved: args.unmoved.as_ref().map(|text| s.context.now.since(text)).transpose().map_err(Exit::usage)?,
+            since: args.since.as_ref().map(|text| s.since(text)).transpose()?,
+            unmoved: args.unmoved.as_ref().map(|text| s.since(text)).transpose()?,
             until: args.due.as_ref().map(|when| planning::until(s, tracker, when)).transpose()?,
         })
     }

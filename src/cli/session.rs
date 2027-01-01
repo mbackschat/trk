@@ -158,6 +158,11 @@ impl Session {
         texts.iter().map(|t| self.number(t)).collect()
     }
 
+    /// The instant a period begins that was typed as a length or a day.
+    pub fn since(&self, text: &str) -> Result<rules::Time, Exit> {
+        super::edit::typed_day(text).map_or_else(|| self.context.now.since(text).map_err(Exit::usage), Ok)
+    }
+
     /// Syncs if the copy is older than `age`. If that fails and there is a copy, it returns a line that says how old the data is.
     pub fn refresh(&mut self, age: Duration) -> Result<String, Exit> {
         // A move closes the old place first. A copy that has seen this says nothing about the new one, however recent it is.

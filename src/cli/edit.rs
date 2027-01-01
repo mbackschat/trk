@@ -3,7 +3,7 @@
 use super::{Exit, document::Document, issues, session::Session, text};
 use crate::{
     project,
-    rules::{self, Description, Issue, Item},
+    rules::{self, Description, Issue, Item, Time},
     tracker::{Attempt, DraftRecovery},
 };
 use clap::Args;
@@ -189,6 +189,11 @@ fn read(path: &Path) -> Result<Option<String>, Exit> {
 /// `--editor` runs any program. An agent may be allowed to run trk outside its sandbox, and must not get out with everything else.
 pub fn is_person(editor: Option<&String>) -> bool {
     project::agent().is_none() && (editor.is_some() || std::io::stdin().is_terminal() && std::io::stdout().is_terminal())
+}
+
+/// A day that a person types begins at their midnight, as they read all times. For an agent or a pipe it is a day in UTC, which the rules know.
+pub fn typed_day(text: &str) -> Option<Time> {
+    is_person(None).then(|| Time::local_day(text)).flatten()
 }
 
 /// Opens the text and waits. Editors come with options, so a shell takes the command apart, as git does it.

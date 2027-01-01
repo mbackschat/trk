@@ -55,7 +55,7 @@ A project with several teams adds a queue for each, such as `Triage Web` and `Tr
 
 The same decision takes several IDs, and [`trk set-many`](edits.md) stores different ones together, each with its `state`, `duplicate_of`, `snooze` and `comment`, also with answers and new issues. The history says who decided what and when, and `trk undo` takes it back.
 
-What is put off leaves `--waiting`, `trk mine` and the problems until the time has come. A comment or another state brings it back at once, because there is something new to decide about. `trk ls --has snooze` finds all of them. A date begins at 00:00 UTC. Only what waits for a person can be put off: work for agents gets a blocker or goes back to Backlog.
+What is put off leaves `--waiting`, `trk mine` and the problems until the time has come. A comment or another state brings it back at once, because there is something new to decide about. `trk ls --has snooze` finds all of them. A date begins at [midnight of the person who types it](cli.md#for-a-person-at-a-terminal), from an agent or a file at 00:00 UTC. Only what waits for a person can be put off: work for agents gets a blocker or goes back to Backlog.
 
 What a project always decides the same way can be a [rule](triage.md) in a file, applied by one call.
 

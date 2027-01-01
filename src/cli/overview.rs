@@ -63,7 +63,7 @@ pub struct Status {
 fn problems(args: &Status) -> Result<String, Exit> {
     let mut s = Session::open()?;
     let scope = args.labels.scope()?;
-    let since = s.context.now.since(&args.silent).map_err(Exit::usage)?;
+    let since = s.since(&args.silent)?;
     let mut out = refresh(&mut s, args.fresh, args.json)?;
     let assignee = args.assignee.clone().map(|name| issues::member(&s, name));
     let (tracker, found) = s.snapshot(|tracker| {

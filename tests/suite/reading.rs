@@ -184,8 +184,10 @@ fn cl_77_a_person_at_a_terminal_reads_local_times_and_all_others_utc() {
     person(BERLIN, &["show", "2"], &["Created: 2026-07-15 14:00", "Put off until: 2030-07-15 12:00"]);
     person(BERLIN, &["show", "1", "--history"], &["snoozed none → 2030-01-15 11:00"]);
     person(BERLIN, &["show", "1", "2", "--history"], &["snoozed none → 2030-01-15 11:00", "snoozed none → 2030-07-15 12:00"]);
-    person(BERLIN, &["stats", "--since", "2026-01-10"], &["since 2026-01-10 01:00:"]);
-    person(BERLIN, &["stats", "--since", "2026-07-10"], &["since 2026-07-10 02:00:"]);
+    person(BERLIN, &["stats", "--since", "2026-01-10"], &["since 2026-01-10 00:00:"]);
+    person(BERLIN, &["stats", "--since", "2026-07-10"], &["since 2026-07-10 00:00:"]);
+    // On this day the clocks there went from midnight to one.
+    person("America/Sao_Paulo", &["stats", "--since", "2018-11-04"], &["since 2018-11-04 01:00:"]);
 
     // Since when an issue is held is said by the rules. It is now, so the zone is one that no computer has: 5:45 ahead of UTC.
     claude.ok(&["new", "Held", "--state", "todo", "--description", "d"]);
@@ -204,10 +206,10 @@ fn cl_77_a_person_at_a_terminal_reads_local_times_and_all_others_utc() {
     for (arguments, stored) in [
         (&["show", "1", "--json", "created,snoozed"][..], r#""snoozed":"2030-01-15T10:00:00Z""#),
         (&["impact", "3", "--json"], &format!("since {started}")),
-        (&["show", "1", "--markdown", "--history"], "| Put off until | 2030-01-15 10:00Z |"),
-        (&["show", "1", "--markdown", "--history"], "snoozed none → 2030-01-15T10:00:00Z"),
-        (&export("md"), "| Created | 2026-07-15 12:00Z |"),
-        (&export("html"), "<dd>2026-07-15 12:00Z</dd>"),
+        (&["show", "1", "--markdown", "--history"], "| Put off until | 2030-01-15 10:00 (UTC) |"),
+        (&["show", "1", "--markdown", "--history"], "snoozed none → 2030-01-15 10:00 (UTC)"),
+        (&export("md"), "| Created | 2026-07-15 12:00 (UTC) |"),
+        (&export("html"), "<dd>2026-07-15 12:00 (UTC)</dd>"),
         (&["ls", "--all", "--export", "csv"], "2026-07-15T12:00:00Z"),
         (&["ls", "--all", "--export", "json"], "\"created\": \"2026-07-15T12:00:00Z\""),
     ] {
@@ -223,5 +225,37 @@ fn cl_77_a_person_at_a_terminal_reads_local_times_and_all_others_utc() {
         }
         let refused = read(desk, BERLIN, &["impact", "3"]);
         assert!(refused.contains(&format!("since {started}")), "{refused}");
+    }
+
+    // A terminal in UTC says so, and with an unknown zone the system falls back to it.
+    for zone in ["UTC", "Nowhere/Town"] {
+        person(zone, &["show", "1", "--history"], &["Created: 2026-01-15 23:30 (UTC)", "snoozed none → 2030-01-15 10:00 (UTC)"]);
+        person(zone, &["impact", "3"], &[&format!("since {} (UTC)", started.to_string()[..16].replace('T', " "))]);
+    }
+}
+
+#[test]
+fn cl_78_a_day_typed_by_a_person_at_a_terminal_begins_at_their_midnight() {
+    const BERLIN: &str = "Europe/Berlin";
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    let table = "id,title,status,created\n1,Before,Needs attention,2026-07-14T21:59:00Z\n2,After,Needs attention,2026-07-14T22:00:00Z\n";
+    fs::write(anna.folder.join("old.csv"), table).unwrap();
+    anna.ok(&["import", "old.csv", "--from", "csv", "--map", r#"{"name": "old"}"#]);
+    let snoozed = || anna.ok(&["show", "1", "--json", "snoozed"]);
+
+    at_terminal(&anna, BERLIN, &["set", "1", "--snooze", "2030-07-15"]);
+    assert!(snoozed().contains("2030-07-14T22:00:00Z"), "{}", snoozed());
+    piped(&anna, BERLIN, &["set", "1", "--snooze", "2030-07-16"]);
+    assert!(snoozed().contains("2030-07-16T00:00:00Z"), "{}", snoozed());
+    // A time with its zone is what it says.
+    at_terminal(&anna, BERLIN, &["set", "1", "--snooze", "2030-07-17T00:00:00Z"]);
+    assert!(snoozed().contains("2030-07-17T00:00:00Z"), "{}", snoozed());
+
+    // One was created a minute before the day begins in Berlin and one as it begins. Both lie before it in UTC.
+    let figures = ["stats", "--since", "2026-07-15"];
+    assert!(at_terminal(&anna, BERLIN, &figures).contains(": 1 created"), "{}", at_terminal(&anna, BERLIN, &figures));
+    for read in [piped(&anna, BERLIN, &figures), at_terminal(&claude, BERLIN, &figures)] {
+        assert!(read.contains("since 2026-07-15 00:00Z: 0 created"), "{read}");
     }
 }

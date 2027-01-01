@@ -58,7 +58,7 @@ fn xp_02_the_same_bytes_and_texts_that_stay_texts() {
     let markdown = anna.ok(&["show", "1", "--export", "md"]);
     let (_, after) = markdown.split_once("open\n").unwrap();
     assert!(after.starts_with("```\n") && after.contains("\n## Done when\n") && markdown.contains("\n### Not a heading"), "{markdown}");
-    assert!(markdown.contains("Z") && markdown.contains("From `trk show 1`"), "{markdown}");
+    assert!(markdown.contains(" (UTC)") && markdown.contains("From `trk show 1`"), "{markdown}");
     for kind in ["json", "csv", "md"] {
         let file = format!("again.{kind}");
         anna.ok(&["show", "1", "--export", &file]);

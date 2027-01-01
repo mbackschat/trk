@@ -2058,7 +2058,7 @@ fn ui_22_a_person_at_a_terminal_reads_an_issue_with_headings_and_an_agent_the_sh
 /// Taking back is the one place where the screen writes a time of day. The time is that of now, so the zone is one that no computer has:
 /// 5:45 ahead of UTC.
 #[test]
-fn ui_23_the_screen_names_the_local_time_of_what_it_takes_back() {
+fn ui_23_the_screen_has_the_local_time_for_what_it_takes_back_and_for_a_day_that_is_typed() {
     let (world, claude) = World::new("sqlite");
     let anna = world.joins(&claude, "anna", "");
     anna.ok(&["new", "Export", "--state", "todo"]);
@@ -2076,6 +2076,19 @@ fn ui_23_the_screen_names_the_local_time_of_what_it_takes_back() {
     screen.until("closed", |text| !text.contains("Take back"));
     screen.press("q");
     assert!(screen.ends().success());
+
+    // The same zone for a day that is typed.
+    anna.ok(&["new", "Wait", "--state", "needs-attention"]);
+    let mut screen = terminal::Terminal::start(&anna, (120, 40), &[("SSH_CONNECTION", "test"), ("TZ", "XXX-05:45")]);
+    screen.until("what waits", |text| text.contains("Wait"));
+    screen.press("slater\r");
+    screen.until("the question", |text| words(text).contains("come back?"));
+    screen.press("\u{15}2030-07-15\r");
+    screen.until("the decision", |text| !words(text).contains("come back?"));
+    screen.press("q");
+    assert!(screen.ends().success());
+    let snoozed = anna.ok(&["show", "2", "--json", "snoozed"]);
+    assert!(snoozed.contains("2030-07-14T18:15:00Z"), "{snoozed}");
 }
 
 /// Everything that describes one thing has the same form as an issue. The owner asked for all commands, not only `trk show` (2026-12-31).

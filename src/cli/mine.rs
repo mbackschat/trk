@@ -60,7 +60,7 @@ pub struct Follow {
 impl Mine {
     pub fn run(&self) -> Result<String, Exit> {
         let mut s = Session::open()?;
-        let since = self.since.as_ref().map(|text| s.context.now.since(text)).transpose().map_err(Exit::usage)?;
+        let since = self.since.as_ref().map(|text| s.since(text)).transpose()?;
         let age = s.refresh(if self.fresh { Duration::ZERO } else { READ })?;
         if self.json {
             current(&age)?;
