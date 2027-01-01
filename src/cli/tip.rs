@@ -24,7 +24,14 @@ pub fn tip(error: &clap::Error) -> Tip {
         Some(ContextValue::String(typed)) if error.kind() == ErrorKind::UnknownArgument && typed.starts_with("--") => typed,
         _ => return Tip::Theirs,
     };
-    let options = options(&error.to_string());
+    let text = error.to_string();
+    let usage = text.lines().find_map(|line| line.strip_prefix("Usage: trk ")).unwrap_or_default();
+    let mut command = Arguments::command();
+    for word in usage.split(' ') {
+        let Some(next) = command.find_subcommand(word) else { break };
+        command = next.clone();
+    }
+    let options = options(&command);
     match advice(typed, &options) {
         Some(shown) => Tip::Ours(format!("  tip: use '--{shown}'")),
         None if error.get(ContextKind::SuggestedArg).is_some() => Tip::None,
@@ -37,7 +44,11 @@ fn advice<'a>(typed: &str, options: &'a [(Name, String)]) -> Option<&'a str> {
     let (whole, thing) = (typed.whole.as_str(), typed.thing.as_str());
     let misspelled = options.iter().filter_map(|(name, shown)| {
         let (apart, length) = (distance(whole, &name.whole), whole.len().max(name.whole.len()));
-        (length > 3 && apart <= (length / 5).max(1) && (typed.adds == name.adds || typed.adds.is_none() || name.adds.is_none())).then_some((apart, shown))
+        // `--nomilestone` is no mistake in `--milestone`, nor `--set-blocks` one in `--not-blocks`.
+        let refuses = whole.strip_suffix(name.whole.as_str()).is_some_and(|verb| verb == "un" || AWAY.contains(&verb));
+        let most = if typed.adds == name.adds { (length / 5).max(1) } else { 1 };
+        let is_open = typed.adds == name.adds || typed.adds.is_none() || name.adds.is_none();
+        (length > 3 && apart <= most && is_open && !refuses).then_some((apart, shown))
     });
     // `--criterion` adds a point and `--criteria` replaces them all, so an option that names its direction comes first.
     let same = options.iter().filter_map(|(name, shown)| {
@@ -52,7 +63,8 @@ fn advice<'a>(typed: &str, options: &'a [(Name, String)]) -> Option<&'a str> {
     let shortened = shortest.filter(|(short, _)| begun().all(|(name, _)| name.whole.starts_with(&short.whole))).map(|(_, shown)| shown);
     let extended = options.iter().filter(|(name, _)| {
         let more = whole.strip_prefix(name.whole.as_str()).and_then(|rest| rest.strip_prefix('-'));
-        more.is_some_and(|rest| !rest.split('-').any(|word| AWAY.contains(&word)))
+        // `trk next --not` takes issues, so `--not-take-over` does not mean it.
+        !AWAY.contains(&name.whole.as_str()) && more.is_some_and(|rest| !rest.split('-').any(|word| AWAY.contains(&word)))
     });
     shortened
         .or_else(|| misspelled.min_by_key(|(apart, _)| *apart).map(|(_, shown)| shown))
@@ -63,13 +75,7 @@ fn advice<'a>(typed: &str, options: &'a [(Name, String)]) -> Option<&'a str> {
 }
 
 /// Every name of an option of this command, also a hidden one, with the name that the help shows.
-fn options(text: &str) -> Vec<(Name, String)> {
-    let mut command = Arguments::command();
-    let usage = text.lines().find_map(|line| line.strip_prefix("Usage: trk ")).unwrap_or_default();
-    for word in usage.split(' ') {
-        let Some(next) = command.find_subcommand(word) else { break };
-        command = next.clone();
-    }
+fn options(command: &clap::Command) -> Vec<(Name, String)> {
     let names = command.get_arguments().filter(|option| !option.is_hide_set()).filter_map(|option| {
         let shown = option.get_long()?.to_owned();
         let all = option.get_all_aliases().unwrap_or_default().into_iter().map(str::to_owned).chain([shown.clone()]);
@@ -122,4 +128,32 @@ fn distance(a: &str, b: &str) -> usize {
         }
     }
     table[a.len()][b.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two reviews and a trial found opposite tips one by one (2027-01-01), so this asks for all options of all commands.
+    #[test]
+    fn cl_76_no_name_that_takes_away_leads_to_an_option_that_does_not() {
+        let mut asked = 0;
+        for command in Arguments::command().get_subcommands() {
+            let options = options(command);
+            for (name, _) in options.iter().filter(|(name, _)| name.adds != Some(false)) {
+                for verb in ["un", "no", "not", "rm", "del", "clear", "remove", "no-", "not-", "rm-", "clear-", "detach-", "without-", "remov-"] {
+                    let typed = format!("--{verb}{}", name.whole);
+                    if options.iter().any(|(known, _)| typed[2..] == known.whole) {
+                        continue;
+                    }
+                    asked += 1;
+                    let takes_away = |shown: &str| Name::of(shown, |_| true).adds == Some(false) || shown.starts_with("remove");
+                    assert!(advice(&typed, &options).is_none_or(takes_away), "{} {typed}: {:?}", command.get_name(), advice(&typed, &options));
+                }
+                let set = format!("--set-{}", name.whole);
+                assert!(advice(&set, &options).is_none_or(|shown| !shown.starts_with("not-")), "{} {set}", command.get_name());
+            }
+        }
+        assert!(asked > 1000, "{asked}");
+    }
 }
