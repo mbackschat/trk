@@ -215,7 +215,7 @@ fn ui_01_texts_arrive_as_blocks() {
 }
 
 /// The program in a terminal of its own, which a test can read.
-mod terminal {
+pub(super) mod terminal {
     use crate::cli::Desk;
     use std::{
         fs::File,
@@ -225,7 +225,10 @@ mod terminal {
             unix::process::CommandExt,
         },
         process::{Child, ExitStatus},
-        sync::{Arc, Mutex},
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicBool, Ordering},
+        },
         thread,
         time::{Duration, Instant},
     };
@@ -234,6 +237,8 @@ mod terminal {
         pub child: Child,
         keyboard: File,
         seen: Arc<Mutex<Vec<u8>>>,
+        /// Set once everything that the program has printed has been read.
+        read: Arc<AtomicBool>,
         size: (u16, u16),
         /// Our side, which still tells the settings when the program and its side have gone.
         settings: OwnedFd,
@@ -290,18 +295,27 @@ mod terminal {
             }
             let child = command.spawn().unwrap();
             let seen = Arc::new(Mutex::new(Vec::new()));
-            let (mut screen, bytes) = (outside.try_clone().unwrap(), seen.clone());
+            let read = Arc::new(AtomicBool::new(false));
+            let (mut screen, bytes, end) = (outside.try_clone().unwrap(), seen.clone(), read.clone());
             thread::spawn(move || {
                 let mut part = [0; 4096];
                 while let Ok(n @ 1..) = screen.read(&mut part) {
                     bytes.lock().unwrap().extend_from_slice(&part[..n]);
                 }
+                end.store(true, Ordering::SeqCst);
             });
-            Self { child, settings: outside.try_clone().unwrap().into(), keyboard: outside, seen, size: (columns, rows) }
+            Self { child, settings: outside.try_clone().unwrap().into(), keyboard: outside, seen, read, size: (columns, rows) }
         }
 
         pub fn bytes(&self) -> Vec<u8> {
             self.seen.lock().unwrap().clone()
+        }
+
+        /// Everything that a program printed until it ended, with the line ends of a pipe.
+        pub fn printed(&mut self) -> String {
+            self.ends();
+            self.until("the end of the output", |_| self.read.load(Ordering::SeqCst));
+            String::from_utf8(self.bytes()).unwrap().replace("\r\n", "\n")
         }
 
         fn parsed(&self) -> vt100::Parser {
@@ -2039,6 +2053,29 @@ fn ui_22_a_person_at_a_terminal_reads_an_issue_with_headings_and_an_agent_the_sh
     let agent = show(&anna, &[("TRK_AGENT", "claude")]).1.replace("\r\n", "\n");
     assert!(short.contains("done when: [x]1 EUR is shown") && !short.contains("Description:"), "{short}");
     assert_eq!(agent.lines().next(), short.lines().next());
+}
+
+/// Taking back is the one place where the screen writes a time of day. The time is that of now, so the zone is one that no computer has:
+/// 5:45 ahead of UTC.
+#[test]
+fn ui_23_the_screen_names_the_local_time_of_what_it_takes_back() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["new", "Export", "--state", "todo"]);
+    anna.ok(&["set", "1", "--priority", "high"]);
+    let history: Value = serde_json::from_str(&anna.ok(&["show", "1", "--json", "history"])).unwrap();
+    let at: Time = history["history"].as_array().unwrap().last().unwrap()["at"].as_str().unwrap().parse().unwrap();
+    let local = at.plus(5 * 3600 + 45 * 60).to_string()[..16].replace('T', " ");
+    let mut screen = terminal::Terminal::start(&anna, (120, 40), &[("SSH_CONNECTION", "test"), ("TZ", "XXX-05:45")]);
+    screen.until("the tracker", |text| text.contains("trk · PAY") && !text.lines().next().unwrap().contains('…'));
+    screen.press("3u");
+    // The words are broken inside the frame of the dialog.
+    let words = |text: &str| text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    screen.until(&format!("the change of {local}"), |text| words(text).contains(&format!("priority of {local}? It is")));
+    screen.press("\u{1b}");
+    screen.until("closed", |text| !text.contains("Take back"));
+    screen.press("q");
+    assert!(screen.ends().success());
 }
 
 /// Everything that describes one thing has the same form as an issue. The owner asked for all commands, not only `trk show` (2026-12-31).

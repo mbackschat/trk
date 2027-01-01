@@ -1,6 +1,12 @@
 //! Output for people and for other programs. IDs refer to `docs/specs/cli.md`.
 
-use crate::cli::World;
+use crate::{
+    cli::{Desk, World},
+    screen::terminal::Terminal,
+};
+use serde_json::Value;
+use std::fs;
+use trk::rules::Time;
 
 /// The lines that a Markdown reader takes for headings, code blocks aside.
 fn headings(text: &str) -> Vec<&str> {
@@ -138,4 +144,84 @@ fn cl_15_json_has_every_field_that_was_asked_for() {
     }
     assert_eq!(found["progress"], serde_json::json!({ "plan": [], "notes": [], "next": "" }));
     assert_eq!((&found["batch"], &found["description"], &found["parent"]), (&false.into(), &"".into(), &serde_json::Value::Null));
+}
+
+/// What a command prints at a terminal of its own, in this zone. Wide, so that a reply for a program is not broken.
+fn at_terminal(desk: &Desk, zone: &str, arguments: &[&str]) -> String {
+    Terminal::with(desk, arguments, (200, 300), &[("TZ", zone)]).printed()
+}
+
+/// The same into a pipe.
+fn piped(desk: &Desk, zone: &str, arguments: &[&str]) -> String {
+    String::from_utf8(desk.command(arguments).env("TZ", zone).output().unwrap().stdout).unwrap()
+}
+
+#[test]
+fn cl_77_a_person_at_a_terminal_reads_local_times_and_all_others_utc() {
+    const BERLIN: &str = "Europe/Berlin";
+    // A time of day with a Z behind it, in any of its forms.
+    let utc = |text: &str| text.as_bytes().windows(2).any(|pair| pair[0].is_ascii_digit() && pair[1] == b'Z');
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    // An import sets the instants of creation, so that one lies in winter and one in summer.
+    let table = "id,title,status,created\n1,Winter,Needs attention,2026-01-15T23:30:00Z\n2,Summer,Needs attention,2026-07-15T12:00:00Z\n";
+    fs::write(anna.folder.join("old.csv"), table).unwrap();
+    anna.ok(&["import", "old.csv", "--from", "csv", "--map", r#"{"name": "old"}"#]);
+    anna.ok(&["set", "1", "--snooze", "2030-01-15T10:00:00Z"]);
+    anna.ok(&["set", "2", "--snooze", "2030-07-15T10:00:00Z"]);
+
+    let person = |zone: &str, arguments: &[&str], parts: &[&str]| {
+        let mut terminal = Terminal::with(&anna, arguments, (200, 300), &[("TZ", zone), ("NO_COLOR", "1")]);
+        terminal.printed();
+        // Long lines are broken between words.
+        let text = terminal.text().split_whitespace().collect::<Vec<_>>().join(" ");
+        for part in parts {
+            assert!(text.contains(part), "{arguments:?}: {part} is missing in:\n{}", terminal.text());
+        }
+        assert!(!utc(&text), "{arguments:?} has a time in UTC:\n{}", terminal.text());
+    };
+    person(BERLIN, &["show", "1"], &["Created: 2026-01-16 00:30", "Put off until: 2030-01-15 11:00"]);
+    person(BERLIN, &["show", "2"], &["Created: 2026-07-15 14:00", "Put off until: 2030-07-15 12:00"]);
+    person(BERLIN, &["show", "1", "--history"], &["snoozed none → 2030-01-15 11:00"]);
+    person(BERLIN, &["show", "1", "2", "--history"], &["snoozed none → 2030-01-15 11:00", "snoozed none → 2030-07-15 12:00"]);
+    person(BERLIN, &["stats", "--since", "2026-01-10"], &["since 2026-01-10 01:00:"]);
+    person(BERLIN, &["stats", "--since", "2026-07-10"], &["since 2026-07-10 02:00:"]);
+
+    // Since when an issue is held is said by the rules. It is now, so the zone is one that no computer has: 5:45 ahead of UTC.
+    claude.ok(&["new", "Held", "--state", "todo", "--description", "d"]);
+    // With a session, so that the person in the same clone is somebody else.
+    assert!(claude.command(&["next", "3"]).env("TRK_SESSION", "one").output().unwrap().status.success());
+    assert!(claude.command(&["ask", "3", "Up or down?"]).env("TRK_SESSION", "one").output().unwrap().status.success());
+    let runs: Value = serde_json::from_str(&anna.ok(&["show", "3", "--json", "runs"])).unwrap();
+    let started: Time = runs["runs"][0]["started"].as_str().unwrap().parse().unwrap();
+    let since = format!("since {}. trk next", started.plus(5 * 3600 + 45 * 60).to_string()[..16].replace('T', " "));
+    person("XXX-05:45", &["next", "3"], &[&since]);
+    person("XXX-05:45", &["next", "3", "2"], &[&since]);
+    person("XXX-05:45", &["impact", "3"], &[&since]);
+
+    // What is kept or read by programs is the same for a person at a terminal as in a pipe, and in UTC.
+    let export = |kind| ["ls", "--all", "--export", kind, "--with", "history,questions"];
+    for (arguments, stored) in [
+        (&["show", "1", "--json", "created,snoozed"][..], r#""snoozed":"2030-01-15T10:00:00Z""#),
+        (&["impact", "3", "--json"], &format!("since {started}")),
+        (&["show", "1", "--markdown", "--history"], "| Put off until | 2030-01-15 10:00Z |"),
+        (&["show", "1", "--markdown", "--history"], "snoozed none → 2030-01-15T10:00:00Z"),
+        (&export("md"), "| Created | 2026-07-15 12:00Z |"),
+        (&export("html"), "<dd>2026-07-15 12:00Z</dd>"),
+        (&["ls", "--all", "--export", "csv"], "2026-07-15T12:00:00Z"),
+        (&["ls", "--all", "--export", "json"], "\"created\": \"2026-07-15T12:00:00Z\""),
+    ] {
+        let kept = piped(&anna, BERLIN, arguments);
+        assert!(kept.contains(stored), "{arguments:?}: {stored} is missing in:\n{kept}");
+        assert_eq!(at_terminal(&anna, BERLIN, arguments), kept, "{arguments:?}");
+    }
+    // A pipe and an agent, also at a terminal, read the short forms as before.
+    for (desk, read) in [(&anna, piped as fn(&Desk, &str, &[&str]) -> String), (&claude, piped), (&claude, at_terminal)] {
+        let text = read(desk, BERLIN, &["show", "1", "--history"]);
+        for part in ["put off until 2030-01-15 10:00Z", "snoozed none → 2030-01-15T10:00:00Z"] {
+            assert!(text.contains(part), "{part} is missing in:\n{text}");
+        }
+        let refused = read(desk, BERLIN, &["impact", "3"]);
+        assert!(refused.contains(&format!("since {started}")), "{refused}");
+    }
 }

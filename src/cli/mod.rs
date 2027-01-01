@@ -325,7 +325,7 @@ impl From<std::io::Error> for Exit {
 
 impl From<crate::rules::Refusal> for Exit {
     fn from(refusal: crate::rules::Refusal) -> Self {
-        refusal.reason.into()
+        show::held_since(&refusal.reason).into()
     }
 }
 

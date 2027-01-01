@@ -1,12 +1,17 @@
 //! `--export status.html`, `docs/specs/export.md#page`: one page for people without the tracker. The texts in it come from anybody, so each one is
 //! escaped where it enters, and the browser is told to run and fetch nothing.
 
-use super::show;
+use super::show::{self, Zone};
 use crate::{
-    rules::{self, Attachment, Issue, Item, Sprint, Tracker},
+    rules::{self, Attachment, Issue, Item, Sprint, Time, Tracker},
     work::{self, Block, Span},
 };
 use std::collections::BTreeSet;
+
+/// A page is a file for others, so its times are UTC, whoever makes it.
+fn utc(at: Time) -> String {
+    Zone::Utc.moment(at)
+}
 
 pub(super) const START: &str = "<!DOCTYPE html>\n<!-- trk-export-1 -->\n";
 const HEAD: &str = "<html lang=\"en\">
@@ -187,7 +192,7 @@ fn path(text: &str) -> String {
 impl Page<'_> {
     pub(super) fn write(&self, place: impl Fn(&Issue, &Attachment) -> Option<String>) -> String {
         let title = format!("{} of {}", super::count(self.issues.len(), "issue"), escape(&self.tracker.key));
-        let newest = self.issues.iter().map(|issue| issue.updated).max().map(show::moment).unwrap_or_default();
+        let newest = self.issues.iter().map(|issue| issue.updated).max().map(utc).unwrap_or_default();
         let mut out =
             format!("{START}{HEAD}<title>{title}</title>\n{STYLE}</head>\n<body>\n<header>\n<h1>{title}</h1>\n<p>Last changed {newest}. Times are UTC.</p>\n");
         out.extend(self.remarks.iter().map(|remark| format!("<p>{}</p>\n", escape(remark))));
@@ -306,9 +311,9 @@ impl Page<'_> {
             ("Relations", self.relations(issue)),
             ("Attachments", files.collect::<Vec<_>>().join(", ")),
             ("Links", links.collect::<Vec<_>>().join(", ")),
-            ("Created", show::moment(issue.created)),
-            ("Changed", show::moment(issue.updated)),
-            ("Closed", issue.completed.or(issue.canceled).map(show::moment).unwrap_or_default()),
+            ("Created", utc(issue.created)),
+            ("Changed", utc(issue.updated)),
+            ("Closed", issue.completed.or(issue.canceled).map(utc).unwrap_or_default()),
         ]
         .into_iter()
         .filter(|(_, value)| !value.is_empty())
@@ -322,18 +327,18 @@ impl Page<'_> {
         let asked = issue.questions().iter().enumerate().filter(|_| self.questions);
         let questions = asked.map(|(i, question)| {
             let kind = if question.blocking { "blocking" } else { "advisory" };
-            let asked = quote(&format!("Q{} {kind}, {} {}", i + 1, show::moment(question.at), question.by), &question.text);
-            let answer = question.answers.last().map(|a| quote(&format!("Answer to Q{}, {} {}", i + 1, show::moment(a.at), a.by), &a.text));
+            let asked = quote(&format!("Q{} {kind}, {} {}", i + 1, utc(question.at), question.by), &question.text);
+            let answer = question.answers.last().map(|a| quote(&format!("Answer to Q{}, {} {}", i + 1, utc(a.at), a.by), &a.text));
             asked + &answer.unwrap_or_default()
         });
-        let events = issue.history.iter().filter(|_| self.history).map(|event| escape(&show::event(event)));
+        let events = issue.history.iter().filter(|_| self.history).map(|event| escape(&show::event(event, Zone::Utc)));
         for (name, text) in [
             ("Done when", checklist(&issue.criteria)),
             ("Parts", list(self.issues.iter().filter(|other| other.parent == Some(issue.number)).map(part))),
             ("Plan", checklist(&progress.plan) + &next),
             ("Notes", list(progress.notes.iter().map(|note| text(note, 4)))),
             ("Questions", questions.collect()),
-            ("Comments", issue.said().iter().map(|said| quote(&show::author(said), said.text)).collect()),
+            ("Comments", issue.said().iter().map(|said| quote(&show::author(said, Zone::Utc), said.text)).collect()),
             ("History", list(events)),
         ] {
             if !text.is_empty() {

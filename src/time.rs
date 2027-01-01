@@ -1,7 +1,9 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 use std::{
     fmt,
+    mem::MaybeUninit,
     str::FromStr,
+    sync::Once,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -55,6 +57,30 @@ impl Time {
 
     pub fn plus(self, seconds: u64) -> Self {
         Self(self.0 + seconds)
+    }
+
+    /// The day and time of day in the zone of this computer, or of `TZ`, as `2027-01-01 14:05`, with the offset that held at this instant.
+    /// None if the system cannot say it.
+    pub(crate) fn local(self) -> Option<String> {
+        // POSIX does not make localtime_r read TZ, so tzset comes first. The libc crate declares it only for Windows (0.2.191).
+        unsafe extern "C" {
+            fn tzset();
+        }
+        static ZONE: Once = Once::new();
+        // The type comes from localtime_r, because the libc crate marks the name time_t as deprecated for musl.
+        let seconds = self.0.try_into().ok()?;
+        let mut parts = MaybeUninit::<libc::tm>::zeroed();
+        // SAFETY: tzset takes nothing, and localtime_r fills the structure or returns null, which is checked. The program never changes its
+        // environment, which both read.
+        let parts = unsafe {
+            ZONE.call_once(|| tzset());
+            if libc::localtime_r(&raw const seconds, parts.as_mut_ptr()).is_null() {
+                return None;
+            }
+            parts.assume_init()
+        };
+        let (year, month) = (parts.tm_year + 1900, parts.tm_mon + 1);
+        Some(format!("{year:04}-{month:02}-{:02} {:02}:{:02}", parts.tm_mday, parts.tm_hour, parts.tm_min))
     }
 }
 

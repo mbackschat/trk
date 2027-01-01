@@ -136,3 +136,4 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-20 | The practice of the [guide](../guides/screen.md#practice) works as it is written: its commands build the tracker, and its keys show what the table says. |
 | UI-21 | If a key gets another meaning, each line of the guide and of this page that names it is reported, and so is a key that the table does not know. No message of the program has a key written by hand. |
 | UI-22 | `trk show ID` at a terminal names each part of the issue, in the order what it is, what must be true and what was said. A text cannot steer the terminal. The other commands that describe one thing do the same. An agent gets the [compact form](cli.md#for-a-person-at-a-terminal), also in a terminal. |
+| UI-23 | A time of day on the screen is [local time](cli.md#for-a-person-at-a-terminal): what taking back would undo is named without `Z`, in the zone that `TZ` names. |

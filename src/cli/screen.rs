@@ -251,7 +251,7 @@ impl Source for Commands {
                 Decision::Refuse(refusal) => Err(Exit::from(refusal.reason)),
                 Decision::Change(_, undone) | Decision::Nothing(undone) => {
                     let one = undone.first().ok_or("there is nothing to take back")?;
-                    Ok((one.change, format!("{} of {}", one.fields.join(", "), super::show::moment(one.change.0))))
+                    Ok((one.change, format!("{} of {}", one.fields.join(", "), super::show::Zone::Local.moment(one.change.0))))
                 }
             }
         };

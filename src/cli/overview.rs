@@ -237,7 +237,7 @@ fn impact_for_a_person(s: &Session, reader: &reading::Reader, tracker: &Tracker,
         numbers.iter().map(|n| Ok(s.known(*n)?.map_or_else(|| (tracker.name(*n), String::new()), |issue| reading::row(tracker, &issue)))).collect()
     };
     let indirect: Vec<_> = report.downstream.iter().copied().filter(|n| !report.blocks.contains(n)).collect();
-    let mut facts = vec![("Now", report.reason.clone().unwrap_or_else(|| "ready to be claimed".into()))];
+    let mut facts = vec![("Now", report.reason.as_deref().map_or_else(|| "ready to be claimed".into(), super::show::held_since))];
     if report.downstream.is_empty() {
         facts.push(("Afterwards", "nothing waits for it".into()));
     }

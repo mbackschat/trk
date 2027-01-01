@@ -46,7 +46,7 @@ impl Reader {
 
     pub fn issue(&self, tracker: &Tracker, issue: &Issue, around: &Around, history: bool, others: impl Fn(u64) -> Option<Issue>) -> String {
         let theme = self.theme;
-        let mut lines = self.top(&format!("{}  {}", tracker.name(issue.number), issue.title), &markdown::facts(tracker, issue));
+        let mut lines = self.top(&format!("{}  {}", tracker.name(issue.number), issue.title), &markdown::facts(tracker, issue, show::Zone::Reader));
         if !issue.description.trim().is_empty() {
             self.heading(&mut lines, "Description");
             self.text(&mut lines, &issue.description);
@@ -110,7 +110,7 @@ impl Reader {
         }
         if history {
             self.heading(&mut lines, "History");
-            issue.history.iter().for_each(|event| self.entry(&mut lines, &format!("{INDENT}- "), &show::event(event), Style::new()));
+            issue.history.iter().for_each(|event| self.entry(&mut lines, &format!("{INDENT}- "), &show::event(event, show::Zone::Reader), Style::new()));
         }
         self.painted(&lines)
     }
@@ -178,7 +178,7 @@ impl Reader {
     }
 
     fn comment(&self, lines: &mut Vec<Line<'static>>, issue: &Issue, comment: &rules::Said) {
-        self.entry(lines, INDENT, &show::author(comment), self.theme.quiet());
+        self.entry(lines, INDENT, &show::author(comment, show::Zone::Reader), self.theme.quiet());
         self.text(lines, comment.text);
         let given = show::reactions(issue, Some(comment.id));
         if !given.is_empty() {

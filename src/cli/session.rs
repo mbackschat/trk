@@ -561,13 +561,14 @@ impl Session {
     }
 
     /// The decision carries the exact correction, even if sharing a queued note has already advanced the copy.
-    pub fn refusal(&self, refusal: rules::Refusal) -> Exit {
+    pub fn refusal(&self, mut refusal: rules::Refusal) -> Exit {
         use rules::Correction;
-        if refusal.shown.is_empty() {
-            return refusal.reason.into();
+        let shown = std::mem::take(&mut refusal.shown);
+        let mut error = Exit::from(refusal);
+        if shown.is_empty() {
+            return error;
         }
-        let fields = refusal
-            .shown
+        let fields = shown
             .into_iter()
             .filter_map(|correction| {
                 Some(match correction {
@@ -581,7 +582,6 @@ impl Session {
                 })
             })
             .collect();
-        let mut error: Exit = refusal.reason.into();
         error.notice = Some(Notice::Seen { folder: self.folder.clone(), reader: self.reader(), fields });
         error
     }

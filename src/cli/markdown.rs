@@ -120,7 +120,8 @@ pub fn list(tracker: &Tracker, issues: &[Issue]) -> String {
 }
 
 /// What is known about it in a word or two, without what does not apply.
-pub fn facts(tracker: &Tracker, issue: &Issue) -> Vec<(&'static str, String)> {
+pub fn facts(tracker: &Tracker, issue: &Issue, zone: show::Zone) -> Vec<(&'static str, String)> {
+    let moment = |at| zone.moment(at);
     let mut facts = vec![("State", tracker.state_name(&issue.state).to_owned()), ("Priority", show::priority_name(issue).to_owned())];
     facts.push(("Lead", issue.lead.clone().unwrap_or_default()));
     facts.push(("Assignee", issue.assignee.clone().unwrap_or_default()));
@@ -131,21 +132,21 @@ pub fn facts(tracker: &Tracker, issue: &Issue) -> Vec<(&'static str, String)> {
     facts.push(("Project", tracker.project_of(issue).map(|project| project.name.clone()).unwrap_or_default()));
     facts.push(("Sprint", show::sprint(tracker, issue).unwrap_or_default()));
     facts.push(("Repeats", issue.repeat.clone().unwrap_or_default()));
-    facts.push(("Put off until", issue.snoozed.map(show::moment).unwrap_or_default()));
+    facts.push(("Put off until", issue.snoozed.map(moment).unwrap_or_default()));
     let files = issue.files().map(|file| format!("{} {}", file.id, file.name)).collect::<Vec<_>>();
     facts.push(("Attachments", files.join(", ")));
     facts.push(("Links", issue.links.iter().map(|l| format!("{} {}", l.kind, l.text())).collect::<Vec<_>>().join(", ")));
     facts.push(("Reactions", show::reactions(issue, None)));
-    facts.push(("Created", show::moment(issue.created)));
-    facts.push(("Changed", show::moment(issue.updated)));
-    facts.push(("Closed", issue.completed.or(issue.canceled).map(show::moment).unwrap_or_default()));
+    facts.push(("Created", moment(issue.created)));
+    facts.push(("Changed", moment(issue.updated)));
+    facts.push(("Closed", issue.completed.or(issue.canceled).map(moment).unwrap_or_default()));
     facts.retain(|(_, value)| !value.is_empty());
     facts
 }
 
 /// The whole issue. `history` is long and rarely wanted, so it is a choice.
 pub fn issue(tracker: &Tracker, issue: &Issue, children: &[Issue], history: bool, questions: bool, others: impl Fn(u64) -> Option<Issue>) -> String {
-    let mut facts = facts(tracker, issue);
+    let mut facts = facts(tracker, issue, show::Zone::Utc);
     let relations = show::relations(tracker, issue, others).join("; ");
     if !relations.is_empty() {
         // Where the reader looks for it: before the files, links and dates.
@@ -159,9 +160,15 @@ pub fn issue(tracker: &Tracker, issue: &Issue, children: &[Issue], history: bool
     let comments: Vec<_> = issue
         .said()
         .iter()
-        .map(|c| format!("{}\n\n{}", inline(&show::author(c)).replacen(&inline(&c.comment.by), &format!("**{}**", inline(&c.comment.by)), 1), quote(c.text)))
+        .map(|c| {
+            format!(
+                "{}\n\n{}",
+                inline(&show::author(c, show::Zone::Utc)).replacen(&inline(&c.comment.by), &format!("**{}**", inline(&c.comment.by)), 1),
+                quote(c.text)
+            )
+        })
         .collect();
-    let events = if history { issue.history.iter().map(|e| entry(&inline(&show::event(e)))).collect() } else { String::new() };
+    let events = if history { issue.history.iter().map(|e| entry(&inline(&show::event(e, show::Zone::Utc)))).collect() } else { String::new() };
     let mut out = format!("# {} {}\n\n{}", tracker.name(issue.number), inline(&issue.title), table(&["Field", "Value"], &facts));
     for (name, text) in [
         ("Description", block(&issue.description, 3)),

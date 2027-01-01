@@ -369,7 +369,7 @@ impl Exporting {
         remark: &str,
         place: impl Fn(&Issue, &Attachment) -> Option<String>,
     ) -> String {
-        let newest = issues.iter().map(|issue| issue.updated).max().map(show::moment).unwrap_or_default();
+        let newest = issues.iter().map(|issue| issue.updated).max().map(|at| show::Zone::Utc.moment(at)).unwrap_or_default();
         let mut out = format!("{MARK}\n\n");
         if issues.len() > 1 {
             out += &format!("# {} of {}\n\n{}\n", super::count(issues.len(), "issue"), markdown::inline(&tracker.key), markdown::list(tracker, issues));

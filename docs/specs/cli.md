@@ -290,6 +290,8 @@ The help of a command follows the same rule. A person gets broken lines, and for
 
 A person is whoever types and reads at a terminal without a [known agent](#instructions-for-agents) having started the command. `trk show 17 | less` therefore gives the compact text, and `--markdown` the long form anywhere.
 
+A person reads each time of day in the local time of the computer, or of the zone that `TZ` names, without a `Z`: `2027-01-01 14:05`. Each instant has the offset that held then, also across a change of the clocks. This holds for replies and for `trk tui`. Everything else stays in UTC with `Z`: what an agent or a pipe reads, `--json`, `--brief`, `--markdown`, exports and stored text, also when a person asks for them. If the system cannot say the local time, a person reads the UTC form too. Dates, such as a due date, stay as they are, and a time that is typed keeps its `Z`.
+
 ## Markdown for people
 
 `trk show PAY-17 --markdown` prints the whole issue as a document, with all comments and notes, and with `--history` also every change. `trk ls --markdown` and `trk stats --markdown` print tables. All work with the other options and can be written to a file with `> file.md`. The output is much longer than the usual one, so neither replies nor instructions for agents mention it.
@@ -392,6 +394,7 @@ A rule covers only `trk` alone. With a pipe, as in `trk show 1 | head`, the whol
 | CL-50 | One report names what needs somebody and the reason, counts each issue once and leaves out what goes well. An unplanned, missing or canceled prerequisite is told apart, and a silent claim from a busy one. |
 | CL-75 | In a terminal of 80 columns no line of the help is longer, and a command with more than 13 options has them in sections, each in exactly one. Every argument and option says what it does, and every heading ends with a colon. An agent gets one line for each option and no sections. |
 | CL-76 | `trk set` takes the names of `trk set-many` as well, such as `--add-label`, and does not list them. The other way round the refusal names the right field. No tip names an option that does the opposite. |
+| CL-77 | A person at a terminal reads local times without `Z`, each with the offset of its day, in replies, history, refusals and `impact`. An agent, a pipe, `--json`, `--markdown` and every export have the same UTC times as before, also at a terminal. |
 | CL-74 | For an issue that waits for a person, `trk next` names the command that takes it up again once that is settled, and `trk finish` the one that hands it over. Both work as printed, and each refusal fits in 250 bytes. |
 | CL-63 | Instructions, help, README, guides and specifications call an issue nothing else, except in the name "task tracker" and for the tasks of other tools. |
 | CL-62 | Help, replies, errors, guides and specifications use the word only for a [label group](README.md#terms), and always in full. |

@@ -110,7 +110,7 @@ pub fn issue(tracker: &Tracker, issue: &Issue, full: Full, seen: Option<usize>, 
         let earlier = if issue.versions().is_empty() { String::new() } else { format!(" (earlier descriptions: trk show {name} --versions)") };
         let _ = writeln!(out, "history{earlier}");
         for event in &issue.history {
-            let _ = writeln!(out, "- {}", self::event(event));
+            let _ = writeln!(out, "- {}", self::event(event, Zone::Reader));
         }
     }
     out
@@ -142,8 +142,8 @@ pub fn versions(name: &str, issue: &Issue) -> String {
     format!("earlier descriptions, brought back with trk edit {name} --restore NUMBER\n") + &versions.iter().enumerate().map(print).collect::<String>()
 }
 
-pub fn event(event: &Event) -> String {
-    let what = format!("{} {}: {}", moment(event.at), event.by, event.field);
+pub fn event(event: &Event, zone: Zone) -> String {
+    let what = format!("{} {}: {}", zone.moment(event.at), event.by, event.field);
     // The text itself can be long, and it is there for whoever asks for the versions.
     if event.field == "description" || event.from == Value::Null && event.to == Value::Null {
         what
@@ -166,6 +166,10 @@ pub fn event(event: &Event) -> String {
             Some(all.collect::<Vec<_>>().join(", ")).filter(|text| !text.is_empty()).unwrap_or_else(|| "none".into())
         };
         format!("{what} {} → {}", words(&event.from), words(&event.to))
+    } else if event.field == "snoozed" {
+        // The one field whose values are instants.
+        let at = |value: &Value| value.as_str().and_then(|text| zone.local(text.parse().ok()?)).unwrap_or_else(|| plain(value));
+        format!("{what} {} → {}", at(&event.from), at(&event.to))
     } else {
         format!("{what} {} → {}", plain(&event.from), plain(&event.to))
     }
@@ -182,7 +186,7 @@ pub fn selected(tracker: &Tracker, issue: &Issue, full: Full) -> String {
         out += &list("comments", &name, &issue.said(), usize::MAX, entry);
     }
     if full.history {
-        out += &list("history", &name, &issue.history, usize::MAX, |e| format!("- {}", event(e)));
+        out += &list("history", &name, &issue.history, usize::MAX, |e| format!("- {}", event(e, Zone::Reader)));
     }
     out
 }
@@ -349,16 +353,16 @@ fn is_preview(said: &Said) -> bool {
 }
 
 pub fn comment(said: &Said) -> String {
-    format!("{}: {}", author(said), said.text)
+    format!("{}: {}", author(said, Zone::Reader), said.text)
 }
 
 /// `C5 re C3 2026-12-30 09:14Z ben on "after 30" (resolved)`
-pub fn author(said: &Said) -> String {
+pub fn author(said: &Said, zone: Zone) -> String {
     let mut out = if is_preview(said) { String::new() } else { format!("C{} ", said.id) };
     if said.thread != said.id {
         let _ = write!(out, "re C{} ", said.thread);
     }
-    let _ = write!(out, "{} {}", moment(said.comment.at), said.comment.by);
+    let _ = write!(out, "{} {}", zone.moment(said.comment.at), said.comment.by);
     if let Some(passage) = said.on() {
         let _ = write!(out, " on \"{passage}\"");
     }
@@ -394,8 +398,49 @@ fn projected(said: &Said, open: &[usize]) -> Value {
     Value::Object(object)
 }
 
+/// In which zone an instant is written, `docs/specs/cli.md#for-a-person-at-a-terminal`.
+#[derive(Clone, Copy)]
+pub enum Zone {
+    /// Markdown, pages and exports, also when a person at a terminal asks for them.
+    Utc,
+    /// `trk tui`, which only a person has.
+    Local,
+    /// A reply: the local time for a person at a terminal, else UTC.
+    Reader,
+}
+
+impl Zone {
+    /// None where UTC is written.
+    fn local(self, at: Time) -> Option<String> {
+        match self {
+            Self::Utc => None,
+            Self::Local => at.local(),
+            Self::Reader => super::edit::is_person(None).then(|| at.local()).flatten(),
+        }
+    }
+
+    pub fn moment(self, at: Time) -> String {
+        self.local(at).unwrap_or_else(|| at.to_string()[..16].replace('T', " ") + "Z")
+    }
+}
+
+/// An instant in a reply.
 pub fn moment(at: Time) -> String {
-    at.to_string()[..16].replace('T', " ") + "Z"
+    Zone::Reader.moment(at)
+}
+
+/// The rules say since when an issue is held, as it is stored, because `--json` has their words too. Here they are written for a reply.
+pub fn held_since(words: &str) -> String {
+    let mut parts = words.split("since ");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        out += "since ";
+        match part.get(..20).and_then(|at| Zone::Reader.local(at.parse().ok()?)) {
+            Some(local) => out = out + &local + &part[20..],
+            None => out += part,
+        }
+    }
+    out
 }
 
 fn plain(value: &Value) -> String {
