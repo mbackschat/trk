@@ -2263,11 +2263,13 @@ fn ui_20_the_practice_in_the_guide_can_be_followed() {
         .env("HOME", &home)
         .env("PATH", &path)
         .env("TRK_MEMBER", "anna")
+        // As somebody has it who works in another tracker.
+        .env("TRK_TRACKER", "other")
         .output()
         .unwrap();
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    anna.folder = home.join("trk-demo");
-    let data = anna.folder.join("data").display().to_string();
+    anna.folder = home.join("trk-practice");
+    let data = home.join(".local/share").display().to_string();
     let mut screen = terminal::Terminal::start(&anna, (124, 30), &[("SSH_CONNECTION", "test"), ("XDG_DATA_HOME", &data), ("HOME", home.to_str().unwrap())]);
     screen.until("the question", |text| text.contains("Up or down?"));
     let quoted = |cell: &str| cell.split('`').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
@@ -2295,6 +2297,13 @@ fn ui_20_the_practice_in_the_guide_can_be_followed() {
         screen.until(&format!("{step:?}"), |text| wanted.iter().all(|part| text.contains(part.as_str())));
     }
     assert!(screen.ends().success());
+
+    // TR-17: the command in the reply leaves nothing of it.
+    let reply = String::from_utf8(out.stdout).unwrap();
+    let remove = reply.lines().last().unwrap().strip_prefix("remove it: ").unwrap();
+    assert!(std::process::Command::new("sh").args(["-e", "-c", remove]).status().unwrap().success(), "{remove}");
+    let left = |folder: &std::path::Path| std::fs::read_dir(folder).unwrap().count();
+    assert_eq!((anna.folder.exists(), left(&home.join(".local/share/trk/copies"))), (false, 0), "{reply}");
 }
 
 /// What the documents promise about each key. If this fails, first correct the lines that it names, then this list.

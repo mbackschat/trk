@@ -6,24 +6,11 @@ New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For
 
 ## Practice
 
-This makes a small tracker in one folder, in which an agent has asked something, finished something and still works on something. It sends nothing anywhere. Use a terminal of its own, at least 120 columns wide:
+This makes a small tracker in a new folder, in which an agent has asked something, finished something and still works on something. It sends nothing anywhere. Use a terminal at least 120 columns wide:
 
 ```sh
-mkdir -p ~/trk-demo && cd ~/trk-demo
-export XDG_DATA_HOME="$PWD/data"
-trk init demo --key PAY --backend sqlite
-trk milestone "Refunds work"
-trk new "Round half cents" --state todo --milestone M1 --criterion "0.005 becomes 0.01"
-trk new "Show the currency" --state todo --milestone M1 --criterion "Receipts show EUR and USD"
-trk new "Export refunds as CSV" --state todo --milestone M1 --criterion "Every refund has a row"
-trk new "Send a receipt by mail" --state todo --blocked-by 2
-trk new "Refund several orders at once" --state todo
-
-export TRK_AGENT=claude # what follows is the work of an agent
-trk next 1 && trk stuck 1 "Up or down? I advise to round up, as the tax office does."
-trk next 2 && trk finish 2 "Receipts show EUR and USD, tested with both" --met 1
-trk next 3 && trk note 3 "The header is written" --next "Write the rows"
-unset TRK_AGENT
+trk init --practice ~/trk-practice
+cd ~/trk-practice
 trk tui
 ```
 
@@ -51,7 +38,7 @@ The number in brackets at the top is the view you are in. The line at the bottom
 | See the commands that would have done the same | `c` | `trk set PAY-` |
 | Close that, and leave | `Esc` `q` | |
 
-Then close the terminal, because it still points to the practice folder, and delete `~/trk-demo`.
+To remove it, run the command that `trk init` has printed as its last line.
 
 ## A round in five minutes
 

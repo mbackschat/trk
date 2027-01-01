@@ -89,6 +89,12 @@ Commit `.trk/config.toml` with the code. It contains the remote name and branch,
 
 In both configurations, `trk ls --fresh` obtains current issues and refreshes the [read-only files](cli.md#issues-as-files) in the main working tree. There is no submodule to advance. A separate repository lets a team grant access independently and keeps the tracking history out of ordinary code-only clones. Participating clones still fetch tracker history on first use. See [Git storage options](../research/git-placement.md).
 
+## A tracker to practice in
+
+`trk init --practice ~/trk-practice` makes a new folder with a small tracker in it: five issues, a milestone, a question of an agent, finished work that waits for you, work in progress and a draft. The reply names how to start and the command that removes everything again. It is made with the ordinary commands, sends nothing anywhere and touches no other tracker.
+
+It refuses a folder that exists and every place inside a repository or a project with a tracker, so that practice and real issues cannot be confused.
+
 ## Creating and moving
 
 `trk init experiments --key EXP --backend git --branch trk-experiments` creates the storage and adds the entry to `.trk/config.toml`, or to `.trk/local.toml` for SQLite. If the storage already holds a tracker, `trk init` refuses. With `--existing` it only adds the entry, for example for the same SQLite file in another working copy, and it checks that the key fits. `trk init --key PAY` alone uses the name `main`, git and the branch `trk`. The first tracker becomes the default. It also makes git ignore `.trk/local.toml`.
@@ -175,3 +181,4 @@ A format-2 tracker lacks that proof for numbers below its counter. Its existing 
 | TR-14 | Require JSON objects for imports, individual issues, label mappings and label group definitions. Refuse positional fields before any write or approval. Keep the documented arrays of objects and reviewed ranges. |
 | TR-15 | Convert a nested parent and dependency, preserving stable numeric IDs, prior archive numbers in the allocation baseline and explicit source links. Opt in separately to draft publication. Verify no draft body or title in the default result or diagnostics. Keep ordinary Markdown comments. Reject ambiguous identities or unresolved targets, including a different milestone prefix at the same number, without partial output or a traceback. |
 | TR-16 | A misspelled setting in each of the three files, or one of another backend, is refused, by `trk init` and `trk move` before anything is created or closed, and otherwise with its file and the valid names before anything is read or written. |
+| TR-17 | One command makes a tracker to practice in with issues, a milestone, a question, finished work and a draft, in a new folder. It changes nothing in a folder that exists, a repository or a project, and the command it names removes everything it made. |

@@ -148,6 +148,8 @@ The first `finish` leaves out the point on purpose. It exits with 1, names what 
 trk tui
 ```
 
+To have more to look at, `trk init --practice ~/trk-practice` makes a [tracker with issues, a question and finished work](docs/specs/trackers.md#a-tracker-to-practice-in) in a folder of its own, and says how to remove it.
+
 <details>
 <summary>The same handover with two points, as in the recording above and in the <a href="docs/walkthrough.md#finish">full tour</a></summary>
 

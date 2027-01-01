@@ -687,6 +687,29 @@ fn bu_80_a_handover_takes_the_tokens_of_its_session_along() {
     assert!(desk.ok(&["stats"]).contains("115 input, 5k cached input, 11 output"), "{}", desk.ok(&["stats"]));
 }
 
+/// A script of ours for the same purpose ran in the project itself (2026-12-31).
+#[test]
+fn tr_17_practice_needs_a_new_folder_outside_of_every_project() {
+    let (world, desk) = World::new("sqlite");
+    desk.ok(&["new", "Real", "--state", "todo"]);
+    desk.fails(1, &["init", "--practice", "inside"], &["is a project", "outside"]);
+    assert!(!desk.folder.join("inside").exists());
+    let outside = world.root.0.join("it's here");
+    let reply = desk.ok(&["init", "--practice", outside.to_str().unwrap()]);
+    assert!(reply.len() <= 700 && reply.contains(r"it'\''s here"), "{} {reply}", reply.len());
+    desk.fails(1, &["init", "--practice", outside.to_str().unwrap()], &["exists", "Nothing was changed"]);
+    desk.fails(2, &["init", "--practice", "x", "--key", "ABC"], &["--practice"]);
+    desk.fails(2, &["init"], &["--key"]);
+    let practice = desk.at(outside, desk.home.clone());
+    let rows: Value = serde_json::from_str(&practice.ok(&["ls", "--all", "--json", "number,state"])).unwrap();
+    let states: std::collections::BTreeMap<_, _> =
+        rows.as_array().unwrap().iter().map(|i| (i["number"].as_u64().unwrap(), i["state"].as_str().unwrap())).collect();
+    assert_eq!(states.into_iter().collect::<Vec<_>>(), [(1, "Needs Attention"), (2, "Review"), (3, "In Progress"), (4, "Todo"), (5, "Todo")]);
+    assert!(practice.ok(&["draft"]).contains("Ask for the reason"));
+    // The real one has seen none of it.
+    assert_eq!(serde_json::from_str::<Value>(&desk.ok(&["ls", "--all", "--json", "title"])).unwrap(), serde_json::json!([{"title": "Real"}]));
+}
+
 /// Asked again and again by a display, this must not become load for the server.
 #[test]
 fn ct_02_an_offline_list_asks_nobody_and_says_how_old_it_is() {

@@ -25,6 +25,7 @@ mod moving;
 mod overview;
 mod page;
 mod points;
+mod practice;
 mod projects;
 mod questions;
 mod reading;

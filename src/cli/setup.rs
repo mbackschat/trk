@@ -19,8 +19,8 @@ pub struct Init {
     #[arg(default_value = "main")]
     name: String,
     /// Prefix of the issue numbers, such as PAY
-    #[arg(long)]
-    key: String,
+    #[arg(long, required_unless_present = "practice")]
+    key: Option<String>,
     #[arg(long, help = storage::BACKENDS.join(", "), default_value = storage::BACKENDS[0])]
     backend: String,
     #[command(flatten)]
@@ -28,6 +28,9 @@ pub struct Init {
     /// Only add the entry for a tracker that exists already
     #[arg(long)]
     existing: bool,
+    /// Make this new folder with a tracker to practice in. Alone
+    #[arg(long, value_name = "FOLDER", exclusive = true)]
+    practice: Option<std::path::PathBuf>,
 }
 
 #[derive(Args)]
@@ -77,8 +80,11 @@ fn stored_key(backend: &dyn Backend) -> Result<String, Exit> {
 }
 
 pub fn init(args: &Init) -> Result<String, Exit> {
+    if let Some(folder) = &args.practice {
+        return super::practice::init(folder);
+    }
     check_name(&args.name).map_err(Exit::usage)?;
-    let key = args.key.trim().to_uppercase();
+    let key = args.key.as_deref().unwrap_or_default().trim().to_uppercase();
     check_key(&key).map_err(Exit::usage)?;
     let mut project = here()?;
     if project.trackers.contains_key(&args.name) {

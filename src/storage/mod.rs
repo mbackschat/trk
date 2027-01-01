@@ -257,6 +257,8 @@ const MISSING: &str = "If somebody has deleted it, trk doctor helps. For a new o
 
 /// The first one is used if a tracker does not name its backend.
 pub const BACKENDS: [&str; 4] = ["git", "server", "sqlite", "git-folder"];
+/// The one that needs nothing but a path, for a tracker to practice in.
+pub const ONE_FILE: &str = "sqlite";
 
 /// Opens the storage named by `backend` in a tracker's settings. Each backend checks its own settings.
 pub fn open(settings: &Map<String, Value>, place: &Place) -> Result<Box<dyn Backend>> {
