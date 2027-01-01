@@ -56,11 +56,19 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     let mut facts = vec![tracker.state_name(&issue.state).to_owned(), priority.into()];
     facts.extend(issue.assignee.as_ref().map(|name| format!("by {name}")));
     facts.extend(issue.lead.as_ref().map(|name| format!("lead {name}")));
-    facts.extend(issue.milestone.map(|number| format!("M{number}")));
+    facts.extend(issue.milestone.map(|number| tracker.milestone(number).map_or(format!("M{number}"), |one| format!("{} {}", one.name(), clean(&one.title)))));
+    facts.extend(tracker.project_of(issue).map(|project| format!("project {}", clean(&project.name))));
     facts.extend(shown.tracker.sprint_of(issue, shown.now).map(|sprint| format!("sprint {}", sprint.name())));
+    facts.extend(rules::estimated(tracker, issue));
     facts.extend(issue.due.as_ref().map(|due| format!("due {due}")));
     facts.push(tracker.label_names(&issue.labels).into_iter().collect::<Vec<_>>().join(", "));
     page.say(&facts.into_iter().filter(|fact| !fact.is_empty()).collect::<Vec<_>>().join(" · "), theme.quiet(), width);
+    let by = |event: Option<&rules::Event>| event.map(|event| format!(" by {}", clean(&event.by))).unwrap_or_default();
+    let mut times = vec![format!("created {} ago{}", since(shown.now, issue.created), by(issue.history.first()))];
+    if issue.updated > issue.created {
+        times.push(format!("changed {} ago{}", since(shown.now, issue.updated), by(issue.history.last().filter(|event| event.at == issue.updated))));
+    }
+    page.say(&times.join(" · "), theme.quiet(), width);
     for one in shown.collected.iter().filter(|one| one.decision.issue == Some(issue.number)) {
         let style = if matches!(one.standing, Standing::Refused(_)) { theme.alarm() } else { theme.good() };
         page.say(&format!("→ {} · {}", decide::words(tracker, &one.decision), decide::standing(one, screen)), style, width);
@@ -80,14 +88,33 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
             page.say(&clean(&one.words(tracker, other)), theme.alarm(), width);
         }
     }
-    let mut said: Vec<_> = issue.comments.iter().collect();
-    let say = |page: &mut Page, comment: &crate::rules::Comment| {
-        page.heading(&format!("{}, {} ago", clean(&comment.by), since(shown.now, comment.at)), theme);
-        blocks(&crate::work::blocks(&comment.text), &mut page.lines, theme, width, "");
+    let mut said = issue.said();
+    let say = |page: &mut Page, what: &str, one: &rules::Said| {
+        let mut words = format!("{what}{}, {} ago", clean(&one.comment.by), since(shown.now, one.comment.at));
+        if one.thread != one.id {
+            words += &format!(", to C{}", one.thread);
+        }
+        words += match one.open() {
+            Some(false) => ", settled",
+            Some(true) => ", still open",
+            None => "",
+        };
+        if one.edited.is_some() {
+            words += ", corrected";
+        }
+        page.heading(&words, theme);
+        if let Some(passage) = one.on() {
+            hanging(&mut page.lines, "│ ", vec![Span::styled(clean(passage), theme.quiet())], width);
+        }
+        blocks(&crate::work::blocks(one.text), &mut page.lines, theme, width, "");
     };
     // What was handed over, or why it has stopped, is what somebody has come to read.
     if !issue.is_open() || row.may(Action::SendBack) || issue.state == state::NEEDS_ATTENTION {
-        said.pop().into_iter().for_each(|last| say(&mut page, last));
+        let handed_over = said.iter().rposition(|one| one.comment.is_part_handover());
+        match handed_over {
+            Some(place) => say(&mut page, "Handed over by ", &said.remove(place)),
+            None => said.pop().into_iter().for_each(|last| say(&mut page, "", &last)),
+        }
     }
     if !issue.description.trim().is_empty() {
         page.lines.push(Line::default());
@@ -142,21 +169,47 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     for (index, question) in issue.questions().iter().enumerate() {
         page.heading(&format!("Question {} from {}, {} ago", index + 1, clean(&question.by), since(shown.now, question.at)), theme);
         blocks(&crate::work::blocks(&question.text), &mut page.lines, theme, width, "");
-        match question.answers.last() {
-            Some(answer) => {
-                page.say(&format!("{} answered:", answer.by), theme.quiet(), width);
-                blocks(&crate::work::blocks(&answer.text), &mut page.lines, theme, width, "  ");
-            }
-            None => page.say(if question.blocking { "Nobody has answered, and the work has stopped" } else { "Nobody has answered yet" }, theme.alarm(), width),
+        // The last one counts, and the earlier ones say how it came to that.
+        for (index, answer) in question.answers.iter().enumerate().rev() {
+            let again = if index + 1 == question.answers.len() { "" } else { " before that" };
+            page.say(&format!("{} answered{again}, {} ago:", clean(&answer.by), since(shown.now, answer.at)), theme.quiet(), width);
+            blocks(&crate::work::blocks(&answer.text), &mut page.lines, theme, width, "  ");
+        }
+        if question.answers.is_empty() {
+            page.say(if question.blocking { "Nobody has answered, and the work has stopped" } else { "Nobody has answered yet" }, theme.alarm(), width);
         }
     }
-    let known: Vec<_> = detail.relations.iter().filter_map(|(relation, n, other)| Some((relation, n, other.as_ref()?))).collect();
+    let (changed, links): (Vec<_>, Vec<_>) = issue.links.iter().partition(|link| link.kind == rules::Link::CHANGED);
+    if !links.is_empty() {
+        page.heading("Links", theme);
+        for link in links {
+            let kind = if link.kind == "other" { String::new() } else { format!("{}: ", clean(&link.kind)) };
+            let title = link.title().map(|title| format!("{}  ", clean(title))).unwrap_or_default();
+            hanging(&mut page.lines, "- ", vec![Span::raw(format!("{kind}{title}{}", clean(&link.url)))], width);
+        }
+    }
+    if !changed.is_empty() {
+        page.heading(&format!("Changed files · {}", changed.len()), theme);
+        for link in changed {
+            hanging(&mut page.lines, "- ", vec![Span::raw(clean(&link.url))], width);
+        }
+    }
+    let mut files = issue.files().peekable();
+    if files.peek().is_some() {
+        page.heading("Attachments", theme);
+        for file in files {
+            hanging(&mut page.lines, &format!("{} ", file.id), vec![Span::raw(format!("{}, from {}", clean(&file.name), clean(&file.by)))], width);
+        }
+    }
+    let known: Vec<_> = detail.relations.iter().filter_map(|one| Some((one, one.issue.as_ref()?))).collect();
     let mut before = None;
-    for (index, (relation, number, other)) in known.into_iter().enumerate() {
+    for (index, (one, other)) in known.into_iter().enumerate() {
+        let relation = &one.relation;
         if before != Some(relation) {
+            let parts = format!("Parts · {} of {} done", row.parts.0, row.parts.1);
             let words = match relation {
                 Relation::PartOf => "Part of",
-                Relation::Part => "Parts",
+                Relation::Part => &parts,
                 Relation::WaitsFor => "Waits for",
                 Relation::Blocks => "Waits for this one",
                 Relation::Related => "Related",
@@ -166,10 +219,16 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
             page.heading(words, theme);
             before = Some(relation);
         }
-        page.link(&format!("{}  {}", tracker.name(*number), clean(&other.title)), tracker.state_name(&other.state), index, link, theme, width);
+        let state = tracker.state_name(&other.state);
+        let parts = if one.parts.1 > 0 && matches!(relation, Relation::Part | Relation::PartOf) {
+            format!("{} of {} done · {state}", one.parts.0, one.parts.1)
+        } else {
+            state.to_owned()
+        };
+        page.link(&format!("{}{}  {}", "  ".repeat(one.depth), tracker.name(one.number), clean(&other.title)), &parts, index, link, theme, width);
     }
     for comment in said.into_iter().rev() {
-        say(&mut page, comment);
+        say(&mut page, &format!("C{} ", comment.id), &comment);
     }
     page
 }
@@ -192,6 +251,32 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
         page.link(&format!("{}  {}", shown.tracker.name(row.issue.number), clean(&row.issue.title)), &standing(shown, row), index, link, theme, width);
     }
     page
+}
+
+/// Where each row of a text begins and ends in letters, if it is drawn in this width. A line break belongs to no row.
+pub fn laid(text: &str, width: usize) -> Vec<std::ops::Range<usize>> {
+    let wide = |c: char| Span::raw(c.to_string()).width();
+    let letters: Vec<char> = text.chars().collect();
+    let (mut rows, mut start, mut used, mut space) = (Vec::new(), 0, 0, None);
+    for (at, c) in letters.iter().copied().enumerate() {
+        if c == '\n' {
+            rows.push(start..at);
+            (start, used, space) = (at + 1, 0, None);
+            continue;
+        }
+        // A space may stand beyond the edge, where nobody misses it.
+        if c != ' ' && at > start && used + wide(c) > width {
+            let end = space.unwrap_or(at);
+            rows.push(start..end);
+            (start, used, space) = (end, letters[end..at].iter().copied().map(wide).sum(), None);
+        }
+        used += wide(c);
+        if c == ' ' {
+            space = Some(at + 1);
+        }
+    }
+    rows.push(start..letters.len());
+    rows
 }
 
 pub fn blocks(blocks: &[Block], lines: &mut Vec<Line<'static>>, theme: Theme, width: usize, indent: &str) {

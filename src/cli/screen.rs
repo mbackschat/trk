@@ -2,7 +2,7 @@
 use super::{
     Exit, bulk, commits, decisions,
     edit::{self, Edit},
-    issues,
+    issues, questions,
     session::{Session, here},
 };
 use crate::{
@@ -202,9 +202,17 @@ impl Commands {
                     .collect(),
                 collected,
                 drafts,
+                editor: editor_name(),
             })
         })
     }
+}
+
+/// The program that opens an issue, without its folder and options. Asked once, because it can take a process of Git.
+fn editor_name() -> String {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let first = || Some(project::editor().split_whitespace().next()?.rsplit('/').next()?.to_owned());
+    NAME.get_or_init(|| first().unwrap_or_default()).clone()
 }
 
 impl Source for Commands {
@@ -288,6 +296,7 @@ impl Source for Commands {
                 issues::undone(&issues, &only)
             }
             Order::Release { issue, run } => issues::released(&issue.to_string(), Some(run)),
+            Order::Ask { issue, text } => questions::asking(&issue.to_string(), text),
             Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
         };
         // The screen shows it, and a command that is given again there is a new wish.

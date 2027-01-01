@@ -91,7 +91,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     (app.height, app.width) = (body.height.into(), area.width.into());
     if let Some((over, scroll)) = app.over {
         let lines = match over {
-            Over::Help => help(theme),
+            Over::Help => help(theme, app.shown.as_ref().map_or("", |shown| &shown.editor)),
             Over::Commands => commands(app, theme, area.width.into()),
         };
         text(frame, app, theme, body, lines, scroll);
@@ -379,14 +379,18 @@ fn footer(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'sta
     lines
 }
 
-fn help(theme: Theme) -> Vec<Line<'static>> {
+fn help(theme: Theme, editor: &str) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
+    let words = |binding: &keys::Binding| match binding.act {
+        Act::Editor if !editor.is_empty() => format!("{} in {}", binding.words, page::clean(editor)),
+        _ => binding.words.to_owned(),
+    };
     for (place, title) in keys::PLACES {
         lines.push(Line::styled(title, theme.heading()));
         // What a board has in common with a list is said once.
         let known = |binding: &&keys::Binding| place == keys::Place::Board && binding.at.contains(&keys::Place::List);
         for binding in keys::at(place).filter(|binding| !known(binding)) {
-            lines.push(Line::from(vec![Span::styled(format!("  {:<11}", binding.sign), theme.title()), Span::raw(binding.words)]));
+            lines.push(Line::from(vec![Span::styled(format!("  {:<11}", binding.sign), theme.title()), Span::raw(words(binding))]));
         }
         lines.push(Line::default());
     }
@@ -439,26 +443,38 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
 
 /// A text with its cursor, and the line in which that is.
 fn writing(input: &Input, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
-    let at = input.value().char_indices().nth(input.cursor()).map_or(input.value().len(), |(at, _)| at);
-    let (before, rest) = input.value().split_at(at);
-    let under: String = rest.chars().take(1).filter(|c| *c != '\n').collect();
-    let after = &rest[under.len()..];
-    let under = if under.is_empty() { " ".to_owned() } else { under };
-    let spans = vec![Span::raw(before.to_owned()), Span::styled(under, theme.chosen()), Span::raw(after.to_owned())];
-    let lines = page::wrap(spans, width.saturating_sub(1));
-    let cursor = lines.iter().position(|line| line.spans.iter().any(|span| span.style == theme.chosen())).unwrap_or_default();
-    (lines, cursor)
+    let letters: Vec<char> = input.value().chars().collect();
+    let rows = page::laid(input.value(), width.saturating_sub(1));
+    let here = rows.iter().rposition(|row| row.start <= input.cursor()).unwrap_or_default();
+    let text = |from: usize, to: usize| letters[from..to.max(from)].iter().collect::<String>();
+    let line = |(index, row): (usize, &std::ops::Range<usize>)| {
+        if index != here {
+            return Line::raw(text(row.start, row.end));
+        }
+        let at = input.cursor().min(row.end);
+        let under = if at < row.end { text(at, at + 1) } else { " ".into() };
+        Line::from(vec![Span::raw(text(row.start, at)), Span::styled(under, theme.chosen()), Span::raw(text((at + 1).min(row.end), row.end))])
+    };
+    (rows.iter().enumerate().map(line).collect(), here)
 }
 
 /// All fields of a new issue below each other. The one that has the keys shows its whole text or its choices.
 fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
-    const NAMES: usize = 13;
+    const NAMES: usize = Part::ROOM;
     let room = width.saturating_sub(NAMES);
+    let corrected = app.corrects();
     let indent = || Span::raw(" ".repeat(NAMES));
-    let mut lines = vec![Line::styled(page::fit("A new issue", width), theme.heading())];
+    let title = corrected.map_or_else(|| "A new issue".into(), |issue| format!("Title and description of {}", shown.tracker.name(issue.number)));
+    let mut lines = vec![Line::styled(page::fit(&title, width), theme.heading())];
+    if app.is_overtaken() {
+        let words = "Somebody has changed it since you wrote this. Above is what it says now, and what you store takes its place";
+        lines.extend(page::wrap(vec![Span::styled(words, theme.alarm())], width));
+    }
     let mut place = 0;
     for (part, value) in app.form() {
-        let name = |sign: &str, style| Span::styled(format!("{:NAMES$}", format!("{sign} {}", part.name())), style);
+        let name = |sign: &str, style| {
+            Span::styled(format!("{:NAMES$}", format!("{sign} {}", if corrected.is_some() && part == Part::Why { "Description" } else { part.name() })), style)
+        };
         if part != here {
             let value = if value.is_empty() { Span::styled(page::fit(part.hint(), room), theme.quiet()) } else { Span::raw(page::fit(&value, room)) };
             lines.push(Line::from(vec![name(" ", theme.quiet()), value]));
@@ -478,7 +494,7 @@ fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, wid
                     place = lines.len() - 1;
                 }
                 // Below the title, before anything is stored.
-                if part == Part::Title && app.alike.0 == input.value() {
+                if part == Part::Title && corrected.is_none() && app.alike.0 == input.value() {
                     let known = |number: &u64| shown.issues.iter().find(|one| one.number == *number);
                     for (index, one) in app.alike.1.iter().filter_map(known).enumerate() {
                         if index == 0 {

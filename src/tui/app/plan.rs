@@ -231,32 +231,40 @@ impl App {
         }
         let kept = self.keep();
         self.dialog = None;
-        kept.into_iter().collect()
+        kept
     }
 
     /// The text that is being written, if it is not kept yet as it is now.
     fn unkept(&self) -> Option<(String, String)> {
         let Some(Dialog::Write { what, input, .. }) = &self.dialog else { return None };
         let place = what.place(&self.asked_about)?;
-        (self.drafts.get(&place).map_or("", String::as_str) != input.value()).then(|| (place, input.value().to_owned()))
+        // What is written already and has not been touched is no unfinished text.
+        let before = if matches!(what, What::Title | What::Text) {
+            self.beginning(&self.asked_about, what)
+        } else {
+            self.drafts.get(&place).cloned().unwrap_or_default()
+        };
+        (before != input.value()).then(|| (place, input.value().to_owned()))
     }
 
-    pub(super) fn keep(&mut self) -> Option<Effect> {
+    pub(super) fn keep(&mut self) -> Vec<Effect> {
         self.typed = None;
-        let (place, text) = self.unkept()?;
+        let Some((place, text)) = self.unkept() else { return Vec::new() };
+        let mut effects: Vec<_> = self.keep_read().into_iter().collect();
         self.drafts.insert(place.clone(), text.clone());
         self.keeping += 1;
-        Some(Effect::Keep { place, text })
+        effects.push(Effect::Keep { place, text });
+        effects
     }
 
     /// Asked all the time, so that a closed window or a crash loses no more than the last second of a text.
-    pub(super) fn keep_in_time(&mut self, now: Instant) -> Option<Effect> {
+    pub(super) fn keep_in_time(&mut self, now: Instant) -> Vec<Effect> {
         if self.unkept().is_none() {
             self.typed = None;
-            return None;
+            return Vec::new();
         }
         let since = *self.typed.get_or_insert(now);
-        if now.saturating_duration_since(since) < KEEP { None } else { self.keep() }
+        if now.saturating_duration_since(since) < KEEP { Vec::new() } else { self.keep() }
     }
 
     /// Texts whose decision was not kept wait again for the same key, unless something newer has been written there.
@@ -297,7 +305,7 @@ impl App {
     /// While the title is written, issues that may be about the same appear below it.
     pub(super) fn look_alike(&self) -> Vec<Effect> {
         match &self.dialog {
-            Some(Dialog::Write { what: What::Title, input, .. }) => vec![Effect::Alike(input.value().to_owned())],
+            Some(Dialog::Write { what: What::Title, input, .. }) if self.asked_about.is_empty() => vec![Effect::Alike(input.value().to_owned())],
             _ => Vec::new(),
         }
     }
@@ -447,8 +455,14 @@ impl App {
                 if let Order::Undo { changes } = order {
                     self.stored.retain(|one| !changes.iter().any(|(issue, _)| one.decision.issue == Some(*issue)));
                 }
+                if let Order::Ask { issue, .. } = order {
+                    let place = format!("{issue} ask");
+                    self.drafts.remove(&place);
+                    self.keeping += 1;
+                    effects.push(Effect::Keep { place, text: String::new() });
+                }
                 self.message = Some(said.trim().lines().map(str::trim).collect::<Vec<_>>().join(". "));
-                effects = self.leave();
+                effects.extend(self.leave());
             }
             Err(why) => {
                 // Whoever was about to leave has to see it. The next q goes.

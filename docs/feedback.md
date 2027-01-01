@@ -108,6 +108,8 @@ Record an observation once, with a reproducible situation or measurement and the
 | 2027-01-01 | To put nine issues under one, `trk set-many` was the natural choice, and it refused `parent`. `trk set 286 287 … --parent 297` does it in one call. | The refusal names the fields, and nothing else is needed |
 | 2027-01-01 | The owner wanted to compare issues on the screen and had to open one after the other, because a row said only the title and who is at it. What was done had vanished from it. | Rows with priority, date, labels and progress, and the last 7 days: TRK-299, TRK-289 (UI-32, UI-33) |
 | 2027-01-01 | On the screen `--priority high` showed 3 issues and hid two more in Backlog, which the list had just shown. It took over the rule of `trk ls`, which says so below its list. | The screen shows them too: TRK-300 (UI-35) |
+| 2027-01-01 | Newcomers to the screen wrote an issue and did not find it, because it went to Backlog without a word. To correct one wrong word they pressed `e` and were suddenly in another program. Both are one form now: it asks when and how urgent, the new issue is chosen afterwards, and the editor has a key of its own. | TRK-287, TRK-291 |
+| 2027-01-01 | The page of an issue knew less than `trk show`. Links, earlier answers and who created it were missing, and a corrected comment stood there twice. What an issue waits for is often two steps away, so the page shows that as a tree. | TRK-301 |
 
 ## One issue with a subagent and one without
 

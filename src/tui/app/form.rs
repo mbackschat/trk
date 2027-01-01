@@ -1,12 +1,15 @@
 //! A new issue, with all its fields in sight. `Enter` stores it from each of them, so that one idea takes one line and two keys.
+//! Title and description of an issue are corrected in the same form.
 use super::{App, Effect, Shown};
 use crate::{
-    rules::state,
+    rules::{Issue, state},
+    tracker::Collected,
     tui::{
         decide::{self, Check, Choice, Dialog, Matter, Means, Pick, Ticks, What},
         page::clean,
     },
 };
+use serde_json::{Value, json};
 use tui_input::Input;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +25,8 @@ pub enum Part {
 }
 
 impl Part {
+    /// How many letters the names take, with the sign before them.
+    pub const ROOM: usize = 14;
     /// In the order in which `Tab` goes through them: what decides about the work comes before what explains it.
     const ALL: [Self; 8] = [Self::Title, Self::When, Self::Priority, Self::Why, Self::Points, Self::Labels, Self::Place, Self::Due];
 
@@ -85,6 +90,11 @@ impl App {
         }
     }
 
+    /// The issue whose words are corrected here, as it was when that began.
+    pub fn corrects(&self) -> Option<&Issue> {
+        self.asked_about.first().filter(|_| matches!(self.part(), Some(Part::Title | Part::Why)))
+    }
+
     /// Those that this project can use, each with what it has now.
     pub fn form(&self) -> Vec<(Part, String)> {
         let Some(shown) = &self.shown else { return Vec::new() };
@@ -94,12 +104,15 @@ impl App {
             Part::Priority => words(part, &Means::Priority(self.draft.priority)),
             Part::Place => Some(words(part, &self.draft.place).filter(|_| self.draft.place != Means::Nowhere).unwrap_or_default()),
             Part::Labels => Some(self.draft.labels.iter().map(|key| shown.tracker.label_name(key)).collect::<Vec<_>>().join(", ")),
-            _ => Some(self.text_of(part).lines().collect::<Vec<_>>().join(" · ")),
+            _ => Some(self.text_of(part).lines().filter(|line| !line.trim().is_empty()).collect::<Vec<_>>().join(" · ")),
         };
         self.parts().into_iter().map(|part| (part, clean(&value(part).unwrap_or_default()))).collect()
     }
 
     fn parts(&self) -> Vec<Part> {
+        if self.corrects().is_some() {
+            return vec![Part::Title, Part::Why];
+        }
         // Texts can be written before the tracker has been read.
         let Some(shown) = &self.shown else { return Part::ALL.into_iter().filter(|part| part.text().is_some()).collect() };
         let is_used = |part: &Part| match part {
@@ -111,7 +124,69 @@ impl App {
     }
 
     fn text_of(&self, part: Part) -> String {
-        part.text().and_then(|what| what.place(&[])).and_then(|place| self.drafts.get(&place).cloned()).unwrap_or_default()
+        part.text().map(|what| self.beginning(&self.asked_about, &what)).unwrap_or_default()
+    }
+
+    /// What was written there before, or else what is there now.
+    pub(super) fn beginning(&self, about: &[Issue], what: &What) -> String {
+        let draft = what.place(about).and_then(|place| self.drafts.get(&place));
+        let field = match (what, about) {
+            (What::Title, [issue]) => Some(("title", &issue.title)),
+            (What::Text, [issue]) => Some(("description", &issue.description)),
+            _ => None,
+        };
+        let Some((name, stored)) = field else { return draft.cloned().unwrap_or_else(|| Self::proposal(about, what)) };
+        let decided = self.correction(about[0].number).and_then(|one| one.decision.row.get(name)?.as_str().map(str::to_owned));
+        draft.cloned().or(decided).unwrap_or_else(|| stored.clone())
+    }
+
+    /// What is decided about the words of this issue and not stored, perhaps because it was refused.
+    fn correction(&self, number: u64) -> Option<&Collected> {
+        self.collected().iter().rfind(|one| one.decision.issue == Some(number) && decide::matter(&one.decision) == Matter::Words)
+    }
+
+    /// The words that somebody had before them when they began to write others.
+    fn read(&self) -> Option<(String, Value)> {
+        let issue = self.corrects()?;
+        Some((format!("{} read", issue.number), json!({"title": issue.title, "description": issue.description})))
+    }
+
+    /// Whether the words of the issue have changed since somebody began to write others, perhaps days ago.
+    pub fn is_overtaken(&self) -> bool {
+        let Some((place, now)) = self.read() else { return false };
+        let kept = self.drafts.get(&place).and_then(|text| serde_json::from_str::<Value>(text).ok());
+        let was = kept.or_else(|| self.correction(self.corrects()?.number)?.decision.row.get("was").cloned());
+        was.and_then(|was| Some(was.as_object()?.iter().any(|(field, value)| now[field] != *value))).unwrap_or_default()
+    }
+
+    /// Kept with a text that is not finished, so that it later replaces only what its author has read.
+    pub(super) fn keep_read(&mut self) -> Option<Effect> {
+        let (place, read) = self.read().filter(|(place, _)| !self.drafts.contains_key(place))?;
+        let text = read.to_string();
+        self.drafts.insert(place.clone(), text.clone());
+        self.keeping += 1;
+        Some(Effect::Keep { place, text })
+    }
+
+    pub(super) fn begin_correction(&mut self) -> Vec<Effect> {
+        if let Some(row) = self.single() {
+            self.asked_about = vec![row.issue];
+            self.write(self.asked_about.clone(), What::Title);
+        }
+        Vec::new()
+    }
+
+    /// A row further in the text, and at its edge the next field.
+    pub(super) fn along_rows(&mut self, down: bool) -> Vec<Effect> {
+        let in_form = self.part().is_some();
+        let width = self.width.saturating_sub(if in_form { Part::ROOM } else { 0 } + 1);
+        let Some(Dialog::Write { input, .. }) = &mut self.dialog else { return Vec::new() };
+        if decide::along_rows(input, width, down) || !in_form {
+            return Vec::new();
+        }
+        // An arrow ends at the edge, while Tab goes round.
+        let edge = if down { self.parts().last().copied() } else { Some(Part::Title) };
+        if self.part() == edge { Vec::new() } else { self.step(down) }
     }
 
     pub(super) fn begin_new(&mut self) -> Vec<Effect> {
@@ -121,7 +196,8 @@ impl App {
 
     fn ask(&mut self, part: Part) {
         if let Some(what) = part.text() {
-            self.write(Vec::new(), what);
+            let about = self.corrects().cloned();
+            self.write(about.into_iter().collect(), what);
             return;
         }
         let Some(shown) = &self.shown else { return };
@@ -160,7 +236,7 @@ impl App {
             Some(Dialog::Check { what: Ticks::New, checks, .. }) => {
                 self.draft.labels = checks.iter().filter(|check| check.now == Some(true)).map(|check| check.key.clone()).collect();
             }
-            _ => return self.keep().into_iter().collect(),
+            _ => return self.keep(),
         }
         Vec::new()
     }
@@ -176,9 +252,30 @@ impl App {
         effects
     }
 
+    fn store_correction(&mut self, issue: &Issue) -> Vec<Effect> {
+        let (title, text) = (self.text_of(Part::Title), self.text_of(Part::Why));
+        if title.trim().is_empty() {
+            self.ask(Part::Title);
+            if let Some(Dialog::Write { wrong, .. }) = &mut self.dialog {
+                *wrong = Some("It needs a title".into());
+            }
+            return Vec::new();
+        }
+        let decided = decide::correct(issue, &title, &text);
+        let places = [What::Title, What::Text].into_iter().filter_map(|what| what.place(std::slice::from_ref(issue)));
+        let mut texts: Vec<_> = places.zip([title, text]).collect();
+        texts.extend(self.read().and_then(|(place, _)| Some((place.clone(), self.drafts.get(&place)?.clone()))));
+        self.dialog = None;
+        self.collect(vec![(Matter::Words, decided)], texts)
+    }
+
     /// Whatever field it is stored from. What is missing is asked for where it belongs.
     pub(super) fn store_new(&mut self) -> Vec<Effect> {
         let mut effects = self.take();
+        if let Some(issue) = self.corrects().cloned() {
+            effects.extend(self.store_correction(&issue));
+            return effects;
+        }
         let (title, due) = (self.text_of(Part::Title), self.text_of(Part::Due));
         let is_date = due.trim().is_empty() || crate::rules::days_until(due.trim(), "2027-01-01").is_some();
         for (part, why) in [

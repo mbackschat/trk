@@ -64,6 +64,9 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | You want to | Do this |
 | --- | --- |
 | Say something about an issue | `r`. Without an open question your text becomes a comment and changes nothing else. |
+| Correct a title or a description | `e`. `Tab` goes from one to the other, the arrow keys go through a long text, and `Enter` stores it. For everything else `E` opens the whole issue in your editor. |
+| Ask something before work begins | `Q`. Whoever takes the issue next sees your question, and the answer appears on its page. |
+| See why an issue is not ready | `Enter` on it. Below `Waits for` stands what has to be done, step by step, and below `Parts` how far each one is. `Tab` and `Enter` open an issue that is named there, and `Esc` leads back. |
 | Find an issue | `/` and a word of it. The list follows while you type, and `Enter` goes back to it. The numbers in the tabs say where it is, and an empty list names the tabs that have it. `Esc` shows everything again, and the issue stays chosen. |
 | Give a milestone to what has none | `4`, `Space` on each issue below `No milestone`, then `m`. `Space` goes on to the next row by itself. |
 | See how urgent and how far everything is | `3`. An exclamation mark, an arrow up and an arrow down beside the number are urgent, high and low. On the right stand labels, progress, the date and what an issue waits for, as far as your window has room. `next up` is what an agent gets next. |

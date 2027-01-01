@@ -97,6 +97,8 @@ pub struct Shown {
     pub issues: Vec<Known>,
     /// Texts that were not finished, by what they are for.
     pub drafts: BTreeMap<String, String>,
+    /// The program that opens a whole issue.
+    pub editor: String,
     /// What was searched, and all issues that fit, also closed ones if they were asked for.
     pub filter: String,
     pub fits: Page,
@@ -647,7 +649,7 @@ impl App {
             }
             Some(Item::Issue(number)) => {
                 let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
-                detail.iter().flat_map(|detail| &detail.relations).filter(|(.., other)| other.is_some()).map(|(_, n, _)| *n).collect()
+                detail.iter().flat_map(|detail| &detail.relations).filter(|one| one.issue.is_some()).map(|one| one.number).collect()
             }
             Some(Item::Earlier) | None => Vec::new(),
         }
@@ -998,7 +1000,14 @@ impl App {
                 self.opened.clear();
                 return self.look();
             }
-            Act::Edit => match self.subject() {
+            Act::Edit => return self.begin_correction(),
+            Act::Ask => {
+                if let Some(row) = self.single() {
+                    self.write(vec![row.issue], What::Ask);
+                }
+            }
+            Act::Down | Act::Up if matches!(self.dialog, Some(Dialog::Write { .. })) => return self.along_rows(act == Act::Down),
+            Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some("a milestone has no text to edit here. trk milestone M1 --description changes it".into()),
                 Some(Item::Earlier) | None => {}
@@ -1226,8 +1235,7 @@ impl App {
     }
 
     fn write(&mut self, about: Vec<Issue>, what: What) {
-        let draft = what.place(&about).and_then(|place| self.drafts.get(&place).cloned());
-        let input = Input::new(draft.unwrap_or_else(|| Self::proposal(&about, &what)));
+        let input = Input::new(self.beginning(&about, &what));
         self.dialog = Some(Dialog::Write { what, input, wrong: None });
         self.asked_about = about;
     }
@@ -1276,6 +1284,16 @@ impl App {
             Some(Dialog::Write { what: What::Document(question), input, .. }) => match (input.value().trim(), self.asked_about.first()) {
                 ("", _) | (_, None) => Err(format!("It needs a file. {} closes this", sign(Act::Close))),
                 (path, Some(issue)) => Ok(self.run(Order::Document { issue: issue.number, question, path: path.to_owned() })),
+            },
+            Some(Dialog::Write { what: What::Ask, input, .. }) => match (input.value().trim(), self.asked_about.first().map(|issue| issue.number)) {
+                ("", _) | (_, None) => Err(format!("It needs some words. {} closes this", sign(Act::Close))),
+                (text, Some(issue)) => {
+                    let text = text.to_owned();
+                    // Kept until it is stored, because the network can fail.
+                    let mut effects = self.keep();
+                    effects.extend(self.run(Order::Ask { issue, text }));
+                    Ok(effects)
+                }
             },
             Some(Dialog::Write { what, input, .. }) => {
                 let matter = |one: Decided| (decide::matter(&one), one);

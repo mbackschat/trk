@@ -107,13 +107,26 @@ pub enum Relation {
     Duplicate,
 }
 
+/// An issue that another one has to do with.
+#[derive(Clone, Debug)]
+pub struct Related {
+    pub relation: Relation,
+    pub number: u64,
+    /// None for an issue that does not exist.
+    pub issue: Option<Issue>,
+    /// 0 is a relation of the issue itself. A part of a part has 1, and so has what has to be done before something it waits for.
+    pub depth: usize,
+    /// How many of its own parts are done, and how many it has.
+    pub parts: (usize, usize),
+}
+
 /// Everything about one issue that is not in its record.
 #[derive(Clone, Debug)]
 pub struct Detail {
     pub row: Row,
     pub description: Vec<Block>,
-    /// In both directions, also to closed ones. None for an issue that does not exist.
-    pub relations: Vec<(Relation, u64, Option<Issue>)>,
+    /// In both directions, also to closed ones. What it waits for and its parts are trees, each issue once and below the one that leads to it.
+    pub relations: Vec<Related>,
     /// What can be claimed as soon as it is done.
     pub unlocks: Vec<u64>,
     /// Its own "done when" points and the common ones that apply to it.
@@ -188,8 +201,8 @@ pub struct Desk<'a> {
 impl Detail {
     /// The finished issues that this open one has waited for. Their code has to be there.
     pub fn delivered(&self) -> impl Iterator<Item = &Issue> {
-        let blockers = self.relations.iter().filter(|(relation, ..)| self.row.issue.is_open() && *relation == Relation::WaitsFor);
-        blockers.filter_map(|(.., other)| other.as_ref()).filter(|other| other.is_completed())
+        let blockers = self.relations.iter().filter(|one| self.row.issue.is_open() && one.relation == Relation::WaitsFor && one.depth == 0);
+        blockers.filter_map(|one| one.issue.as_ref()).filter(|other| other.is_completed())
     }
 }
 
@@ -332,10 +345,31 @@ impl<'a> Desk<'a> {
             relations.extend(from.into_iter().filter(|(is, _)| *is).map(|(_, relation)| (relation, other.number)));
         }
         relations.sort_unstable();
-        let relations = relations.into_iter().map(|(relation, n)| (relation, n, self.issues.get(&n).cloned())).collect();
+        let relations = self.trees(number, &relations);
         let unlocks = rules::impact(self.view, self.context, number, usize::MAX)?.unlocks;
         let points = self.points(issue);
         Ok(Some(Detail { description: blocks(&issue.description), relations, unlocks, points, row }))
+    }
+
+    /// The relations of an issue, each part with its parts and each blocker with what that waits for.
+    fn trees(&self, from: u64, direct: &[(Relation, u64)]) -> Vec<Related> {
+        // What is a relation of the issue itself stands there and not further below.
+        let mut seen: BTreeSet<(Relation, u64)> = direct.iter().copied().collect();
+        let mut found = Vec::new();
+        let mut next: Vec<(Relation, u64, usize)> = direct.iter().rev().map(|(relation, number)| (*relation, *number, 0)).collect();
+        while let Some((relation, number, depth)) = next.pop() {
+            let issue = self.issues.get(&number).cloned();
+            let further: Vec<u64> = match (relation, &issue) {
+                // What was before a finished one matters no longer.
+                (Relation::WaitsFor, Some(issue)) if issue.is_open() => issue.blocked_by.iter().copied().collect(),
+                (Relation::Part, _) => self.issues.values().filter(|other| other.parent == Some(number)).map(|other| other.number).collect(),
+                _ => Vec::new(),
+            };
+            let further = further.into_iter().filter(|other| *other != from && seen.insert((relation, *other))).collect::<Vec<_>>();
+            next.extend(further.into_iter().rev().map(|other| (relation, other, depth + 1)));
+            found.push(Related { relation, number, issue, depth, parts: self.parts.get(&number).copied().unwrap_or_default() });
+        }
+        found
     }
 
     fn points(&self, issue: &Issue) -> Vec<Point> {

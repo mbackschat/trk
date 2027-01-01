@@ -69,7 +69,20 @@ pub struct Queue {
 
 pub fn ask(args: Ask) -> Result<String, Exit> {
     let mut s = Session::open()?;
-    let (number, text) = issues::about(&s, "ask", args.about)?;
+    let (number, result, run, attempt) = asked(&mut s, args)?;
+    report(&mut s, number, result, run.as_ref(), attempt)
+}
+
+/// A question that stops nothing, for whoever works on the issue next.
+pub(super) fn asking(id: &str, text: &str) -> Result<(String, Attempt), Exit> {
+    let mut s = Session::open()?;
+    let about = issues::About { id: id.to_owned(), text: Some(text.to_owned()), file: None };
+    let (number, result, _, attempt) = asked(&mut s, Ask { about, blocking: false })?;
+    Ok((said(&mut s, number, result, &attempt)?, attempt))
+}
+
+fn asked(s: &mut Session, args: Ask) -> Result<(u64, Option<rules::Receipt>, Option<RunRef>, Attempt), Exit> {
+    let (number, text) = issues::about(s, "ask", args.about)?;
     let name = s.issue_name(number);
     let intent = intent::ask(number, &text, args.blocking, &s.context.by());
     let run = if args.blocking { s.active_run(number)? } else { None };
@@ -101,7 +114,7 @@ pub fn ask(args: Ask) -> Result<String, Exit> {
         }
         run => run,
     };
-    report(&mut s, number, result, run.as_ref(), attempt)
+    Ok((number, result, run, attempt))
 }
 
 pub fn answer(args: Answer) -> Result<String, Exit> {
@@ -136,8 +149,17 @@ pub fn answer(args: Answer) -> Result<String, Exit> {
 }
 
 fn report(s: &mut Session, number: u64, result: Option<rules::Receipt>, run: Option<&RunRef>, attempt: Attempt) -> Result<String, Exit> {
+    let out = said(s, number, result, &attempt)?;
+    // A blocking question takes parts out of the batch like trk stuck, so their feedback has to arrive as well (CL-35).
+    match run {
+        Some(run) => s.with_news_once(run, out, attempt),
+        None => Ok(super::reply(&out, attempt)),
+    }
+}
+
+fn said(s: &mut Session, number: u64, result: Option<rules::Receipt>, attempt: &Attempt) -> Result<String, Exit> {
     let name = s.issue_name(number);
-    let mut out = if let Some(r) = result {
+    let out = if let Some(r) = result {
         let action = if r.version == 0 { "asked".into() } else { format!("answered v{}", r.version) };
         let mut out = format!("{name}/Q{} {action}. {}", r.question, s.tracker()?.state_name(&r.state));
         if !r.left.is_empty() {
@@ -151,12 +173,7 @@ fn report(s: &mut Session, number: u64, result: Option<rules::Receipt>, run: Opt
         let q = issue.question_for(&attempt.id).or(existing).ok_or_else(|| format!("cannot identify the stored question. Check trk questions {name} --all"))?;
         format!("{name}/Q{q} already stored")
     };
-    out.push('\n');
-    // A blocking question takes parts out of the batch like trk stuck, so their feedback has to arrive as well (CL-35).
-    match run {
-        Some(run) => s.with_news_once(run, out, attempt),
-        None => Ok(super::reply(&out, attempt)),
-    }
+    Ok(out + "\n")
 }
 
 fn json_question(q: &Question, n: usize) -> Value {

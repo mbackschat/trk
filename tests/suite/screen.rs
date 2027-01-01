@@ -180,7 +180,7 @@ fn ui_01_a_screen_has_the_same_issues_order_and_reasons_as_the_commands() {
 
     // One issue, with its relations in both directions and what it lets go on.
     let free = desk.issue(7).unwrap().unwrap();
-    let related: Vec<_> = free.relations.iter().map(|(relation, n, other)| (*relation, *n, other.is_some())).collect();
+    let related: Vec<_> = free.relations.iter().map(|one| (one.relation, one.number, one.issue.is_some())).collect();
     assert_eq!(related, [(Relation::Blocks, 9, true), (Relation::Blocks, 11, true), (Relation::Duplicate, 15, true)]);
     assert_eq!(json!(free.unlocks), data(&["impact", "7", "--json"])["unlocks"]);
     assert!(desk.issue(99).unwrap().is_none());
@@ -469,7 +469,7 @@ fn ui_07_every_way_to_end_or_leave_it_restores_the_terminal() {
         "#!/bin/sh\nstty -a | grep -q ' icanon' && stty -a | grep -q ' echo ' || exit 9\nsed -i.old 's/Export for the tax office/Export for the bank/' \"$1\"\n",
     );
     let mut screen = open(&[("VISUAL", editor.to_str().unwrap())]);
-    screen.press("e");
+    screen.press("E");
     screen.shows("review  PAY-1  Export for the bank");
     screen.press("q");
     assert!(screen.ends().success() && screen.is_as_before(before));
@@ -822,6 +822,7 @@ fn seen(world: &World, collected: Vec<Collected>) -> trk::tui::Message {
 pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::tui::Message {
     let shown = trk::tui::Shown {
         now,
+        editor: "nano".into(),
         decisions: desk.decisions(&[]).unwrap(),
         claims: desk.claims(Time(0)).unwrap(),
         next: desk.next(),
@@ -2726,6 +2727,8 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("/", &[Filter]),
         ("f", &[Fields]),
         ("e", &[Edit]),
+        ("E", &[Editor]),
+        ("Q", &[Ask]),
         ("u", &[TakeBack]),
         ("S", &[SendNow]),
         ("H", &[Hold]),
@@ -3160,7 +3163,7 @@ fn ui_36_a_new_issue_is_written_in_one_form_and_chosen_afterwards() {
         screen.shows("PAY-3");
         // An idea takes its title and one key.
         screen.press("nRound cents");
-        let text = screen.until("the form", |text| text.contains("> Title      Round cents"));
+        let text = screen.until("the form", |text| text.contains("> Title       Round cents"));
         assert!(["For", "later: Backlog", "Priority", "Labels", "Milestone", "Due"].iter().all(|word| text.contains(word)), "{text}");
         screen.press("\tn\tu\t\t\tweb \tM1\r");
         screen.until("on its way", |text| {
@@ -3185,4 +3188,107 @@ fn ui_36_a_new_issue_is_written_in_one_form_and_chosen_afterwards() {
     }
     let made: Value = serde_json::from_str(&anna.ok(&["show", "4", "--json", "state,priority,labels,milestone"])).unwrap();
     assert_eq!((&made["labels"], &made["priority"]), (&json!(["Web"]), &json!(1)), "{made}");
+}
+
+/// UI-37: One word needed the editor, which nobody expects behind a key of a screen (TRK-291).
+#[test]
+fn ui_37_title_and_description_are_corrected_in_place_and_nobody_is_overwritten() {
+    let (world, claude) = World::new("sqlite");
+    let (anna, ben) = (world.joins(&claude, "anna", ""), world.joins(&claude, "ben", ""));
+    let text = "The first line.\n\nThe second one is long enough that it takes two rows in a narrow window of sixty columns.";
+    anna.ok(&["new", "Exprt", "--state", "todo", "--description", text]);
+    let told = |fields: &str| serde_json::from_str::<Value>(&anna.ok(&["show", "1", "--json", fields])).unwrap();
+
+    let mut screen = opened(&anna, (60, 15));
+    screen.press("3e");
+    screen.until("both texts", |text| text.contains("> Title       Exprt") && text.contains("  Description The first line."));
+    // Through the rows of a long text with the arrow keys, and only from its edge to the other field.
+    screen.press("\u{7f}\u{7f}\u{7f}port\t");
+    screen.shows("> Description");
+    screen.press("\u{1b}[A\u{1b}[A\u{1b}[A");
+    screen.press("X");
+    screen.until("in the first row", |text| text.lines().any(|line| line.contains("> Description") && line.contains('X')));
+    screen.press("\u{7f}\u{1b}[A");
+    screen.shows("> Title       Export");
+    screen.press("\t Really.\r");
+    screen.shows("title: Export");
+    screen.press("S");
+    screen.shows("1 decision stored");
+    assert_eq!(told("title,description"), json!({"title": "Export", "description": format!("{text} Really.")}));
+
+    // Somebody else was faster. Theirs stays, and the own text is there again with a word about it.
+    screen.press("He of refunds\r");
+    screen.shows("title: Export of refunds");
+    ben.ok(&["set", "1", "--title", "Export of everything"]);
+    screen.press("S");
+    screen.shows("refused");
+    assert_eq!(told("title"), json!({"title": "Export of everything"}));
+    screen.press("e");
+    screen.until("both", |text| text.contains("> Title       Export of refunds") && text.contains("Somebody has changed it"));
+    screen.press("\r");
+    screen.until("bound to the present words", |text| text.contains("title: Export of refunds") && !text.contains("refused"));
+    screen.press("S");
+    screen.shows("1 decision stored");
+    assert_eq!(told("title"), json!({"title": "Export of refunds"}));
+    screen.shows("> PAY-1  Export of refunds");
+
+    // The arrows end at the edge of the form. What was only begun is compared as well, also days later.
+    screen.press("e now\u{1b}[B\u{1b}[B\u{1b}[B\u{1b}[B");
+    screen.shows("> Description");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    screen.press("\u{1b}");
+    screen.until("closed", |text| !text.contains("> Description"));
+    ben.ok(&["set", "1", "--title", "Export again"]);
+    screen.press("q");
+    assert!(screen.ends().success());
+    let mut screen = opened(&anna, (80, 24));
+    screen.press("3");
+    screen.shows("PAY-1  Export again");
+    screen.press("e");
+    screen.until("the old draft", |text| text.contains("Export of refunds now") && text.contains("Somebody has changed it"));
+}
+
+/// UI-38: What people know from the command was missing on the page (TRK-301).
+#[test]
+fn ui_38_the_page_of_an_issue_shows_everything_and_a_person_can_ask_there() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["milestone", "Refunds work"]);
+    for title in ["Money back", "Form", "Button", "Receipt", "Bank", "Contract"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    let edits = json!({"request": "r", "edits": [
+        {"id": 4, "state": "done"},
+        {"id": 1, "milestone": "M1", "blocked_by": [5]},
+        {"id": 5, "blocked_by": [6]},
+    ]});
+    std::fs::write(anna.folder.join("edits.json"), edits.to_string()).unwrap();
+    anna.ok(&["set-many", "edits.json"]);
+    anna.ok(&["set", "2", "4", "--parent", "1"]);
+    anna.ok(&["set", "3", "--parent", "2"]);
+    anna.ok(&["set", "1", "--link", "https://example.com/form"]);
+    anna.ok(&["ask", "1", "Which currency?"]);
+    anna.ok(&["answer", "1", "--question", "Q1", "EUR"]);
+    anna.ok(&["answer", "1", "--question", "Q1", "--revise", "1", "EUR and CHF"]);
+
+    let mut screen = opened(&anna, (130, 40));
+    screen.press("/Money\r");
+    screen.shows("Esc shows all");
+    screen.press("3\r");
+    let text = screen.until("the page", |text| text.contains("Money back") && text.contains("EUR and CHF"));
+    let wanted = ["M1 Refunds work", "created", "by anna", "answered before that", "- https://example.com/form", "Parts · 1 of 2 done", "0 of 1 done · Todo"];
+    for words in wanted {
+        assert!(text.contains(words), "{words} in {text}");
+    }
+    let indent = |name: &str| text.lines().filter_map(|line| line.rfind(name)).max().unwrap_or_else(|| panic!("{name} in {text}"));
+    assert!(indent("PAY-3  Button") > indent("PAY-2  Form") && indent("PAY-6  Contract") > indent("PAY-5  Bank"), "{text}");
+
+    // Without words nothing is asked, and afterwards it is there without a key.
+    screen.press("Q\r");
+    screen.shows("It needs some words");
+    screen.press("By when?\r");
+    screen.until("asked", |text| text.contains("Question 2 from anna") && text.contains("By when?"));
+    screen.press("Q");
+    let text = screen.shows("What do you ask about PAY-1?");
+    assert!(!text.lines().last().unwrap().contains("By when?") && text.matches("By when?").count() == 1, "the text is not offered again: {text}");
 }

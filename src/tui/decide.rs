@@ -59,6 +59,8 @@ pub enum What {
     GoOn,
     /// Nobody has asked.
     Comment,
+    /// For whoever works on it next.
+    Ask,
     SendBack,
     /// Accept although points are open, except these.
     Despite(Vec<Mark>),
@@ -66,7 +68,7 @@ pub enum What {
     Unfinished(String),
     Cancel(String),
     Later,
-    /// A new issue, step by step.
+    /// These two are about a new issue, or correct the one they are asked about.
     Title,
     Text,
     Points,
@@ -149,6 +151,8 @@ pub struct Check {
 pub enum Matter {
     State,
     Answer(String),
+    /// Its title and description.
+    Words,
     Priority,
     Place,
     Sprint,
@@ -169,6 +173,8 @@ pub enum Order {
     Undo { changes: Vec<(u64, Moment)> },
     /// Ends this claim and no later one.
     Release { issue: u64, run: String },
+    /// Nobody has to answer before the work goes on.
+    Ask { issue: u64, text: String },
     /// Makes an answer a proposed decision.
     Document { issue: u64, question: usize, path: String },
 }
@@ -178,7 +184,7 @@ impl Order {
     pub fn issue(&self) -> u64 {
         match self {
             Self::Undo { changes } => changes.first().map_or(0, |(issue, _)| *issue),
-            Self::Release { issue, .. } | Self::Document { issue, .. } => *issue,
+            Self::Release { issue, .. } | Self::Ask { issue, .. } | Self::Document { issue, .. } => *issue,
         }
     }
 }
@@ -269,6 +275,7 @@ impl What {
             Self::Answer(question) => format!("Your answer to question {question} of {name}"),
             Self::GoOn => format!("What helps {name} to go on? It returns to the agents with this"),
             Self::Comment => format!("A comment on {name}. It changes nothing else"),
+            Self::Ask => format!("What do you ask about {name}? The work goes on meanwhile"),
             Self::SendBack => format!("What is missing in {name}? It returns to the agents with this"),
             Self::Despite(_) => format!("Why is {name} accepted with open points?"),
             Self::Unfinished(_) => format!("Nobody has handed {name} over. Why is it done?"),
@@ -289,12 +296,14 @@ impl What {
             Self::Answer(question) => format!("answer {question}"),
             Self::GoOn => "go on".into(),
             Self::Comment => "comment".into(),
+            Self::Ask => "ask".into(),
             Self::SendBack => "send back".into(),
             Self::Despite(_) => "despite".into(),
             Self::Unfinished(_) => "unfinished".into(),
             Self::Cancel(_) => "cancel".into(),
-            Self::Title => return Some("new title".into()),
-            Self::Text => return Some("new text".into()),
+            Self::Title | Self::Text if issues.is_empty() => return Some(format!("new {}", if *self == Self::Title { "title" } else { "text" })),
+            Self::Title => "title".into(),
+            Self::Text => "text".into(),
             Self::Points => return Some("new points".into()),
             Self::Due => return Some("new due".into()),
             Self::Later | Self::Filter | Self::Document(_) => return None,
@@ -331,7 +340,9 @@ impl What {
                 Some(until) => entry(tracker, issue, json!({ "snooze": until.to_string() })),
                 None => return Err(format!("It needs a time. {} leaves it as it is", sign(Act::Close))),
             },
-            Self::Title | Self::Text | Self::Points | Self::Due | Self::Filter | Self::Document(_) => return Err("this is no decision about an issue".into()),
+            Self::Title | Self::Text | Self::Points | Self::Due | Self::Ask | Self::Filter | Self::Document(_) => {
+                return Err("this is no decision about an issue".into());
+            }
         })
     }
 }
@@ -394,6 +405,22 @@ pub fn accept(tracker: &Tracker, issue: &Issue, met: &[Mark]) -> Decided {
         decided.row["was"]["criteria"] = json!(crate::rules::texts(issue));
     }
     decided
+}
+
+/// Other words for an issue. Bound only to the ones that are replaced, so that no correction of somebody else is lost and nothing else matters.
+pub fn correct(issue: &Issue, title: &str, text: &str) -> Decided {
+    let (title, text) = (title.split_whitespace().collect::<Vec<_>>().join(" "), text.trim_end());
+    let (mut row, mut was) = (Map::new(), Map::new());
+    for (field, new, old) in [("title", title.as_str(), &issue.title), ("description", text, &issue.description)] {
+        if new != old.trim_end() {
+            row.insert(field.into(), json!(new));
+            was.insert(field.into(), json!(old));
+        }
+    }
+    if !row.is_empty() {
+        row.insert("was".into(), Value::Object(was));
+    }
+    Decided { issue: Some(issue.number), row }
 }
 
 /// What this choice means for an issue. Without a field nothing has to be stored, because it is so already.
@@ -547,6 +574,7 @@ pub fn matter(decided: &Decided) -> Matter {
     match () {
         () if decided.issue.is_none() => Matter::New,
         () if has(&["state", "duplicate_of", "snooze"]) => Matter::State,
+        () if has(&["title", "description"]) => Matter::Words,
         () if has(&["priority"]) => Matter::Priority,
         () if has(&["milestone", "project"]) => Matter::Place,
         () if has(&["sprint"]) => Matter::Sprint,
@@ -601,6 +629,10 @@ pub fn words(tracker: &Tracker, decided: &Decided) -> String {
     if decided.issue.is_none() {
         said.push(format!("new: {}", text("title").unwrap_or_default()));
     }
+    if decided.issue.is_some() {
+        said.extend(text("title").map(|title| format!("title: {title}")));
+        said.extend(text("description").map(|text| if text.is_empty() { "no description".into() } else { "a corrected description".to_owned() }));
+    }
     said.extend(text("priority").map(|name| if name == "none" { "no priority".into() } else { format!("priority {name}") }));
     said.extend(match (text("milestone"), text("project")) {
         (Some("none"), Some("none")) => Some("no milestone, no project".into()),
@@ -653,7 +685,9 @@ pub fn command(tracker: &Tracker, decided: &Decided) -> Vec<String> {
     for (question, answer) in decided.row.get("answers").and_then(Value::as_object).into_iter().flatten() {
         commands.push(format!("trk answer {name} --question {question} {}", quoted(&plain(answer))));
     }
-    const OPTIONS: [(&str, &str); 18] = [
+    const OPTIONS: [(&str, &str); 20] = [
+        ("title", "title"),
+        ("description", "description"),
         ("state", "state"),
         ("duplicate_of", "duplicate-of"),
         ("snooze", "snooze"),
@@ -723,6 +757,18 @@ pub fn write(input: &mut Input, key: KeyEvent) {
         _ => return,
     };
     input.handle(request);
+}
+
+/// To the row above or below, as the text is drawn in this width. False if there is none.
+pub fn along_rows(input: &mut Input, width: usize, down: bool) -> bool {
+    let rows = super::page::laid(input.value(), width);
+    let cursor = input.cursor();
+    let here = rows.iter().rposition(|row| row.start <= cursor).unwrap_or_default();
+    let Some(next) = (if down { Some(here + 1) } else { here.checked_sub(1) }).filter(|next| *next < rows.len()) else { return false };
+    // The place after the last letter of a row is the beginning of the next one, unless a line ends there.
+    let last = rows.get(next + 1).map_or(rows[next].end, |after| after.start - 1);
+    input.handle(InputRequest::SetCursor((rows[next].start + cursor - rows[here].start).min(last)));
+    true
 }
 
 /// Everything that was pasted, with its lines and without signs that steer a terminal.
