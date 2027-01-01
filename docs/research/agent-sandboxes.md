@@ -32,6 +32,8 @@ Three real sessions followed on the same day, with settings from the command lin
 
 On 2026-12-28 a session with Codex 0.180.0 (`codex exec`, `workspace-write`, git backend, local remote) and the rule [below](#codex-codexrulestrkrules) in `~/.codex/rules/trk.rules` settled the rest: `trk ls` and `trk next` ran outside the sandbox and stored the claim, and `trk compact` was refused, because `codex exec` cannot ask anybody.
 
+On 2027-01-01 a session with Codex 0.180.0 (`gpt-6.2-sol`, `xhigh`) got the text of the [README](../../README.md#let-your-agent-set-it-up) in a throwaway project, with `trk init` done before, because `codex exec` cannot ask. It added the lines to `AGENTS.md`, planned two issues, and claimed, fixed, tested, committed and handed over the first one. Only `trk create-many - <<JSON` was refused, and it went on with a file.
+
 So the git backend needs the rule that runs `trk` outside Codex's sandbox. `trk finish` runs no project script, so it needs no `prompt` rule.
 
 ## What the program must do

@@ -55,6 +55,11 @@ impl Obstacle {
                 tracker.state_name(now),
                 state::TODO
             ),
+            Self::NotPlanned(now) if now == state::BACKLOG => format!(
+                "{name} is in {}, for later. If a person asks for it now: trk set {name} --state {} && trk next {name}",
+                tracker.state_name(now),
+                state::TODO
+            ),
             Self::NotPlanned(now) => format!("{name} is in {}. Only issues in {} can be claimed", tracker.state_name(now), tracker.state_name(state::TODO)),
             Self::Assigned(other) => format!("{name} is assigned to {other}. trk next claims another"),
             Self::Blocked(by) => format!("{name} is blocked by {}. trk next claims another", names(by)),

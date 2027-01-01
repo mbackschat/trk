@@ -181,7 +181,7 @@ END
 Then Codex runs `trk` outside its sandbox without asking, except for the four commands that open a port or decide where the issues live. Only the program at this path may do that, not another one with its name. Nothing else changes for Codex.
 
 - **Its instructions** are in `AGENTS.md`. Its [documentation](https://learn.chatgpt.com/docs/agent-configuration/agents-md) names no way to include another file, so the lines of `trk guide agents` must be in that file itself.
-- **One plain command.** With a pipe or a redirect, as in `trk show 1 | head`, the call stays in the sandbox and fails.
+- **One plain command.** With a pipe, a redirect or a heredoc, as in `trk show 1 | head` or `trk create-many - <<END`, the call stays in the sandbox and fails. A plan goes into a file: `trk create-many plan.json`.
 - **Without the rule** Codex asks you for each command. `codex exec` cannot ask, so there it fails.
 
 ## Sandbox

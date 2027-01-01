@@ -150,7 +150,7 @@ fn cl_37_bu_39_the_readme_refuses_an_unchecked_handover_then_accepts_it() {
     }
     let final_state: serde_json::Value = serde_json::from_str(&cli(&["show", "1", "--json", "state,criteria"], 0)).unwrap();
     assert_eq!(final_state, serde_json::json!({"state":"Review","criteria":[{"text":"Receipt contains EUR","done":true}]}));
-    assert!(total <= 1700, "{total} reply bytes");
+    assert!(total <= 1850, "{total} reply bytes");
 }
 
 /// The words for a project can be printed again, and a copy of them can be compared at any time.
@@ -159,7 +159,7 @@ fn ai_01_ai_03_the_lines_for_agents_are_printed_again_and_a_copy_is_checked() {
     let (_world, desk) = World::unset("sqlite");
     let first = desk.ok(&["init", "--key", "PAY", "--backend", "sqlite"]);
     let lines = desk.ok(&["guide", "agents"]);
-    assert!(first.ends_with(&lines) && first.contains("again: trk guide agents") && lines.len() < 1_200, "{first}");
+    assert!(first.ends_with(&lines) && first.contains("again: trk guide agents") && lines.len() < 1_350, "{first}");
     let file = desk.folder.join("AGENTS.md");
     let check = ["guide", "agents", "--check", "AGENTS.md"];
     desk.fails(2, &check, &["AGENTS.md: "]);

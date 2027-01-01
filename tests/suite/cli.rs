@@ -1250,8 +1250,9 @@ fn the_first_tracker_comes_with_instructions_for_agents() {
     let second = anna.ok(&["init", "other", "--key", "EXP", "--backend", "sqlite"]);
     assert!(!second.contains("trk finish"), "{second}");
     let instructions = include_str!("../../src/cli/agent-instructions.md");
-    // 1,000 until the owner preferred a complete rule to a shorter one (2026-12-31).
-    assert!(instructions.len() < 1_200, "{} bytes, paid for in every session", instructions.len());
+    // 1,000 until the owner preferred a complete rule to a shorter one (2026-12-31). 1,200 until two agents in Codex recorded what was asked for
+    // and were refused when they wanted to start it (2027-01-01): 40 tokens in each session are less than one refused call.
+    assert!(instructions.len() < 1_350 && instructions.contains("--state todo"), "{} bytes, paid for in every session", instructions.len());
     for command in ["trk next", "--take-over", "trk finish ID", "--met", "trk stuck ID", "trk note ID", "trk ls", "trk new", "trk show", "trk create-many"] {
         assert!(instructions.contains(command), "{command}");
     }
@@ -2447,6 +2448,16 @@ fn cl_07_a_repeated_command_does_no_harm_after_the_tracker_has_moved() {
     fs::copy(ben.folder.join(".trk/config.toml"), anna.folder.join(".trk/config.toml")).unwrap();
     anna.fails(1, &["release", "1"], &["the tracker has moved", "trk show PAY-1", "repeat"]);
     ben.ok(&["finish", "1", "done"]);
+}
+
+/// Two agents in Codex recorded what a person had asked for and were refused when they wanted to start it (2027-01-01).
+#[test]
+fn cl_74_an_idea_that_a_person_wants_now_starts_with_the_command_from_the_refusal() {
+    let (_world, claude) = World::new("sqlite");
+    claude.ok(&["new", "a", "--criterion", "b"]);
+    claude.fails(1, &["next", "1"], &["PAY-1 is in Backlog, for later", "trk set PAY-1 --state todo && trk next PAY-1"]);
+    claude.ok(&["set", "PAY-1", "--state", "todo"]);
+    assert!(claude.ok(&["next", "PAY-1"]).starts_with("PAY-1 In Progress"));
 }
 
 /// An agent that is taken for a person could decide what only a person may.
