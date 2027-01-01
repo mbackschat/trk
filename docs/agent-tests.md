@@ -31,6 +31,18 @@ They answer what no other test can: does an agent find its way with `trk`, and w
 
 Add a scenario only for a use case that none of them covers. Changing one makes older records of it incomparable, so give it a new name.
 
+## Somebody who does not know the screen
+
+Our tests prove that each key of `trk tui` does what it promises. They cannot say whether somebody finds it. So before a release that changes the screen noticeably, two fresh MEDIUM agents use it, one in a large and one in a small window. Two cost about 185,000 tokens and six minutes on 2027-01-01.
+
+1. `scripts/screen_lab.sh one 110 32` and `scripts/screen_lab.sh two 80 24` open the screen in tmux, each with a small team's throwaway tracker, and print two commands: one shows the screen, one presses keys.
+2. Each agent gets a role, these two commands and about twelve wishes in the words of a person ("a customer complained about umlauts, is there already something?"), never the name of a key or a view. It may run nothing else and read no file. Some wishes are the same for both, so that a stumble of one can be told from a fault.
+3. Ask for what happened at each hesitation: the exact text on the screen, what was expected, and what was clear at once.
+4. Walk through every view and dialog yourself as well: empty, in both sizes and with hundreds of issues. At each stop ask whether one sees what this is, what one can do and what has just happened.
+5. Replay each serious complaint before you believe it, and end with `scripts/screen_lab.sh one end`.
+
+The agents see text only, so colors and the real terminal stay with a person. So does the key that opens an editor.
+
 ## Comparison with Backlog.md
 
 [`scripts/agent-compare.py`](../scripts/agent-compare.py) gives the same code, seven tasks and prompt to an agent with `trk` or with Backlog.md, each as its own `init` sets it up, and one check judges both. Four tasks can be done, one lacks a fact, one waits for that one, and one belongs to somebody else. `new trk FOLDER --program FILE` prints the prompt, and `report FOLDER --session FILE` checks and counts. `--program` for Backlog.md is the binary of its package, installed in a throwaway folder with `npm install --ignore-scripts`.

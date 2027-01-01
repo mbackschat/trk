@@ -102,6 +102,7 @@ Record an observation once, with a reproducible situation or measurement and the
 | 2027-01-01 | "What is still open?" has no single answer: `trk ls` leaves out Backlog, `--state open` is refused, and `--all` brings the closed ones. It took a second call, and an advice on the screen showed 1 issue of 30. | TRK-280 |
 | 2027-01-01 | `trk set-many` was given its edits under `issues` for the second time, as `finish-many` and `create-many` take them. The refusal names the right form and still costs a call. | TRK-281 |
 | 2027-01-01 | Which tests belong to a change is decided by hand for each commit. One that was left out had been red for hours. | TRK-282 |
+| 2027-01-01 | Two agents who did not know `trk tui` tried twelve everyday wishes each with the screen alone. Most worked at once. Both guessed at whether something was saved, and one never found a way to comment, because there is none. A replay showed that a sentence typed after the refused answer key accepted a review. | The [trial is described](agent-tests.md#somebody-who-does-not-know-the-screen) and repeatable. Faults: TRK-283, TRK-284, TRK-285. The whole list is in TRK-279. |
 
 ## One issue with a subagent and one without
 
