@@ -252,17 +252,23 @@ impl Pending {
         read().map_err(|e| describe(&path, &e, "Its notes stay where they are"))
     }
 
-    /// Takes claims and waiting notes along to another folder, in which nobody looks for them under their old numbers: a run counts its delivered
-    /// notes by the last number, so they get new ones. Of a folder that `home` is a copy of, only what came after that note. Doing it twice
-    /// changes nothing. Returns what keeps it from being done.
+    /// Takes claims and waiting notes along to another folder. Of a folder that `home` is a copy of, only what came after that note. Doing it
+    /// twice changes nothing. The notes keep their numbers, which are part of their receipts: one that had arrived before its reply was lost
+    /// is so confirmed and not stored again. Returns what keeps it from being done.
     pub(super) fn bring(from: &Path, home: &Path, after: i64) -> Result<Option<&'static str>> {
-        let path = from.join("pending.db");
-        if !path.exists() {
-            return Ok(None);
-        }
         if Self::inspect(from, None)?.2 > 0 {
             return Ok(Some("a delivery was interrupted there. Repeat trk flush there"));
         }
+        Self::follow(from, home, after).map(|()| None)
+    }
+
+    /// The same, also after an interrupted delivery, because nobody can repeat that at an address that is gone.
+    pub(super) fn follow(from: &Path, home: &Path, after: i64) -> Result<()> {
+        let path = from.join("pending.db");
+        if !path.exists() {
+            return Ok(());
+        }
+        Self::inspect(from, None)?;
         let origin = from.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let problem = |e: rusqlite::Error| describe(&path, &e, "Its claims stay where they are");
         let old = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(problem)?;
@@ -293,12 +299,18 @@ impl Pending {
         let (after, newest) = (known.unwrap_or(after), Self::newest(from)?);
         for held in waiting.held()? {
             for note in waiting.of(&held.run)?.into_iter().filter(|note| note.number.cast_signed() > after) {
-                new.save(&tx, &held, &note.note)?;
+                new.save(&tx, &held, &note.note, Some(note.number))?;
             }
         }
         new.checked(tx.execute("INSERT OR REPLACE INTO brought VALUES (?1, ?2)", params![origin, newest]))?;
-        new.checked(tx.commit())?;
-        Ok(None)
+        new.checked(tx.commit())
+    }
+
+    /// The last note that was brought along from a folder of this name.
+    pub(super) fn brought(home: &Path, origin: &str) -> Result<Option<i64>> {
+        let new = Self::open(home)?;
+        new.checked(new.file.execute_batch(BROUGHT))?;
+        new.checked(new.file.query_row("SELECT newest FROM brought WHERE origin = ?1", [origin], |row| row.get(0)).optional())
     }
 
     fn inspect(folder: &Path, scope: Option<&str>) -> Result<(u64, u64, u64)> {
@@ -439,7 +451,7 @@ impl Pending {
     ) -> std::result::Result<Option<Checkpoint>, E> {
         let tx = self.checked(rusqlite::Transaction::new_unchecked(&self.file, TransactionBehavior::Immediate))?;
         if let Some((held, note)) = append {
-            self.save(&tx, held, note)?;
+            self.save(&tx, held, note, None)?;
         }
         let groups = select()?;
         if groups.is_empty() {
@@ -502,18 +514,31 @@ impl Pending {
     /// Store the progress and its route in the same full-sync transaction (NF-03).
     pub(crate) fn enqueue(&self, held: &Held, note: &Value) -> Result<u64> {
         let tx = self.checked(rusqlite::Transaction::new_unchecked(&self.file, TransactionBehavior::Immediate))?;
-        let number = self.save(&tx, held, note)?;
+        let number = self.save(&tx, held, note, None)?;
         self.checked(tx.commit())?;
         Ok(number)
     }
 
-    fn save(&self, tx: &rusqlite::Transaction<'_>, held: &Held, note: &Value) -> Result<u64> {
+    /// `number` is the one that it has had in another folder.
+    fn save(&self, tx: &rusqlite::Transaction<'_>, held: &Held, note: &Value, number: Option<u64>) -> Result<u64> {
         let current: Option<i64> = self.checked(tx.query_row("SELECT issue FROM held WHERE run=?1", [&held.run], |r| r.get(0)).optional())?;
         if current.is_some_and(|n| n.cast_unsigned() != held.issue) {
             return Err(Error::Denied("a different claim has this run. Keep the pending notes and check the original tracker".into()));
         }
         self.checked(tx.execute("INSERT OR IGNORE INTO held VALUES (?1,?2,?3,'{}')", params![held.run, held.issue.cast_signed(), held.session]))?;
-        let number = self.checked(Self::insert(tx, &held.run, note))?;
+        // They come from the clock, so two folders have hardly ever the same one.
+        let taken = |number: &u64| tx.query_row("SELECT EXISTS(SELECT 1 FROM notes WHERE number = ?1)", [number.cast_signed()], |row| row.get::<_, bool>(0));
+        let kept = match number {
+            Some(number) if !self.checked(taken(&number))? => Some(number),
+            _ => None,
+        };
+        let number = if let Some(number) = kept {
+            self.checked(tx.execute("UPDATE last SET number = max(number, ?1)", [number.cast_signed()]))?;
+            self.checked(tx.execute("INSERT INTO notes VALUES (?1,?2,?3)", params![number.cast_signed(), held.run, note.to_string()]))?;
+            number
+        } else {
+            self.checked(Self::insert(tx, &held.run, note))?
+        };
         let seal = super::digest(&(number, &held.run, note));
         self.checked(tx.execute("INSERT INTO note_seals VALUES (?1,?2,?3)", params![number.cast_signed(), held.run, seal]))?;
         if self.version()? < 3 {

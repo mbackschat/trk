@@ -23,6 +23,8 @@ const ADDRESS: &str = "address.json";
 const JOINED: &str = "joined";
 /// The folder that it has used before, if something may still wait there.
 const FORMER: &str = "former";
+/// The same once everything from there has come along. A command that began before can still write something there.
+const FOLLOWED: &str = "followed";
 /// In a shared folder: from which one it was copied, and the number of the last note there at that time.
 const COPIED: &str = "copied";
 /// The copied claims, until somebody has asked the tracker which of them it knows, each with the number of its last copied note.
@@ -242,6 +244,25 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Takes interrupted commands and unfinished texts along to a folder that has some already.
+fn add_files(from: &Path, to: &Path) -> std::io::Result<()> {
+    for path in parts(from).into_iter().filter(|path| path.parent() != Some(from)) {
+        let target = to.join(path.strip_prefix(from).expect("it lies there"));
+        if target.exists() && fs::read(&target)? != fs::read(&path)? {
+            let name = path.file_name().unwrap_or_default().display();
+            return Err(std::io::Error::other(format!(
+                "the address of the tracker has changed, and the text {name} of trk edit waits here and with the former address. Go back to that address and finish it"
+            )));
+        }
+        fs::create_dir_all(target.parent().unwrap_or(to))?;
+        let written = fs::metadata(&path)?.modified()?;
+        fs::copy(&path, &target)?;
+        File::options().write(true).open(&target)?.set_modified(written)?;
+        File::open(&target)?.sync_all()?;
+    }
+    Ok(())
+}
+
 fn clear(folder: &Path) -> std::io::Result<()> {
     parts(folder).iter().try_for_each(fs::remove_file)
 }
@@ -365,10 +386,11 @@ impl Shared {
         match there(all, name) {
             _ if joined(own).is_some() => Ok(()),
             None => gate.found(own, name).map_err(failed),
-            Some(home) => match Pending::bring(own, &home, 0).map_err(|error| error.to_string())? {
-                Some(why) => Err(format!("the address of the tracker has changed, but {why}")),
-                None => replace(&own.join(JOINED), name.as_bytes()).and_then(|()| clear(own)).map_err(failed),
-            },
+            Some(home) => {
+                add_files(own, &home).map_err(failed)?;
+                Pending::follow(own, &home, 0).map_err(|error| error.to_string())?;
+                replace(&own.join(JOINED), name.as_bytes()).and_then(|()| clear(own)).map_err(failed)
+            }
         }
     }
 
@@ -401,7 +423,21 @@ impl Shared {
 
     fn enter(own: &Path, folder: PathBuf, lock: File) -> Result<Self, String> {
         let other = in_use(&folder).map_err(|error| format!("cannot use {}: {error}", folder.display()))?;
+        Self::catch_up(own, &folder)?;
         Ok(Self { folder, waits: Self::left_behind(own), moved: false, others: true, own: own.to_owned(), used: vec![lock, other] })
+    }
+
+    /// Brings what a command has written into the folder of the former address after this repository had left it, because it began before that.
+    fn catch_up(own: &Path, home: &Path) -> Result<(), String> {
+        let Ok(former) = fs::read_to_string(own.join(FOLLOWED)) else { return Ok(()) };
+        let Some(from) = shared_folders(own).and_then(|all| there(&all, &former)).filter(|from| from != home) else { return Ok(()) };
+        let failed = |error: crate::storage::Error| error.to_string();
+        if Some(Pending::newest(&from).map_err(failed)?) > Pending::brought(home, &former).map_err(failed)? {
+            remember(&from, home)?;
+            Pending::follow(&from, home, 0).map_err(failed)?;
+            remember(&from, home)?;
+        }
+        Ok(())
     }
 
     /// Whether the folder that counted last still counts, as far as that can be told without asking anybody.
@@ -476,13 +512,14 @@ impl Shared {
             let along = match after {
                 Some(after) => {
                     remember(&all.join(&former), &home)?;
-                    let kept = Pending::bring(&all.join(&former), &home, after).map_err(stored)?;
+                    Pending::follow(&all.join(&former), &home, after).map_err(stored)?;
                     remember(&all.join(&former), &home)?;
-                    kept.is_none()
+                    true
                 }
                 None => false,
             };
             if along {
+                replace(&own.join(FOLLOWED), former.as_bytes()).map_err(failed)?;
                 drop(fs::remove_file(own.join(FORMER)))
             } else {
                 replace(&own.join(FORMER), former.as_bytes()).map_err(failed)?

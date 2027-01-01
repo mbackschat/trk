@@ -217,6 +217,55 @@ fn mr_08_what_came_after_the_first_had_moved_follows() {
     assert!(["In time", "From the new place", "Too late"].iter().all(|words| found.matches(words).count() == 1), "{found}");
 }
 
+/// The address can change while a command is interrupted, a delivery has failed or a note is just being written. Nothing of that stays behind.
+#[test]
+fn mr_08_what_was_unfinished_follows_to_the_new_address() {
+    let (world, core) = World::new("sqlite");
+    let (client, slow) = (beside(&core, "client"), beside(&core, "slow"));
+    core.ok(&["new", "One", "--state", "todo"]);
+    client.ok(&["ls"]);
+    slow.ok(&["ls"]);
+    works(&client, "s1", &["next", "1"]);
+    works(&client, "s1", &["note", "1", "Before"]);
+    let tracker = core.home.join("data/trk/pay.db");
+    let new = copied(&world, &core);
+    points_at(&core, Some(&new));
+    works(&core, "s1", &["ls"]);
+    // People notice the change by a delivery that fails.
+    let away = tracker.with_extension("away");
+    fs::rename(&tracker, &away).unwrap();
+    fs::create_dir(&tracker).unwrap();
+    refused(&client, "s1", &["flush"]);
+    fs::remove_dir(&tracker).unwrap();
+    fs::rename(&away, &tracker).unwrap();
+    points_at(&client, Some(&new));
+    works(&client, "s1", &["ls"]);
+    // As from a command that began with the former address and ends after this repository has left that.
+    works(&slow, "s1", &["note", "1", "Late"]);
+    works(&client, "s1", &["finish", "1", "Done"]);
+    let found = progress(&client, "1");
+    assert!(["Before", "Late"].iter().all(|words| found.matches(words).count() == 1), "{found}");
+}
+
+/// One that was kept alone by an interrupted command goes to another address and comes back. The command is still the same one.
+#[test]
+fn mr_08_an_interrupted_command_is_kept_when_the_address_changes() {
+    let (world, core) = World::new("sqlite");
+    core.ok(&["new", "One", "--state", "todo"]);
+    let (client, alone) = (beside(&core, "client"), beside(&core, "alone"));
+    let trial = copied(&world, &core);
+    points_at(&alone, Some(&trial));
+    alone.ok(&["ls"]);
+    client.ok(&["ls"]);
+    points_at(&alone, None);
+    unread(&alone, &["new", "Once", "--state", "todo"]);
+    points_at(&alone, Some(&trial));
+    alone.ok(&["ls"]);
+    points_at(&alone, None);
+    alone.ok(&["new", "Once", "--state", "todo"]);
+    assert_eq!(core.ok(&["ls", "Once", "--json", "number"]), "[{\"number\":2}]\n");
+}
+
 /// A repository that was alone in a trial comes to others. What it did there stays in the trial and hinders nobody.
 #[test]
 fn mr_08_a_trial_of_one_repository_does_not_reach_the_others() {
