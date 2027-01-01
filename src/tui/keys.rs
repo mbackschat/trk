@@ -29,6 +29,10 @@ pub enum Place {
     Write,
     /// The words of the search, in one line.
     Search,
+    /// A field of a new issue that is written.
+    New,
+    /// A field of a new issue that is chosen.
+    NewChoice,
     /// The open points of finished work.
     Points,
     /// One of several.
@@ -119,18 +123,33 @@ pub struct Binding {
 const NONE: KeyModifiers = KeyModifiers::NONE;
 const CONTROL: KeyModifiers = KeyModifiers::CONTROL;
 const EVERYWHERE: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help];
-const ALL: &[Place] =
-    &[Place::List, Place::Board, Place::Issue, Place::Help, Place::Write, Place::Search, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
+const ALL: &[Place] = &[
+    Place::List,
+    Place::Board,
+    Place::Issue,
+    Place::Help,
+    Place::Write,
+    Place::Search,
+    Place::New,
+    Place::NewChoice,
+    Place::Points,
+    Place::Choose,
+    Place::Check,
+    Place::Sure,
+    Place::Note,
+];
 const PAGES: &[Place] = &[Place::List, Place::Board, Place::Issue];
 const LISTS: &[Place] = &[Place::List, Place::Board];
-const DIALOGS: &[Place] = &[Place::Write, Place::Search, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
+const DIALOGS: &[Place] = &[Place::Write, Place::Search, Place::New, Place::NewChoice, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
 /// Every place with its title in the help.
-pub const PLACES: [(Place, &str); 11] = [
+pub const PLACES: [(Place, &str); 13] = [
     (Place::List, "In a list"),
     (Place::Board, "On the board, besides"),
     (Place::Issue, "On an opened page"),
     (Place::Write, "While you write"),
     (Place::Search, "While you search"),
+    (Place::New, "In a new issue"),
+    (Place::NewChoice, "In its choices"),
     (Place::Points, "With open points"),
     (Place::Choose, "While you choose"),
     (Place::Check, "While you choose several"),
@@ -189,6 +208,23 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Write], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
     // The last one is what terminals without an Alt key send for it.
     key!(&[Place::Write], Act::NewLine, "Alt-Enter", "new line", true, (KeyCode::Enter, KeyModifiers::ALT), (KeyCode::Char('j'), CONTROL)),
+    key!(&[Place::New, Place::NewChoice], Act::Enter, "Enter", "store it", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::New], Act::Forward, "Tab ↓", "next field", true, (KeyCode::Tab, NONE), (KeyCode::Down, NONE)),
+    key!(
+        &[Place::New],
+        Act::Backward,
+        "Shift-Tab ↑",
+        "field before",
+        false,
+        (KeyCode::BackTab, KeyModifiers::SHIFT),
+        (KeyCode::BackTab, NONE),
+        (KeyCode::Up, NONE)
+    ),
+    key!(&[Place::NewChoice], Act::Forward, "Tab", "next field", true, (KeyCode::Tab, NONE)),
+    key!(&[Place::NewChoice], Act::Backward, "Shift-Tab", "field before", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
+    key!(&[Place::NewChoice], Act::Down, "↓", "next, letters search", true, (KeyCode::Down, NONE)),
+    key!(&[Place::NewChoice], Act::Up, "↑", "previous", false, (KeyCode::Up, NONE)),
+    key!(&[Place::NewChoice], Act::Confirm, "Space", "take it, or yes and no for labels", false, (KeyCode::Char(' '), NONE)),
     key!(&[Place::Search], Act::Enter, "Enter", "search", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Search], Act::Forward, "Tab", "complete an option or a name", true, (KeyCode::Tab, NONE)),
     key!(&[Place::Points], Act::Confirm, "Space", "I have checked it", true, (KeyCode::Char(' '), NONE)),
@@ -220,9 +256,9 @@ pub const KEYS: &[Binding] = &[
         (KeyCode::BackTab, KeyModifiers::SHIFT),
         (KeyCode::BackTab, NONE)
     ),
-    key!(&[Place::Write], Act::Forward, "Tab", "next step of a new issue", false, (KeyCode::Tab, NONE)),
-    key!(&[Place::Write], Act::Backward, "Shift-Tab", "step before of a new issue", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
     key!(DIALOGS, Act::Close, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('c'), CONTROL)),
+    // After the key that closes it, because a small window has room for three.
+    key!(&[Place::New], Act::NewLine, "Alt-Enter", "new line", true, (KeyCode::Enter, KeyModifiers::ALT), (KeyCode::Char('j'), CONTROL)),
     key!(&[Place::Note], Act::Close, "Enter", "close", false, (KeyCode::Enter, NONE)),
     key!(&[Place::List], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE), (KeyCode::Right, NONE)),
     key!(&[Place::Board], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE)),

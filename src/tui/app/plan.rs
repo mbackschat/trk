@@ -15,9 +15,6 @@ use tui_input::Input;
 
 /// How long a text can be only in the memory of this program. If the window closes, that much is lost.
 const KEEP: Duration = Duration::from_secs(1);
-fn no_title() -> String {
-    format!("It needs a title. {} closes this", sign(Act::Close))
-}
 
 impl App {
     /// What can be selected here: the rows of this tab, also those that the search leaves out at the moment.
@@ -244,7 +241,7 @@ impl App {
         (self.drafts.get(&place).map_or("", String::as_str) != input.value()).then(|| (place, input.value().to_owned()))
     }
 
-    fn keep(&mut self) -> Option<Effect> {
+    pub(super) fn keep(&mut self) -> Option<Effect> {
         self.typed = None;
         let (place, text) = self.unkept()?;
         self.drafts.insert(place.clone(), text.clone());
@@ -297,11 +294,6 @@ impl App {
         }
     }
 
-    pub(super) fn begin_new(&mut self) -> Vec<Effect> {
-        self.write(Vec::new(), What::Title);
-        self.look_alike()
-    }
-
     /// While the title is written, issues that may be about the same appear below it.
     pub(super) fn look_alike(&self) -> Vec<Effect> {
         match &self.dialog {
@@ -310,30 +302,12 @@ impl App {
         }
     }
 
-    /// The next step of a new issue, or the issue itself.
-    pub(super) fn written_new(&mut self, what: &What, text: &str) -> Result<Vec<Effect>, String> {
-        let mut effects = Vec::new();
-        match what {
-            What::Title if text.trim().is_empty() => return Err(no_title()),
-            What::Title | What::Text => {
-                effects.extend(self.keep());
-                self.write(Vec::new(), if *what == What::Title { What::Text } else { What::Points });
-            }
-            _ => {
-                let part = |name: &str| self.drafts.get(name).cloned().unwrap_or_default();
-                let decided = decide::new(&part("new title"), &part("new text"), text);
-                let texts = [("new title", part("new title")), ("new text", part("new text")), ("new points", text.to_owned())];
-                self.dialog = None;
-                effects.extend(self.collect(vec![(Matter::New, decided)], texts.map(|(place, text)| (place.to_owned(), text)).into()));
-            }
-        }
-        Ok(effects)
-    }
-
     /// `Tab` in a text. Where there is no other step and nothing to complete, it does nothing, and it is never part of the text.
     pub(super) fn along(&mut self, forward: bool) -> Vec<Effect> {
-        const STEPS: [What; 3] = [What::Title, What::Text, What::Points];
-        let Some(Dialog::Write { what, input, wrong }) = &mut self.dialog else { return Vec::new() };
+        if self.part().is_some() {
+            return self.step(forward);
+        }
+        let Some(Dialog::Write { what, input, .. }) = &mut self.dialog else { return Vec::new() };
         if *what == What::Filter && forward {
             let Some(shown) = &self.shown else { return Vec::new() };
             let at = input.value().char_indices().nth(input.cursor()).map_or(input.value().len(), |(at, _)| at);
@@ -344,17 +318,7 @@ impl App {
             self.message = Some(offers.join("  ")).filter(|offers| !offers.is_empty());
             return self.follow();
         }
-        let Some(step) = STEPS.iter().position(|step| step == what) else { return Vec::new() };
-        // As with Enter: the other steps say nothing without it.
-        if *what == What::Title && input.value().trim().is_empty() {
-            *wrong = Some(no_title());
-            return Vec::new();
-        }
-        let next = STEPS[(step + if forward { 1 } else { STEPS.len() - 1 }) % STEPS.len()].clone();
-        let mut effects: Vec<_> = self.keep().into_iter().collect();
-        self.write(Vec::new(), next);
-        effects.extend(self.look_alike());
-        effects
+        Vec::new()
     }
 
     pub(super) fn copy(&mut self) -> Vec<Effect> {

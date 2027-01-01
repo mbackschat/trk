@@ -1,7 +1,7 @@
 //! What a person decides with a few keys, as entries of one request (`docs/specs/edits.md`), and the words for it. What is allowed is said by the
 //! rules: before in [`Row::can`](crate::work::Row), and in the end when it is stored.
 use super::{
-    app::Field,
+    app::{Field, Part},
     keys::{Act, sign},
 };
 use crate::{
@@ -10,6 +10,7 @@ use crate::{
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 use tui_input::{Input, InputRequest};
 
 /// What has to be known before something can be decided. It stands below the evidence and never covers it.
@@ -69,6 +70,7 @@ pub enum What {
     Title,
     Text,
     Points,
+    Due,
     /// The options of `trk ls`.
     Filter,
     /// The file for the answer to this question.
@@ -86,6 +88,8 @@ pub enum Pick {
     /// By what the lists are narrowed down, and then to which value.
     Field,
     Value(Field),
+    /// A field of a new issue.
+    New(Part),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +105,8 @@ pub enum Ticks {
     Of(Set),
     /// Only what the lists show.
     Shown(Field),
+    /// The labels of a new issue.
+    New,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -188,6 +194,7 @@ impl Pick {
             Self::Owner => format!("Who is to work on {name}?"),
             Self::Field => "Show only issues by".into(),
             Self::Value(field) => format!("Show only this: {}", field.name()),
+            Self::New(part) => part.name().into(),
         }
     }
 }
@@ -197,6 +204,7 @@ impl Ticks {
         match self {
             Self::Of(set) => set.title(name),
             Self::Shown(field) => format!("Show only these: {}", field.name()),
+            Self::New => Part::Labels.name().into(),
         }
     }
 }
@@ -266,9 +274,10 @@ impl What {
             Self::Unfinished(_) => format!("Nobody has handed {name} over. Why is it done?"),
             Self::Cancel(_) => format!("Why is {name} not done?"),
             Self::Later => format!("When does {name} come back? 12h, 7d, 4w or a date like 2027-01-31"),
-            Self::Title => "A new issue. What is it about?".into(),
-            Self::Text => format!("Why is it needed? {} goes on, also without a text, and {} back", sign(Act::Enter), sign(Act::Backward)),
-            Self::Points => "When is it done? One point in each line, or none".into(),
+            Self::Title => Part::Title.name().into(),
+            Self::Text => Part::Why.name().into(),
+            Self::Points => Part::Points.name().into(),
+            Self::Due => Part::Due.name().into(),
             Self::Filter => "Words, or options of trk ls such as --label Backend".into(),
             Self::Document(question) => format!("In which file is the answer to question {question} of {name} proposed as a decision?"),
         }
@@ -287,6 +296,7 @@ impl What {
             Self::Title => return Some("new title".into()),
             Self::Text => return Some("new text".into()),
             Self::Points => return Some("new points".into()),
+            Self::Due => return Some("new due".into()),
             Self::Later | Self::Filter | Self::Document(_) => return None,
         };
         let numbers: Vec<_> = issues.iter().map(|issue| issue.number.to_string()).collect();
@@ -321,21 +331,44 @@ impl What {
                 Some(until) => entry(tracker, issue, json!({ "snooze": until.to_string() })),
                 None => return Err(format!("It needs a time. {} leaves it as it is", sign(Act::Close))),
             },
-            Self::Title | Self::Text | Self::Points | Self::Filter | Self::Document(_) => return Err("this is no decision about an issue".into()),
+            Self::Title | Self::Text | Self::Points | Self::Due | Self::Filter | Self::Document(_) => return Err("this is no decision about an issue".into()),
         })
     }
 }
 
-/// A new issue from what was written step by step.
-pub fn new(title: &str, text: &str, points: &str) -> Decided {
-    let mut row = fields(json!({ "title": title.trim() }));
-    if !text.trim().is_empty() {
-        row.insert("description".into(), json!(text.trim()));
+/// What is chosen for a new issue, beside its texts.
+#[derive(Clone, Debug)]
+pub struct Draft {
+    pub state: Means,
+    pub priority: u8,
+    pub place: Means,
+    pub labels: BTreeSet<String>,
+}
+
+impl Default for Draft {
+    fn default() -> Self {
+        Self { state: Means::State(state::BACKLOG.into()), priority: 0, place: Means::Nowhere, labels: BTreeSet::new() }
     }
+}
+
+/// A new issue from its texts, which are title, reason, points and date, and from what was chosen. What is left out is not mentioned.
+pub fn new(tracker: &Tracker, [title, text, points, due]: &[&str; 4], draft: &Draft) -> Decided {
     let points: Vec<_> = points.lines().map(str::trim).filter(|point| !point.is_empty()).collect();
-    if !points.is_empty() {
-        row.insert("criteria".into(), json!(points));
-    }
+    let labels: Vec<_> = draft.labels.iter().map(|key| tracker.label_name(key)).collect();
+    let priority = PRIORITIES.get(usize::from(draft.priority)).map(|name| name.to_lowercase()).unwrap_or_default();
+    let (milestone, project) = match &draft.place {
+        Means::Milestone(number) => (format!("M{number}"), ""),
+        Means::Project(key) => (String::new(), key.as_str()),
+        _ => (String::new(), ""),
+    };
+    // Without a state it begins where the project lets new issues begin.
+    let state = if let Means::State(key) = &draft.state { key.as_str() } else { "" };
+    let state = if state == state::BACKLOG { "" } else { state };
+    let mut row = fields(json!({
+        "title": title, "description": text, "criteria": points, "state": state, "priority": priority, "labels": labels,
+        "milestone": milestone, "project": project, "due": due,
+    }));
+    row.retain(|_, value| value.as_str().is_none_or(|text| !text.is_empty()) && value.as_array().is_none_or(|list| !list.is_empty()));
     Decided { issue: None, row }
 }
 
@@ -577,6 +610,8 @@ pub fn words(tracker: &Tracker, decided: &Decided) -> String {
     said.extend(text("sprint").map(|name| if name == "none" { "no sprint".into() } else { format!("sprint {name}") }));
     said.extend(text("assignee").map(|name| if name == "none" { "for nobody in particular".into() } else { format!("for {name}") }));
     said.extend(list("add_labels").into_iter().map(|name| format!("+{name}")));
+    said.extend(list("labels"));
+    said.extend(text("due").map(|date| format!("due {date}")));
     said.extend(list("remove_labels").into_iter().map(|name| format!("-{name}")));
     said.extend(Some(list("blocked_by").join(", ")).filter(|names| !names.is_empty()).map(|names| format!("waits for {names}")));
     said.extend(Some(list("not_blocked_by").join(", ")).filter(|names| !names.is_empty()).map(|names| format!("waits no longer for {names}")));
@@ -605,6 +640,13 @@ pub fn command(tracker: &Tracker, decided: &Decided) -> Vec<String> {
         command.extend(text("description").map(|text| format!(" --description {}", quoted(text))));
         let points = decided.row.get("criteria").and_then(Value::as_array).into_iter().flatten();
         command.extend(points.map(|point| format!(" --criterion {}", quoted(&plain(point)))));
+        for (field, option) in
+            [("state", "state"), ("priority", "priority"), ("labels", "label"), ("milestone", "milestone"), ("project", "project"), ("due", "due")]
+        {
+            let value = decided.row.get(field);
+            let value = value.map(|value| value.as_array().map_or_else(|| plain(value), |list| list.iter().map(plain).collect::<Vec<_>>().join(",")));
+            command.extend(value.map(|value| format!(" --{option} {}", quoted(&value))));
+        }
         return vec![command];
     };
     let mut commands = Vec::new();

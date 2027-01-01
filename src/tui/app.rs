@@ -18,10 +18,12 @@ use tui_input::Input;
 
 mod answer;
 mod filter;
+mod form;
 mod order;
 mod plan;
 
 pub use filter::Field;
+pub use form::Part;
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -406,6 +408,10 @@ pub struct App {
     pub filter: String,
     /// What was searched and chosen before somebody began to type, for when they stop.
     before: (String, [Option<(Item, usize)>; View::TABS.len()]),
+    /// What is chosen for the new issue that is being written.
+    draft: decide::Draft,
+    /// The same of the one that is being kept, until that is done.
+    unsaved: Option<decide::Draft>,
     /// Similar issues, and for which title.
     pub alike: (String, Vec<u64>),
     /// Something is being stored that was not collected first, and about which issue.
@@ -432,6 +438,8 @@ pub struct App {
     pub left: Option<u64>,
     /// What was stored last from here, for its commands.
     pub stored: Vec<Collected>,
+    /// A new issue that has just been stored from here. It is chosen where it stands, unless a key comes first, which would then be for it.
+    arrived: Option<u64>,
     /// The issues of these until the next look. That they leave the list then is no surprise.
     own: BTreeSet<u64>,
     leaving: Option<Leaving>,
@@ -475,6 +483,9 @@ impl Default for App {
             selected: BTreeSet::new(),
             filter: String::new(),
             before: Default::default(),
+            draft: decide::Draft::default(),
+            unsaved: None,
+            arrived: None,
             alike: (String::new(), Vec::new()),
             running: None,
             storing: VecDeque::new(),
@@ -518,6 +529,8 @@ impl App {
         match (&self.over, &self.dialog, self.opened.is_empty()) {
             (Some(_), ..) => Place::Help,
             (_, Some(Dialog::Write { what: What::Filter, .. }), _) => Place::Search,
+            (_, Some(Dialog::Write { .. }), _) if self.part().is_some() => Place::New,
+            _ if self.part().is_some() => Place::NewChoice,
             (_, Some(Dialog::Write { .. }), _) => Place::Write,
             (_, Some(Dialog::Points { .. }), _) => Place::Points,
             (_, Some(Dialog::Choose { .. }), _) => Place::Choose,
@@ -583,6 +596,31 @@ impl App {
     fn is_recent(&self, item: Item) -> bool {
         let sections = self.page().into_iter().flat_map(|page| &page.sections).filter(|section| section.by == By::Closed);
         sections.flat_map(|section| &section.rows).any(|row| Item::Issue(row.issue.number) == item)
+    }
+
+    /// A new issue is in sight in each tab that has it, and otherwise it is said where it is.
+    fn choose_arrived(&mut self) {
+        let Some(number) = self.arrived.filter(|number| self.shown.iter().any(|shown| shown.issues.iter().any(|issue| issue.number == *number))) else {
+            return;
+        };
+        self.arrived = None;
+        let here = self.view;
+        for view in View::TABS {
+            self.view = view;
+            if self.items().contains(&(Item::Issue(number), 0)) {
+                self.chosen[view as usize] = Some((Item::Issue(number), 0));
+            }
+        }
+        self.view = here;
+        let Some(shown) = self.shown.as_ref().filter(|_| !self.items().contains(&(Item::Issue(number), 0))) else { return };
+        let name = shown.tracker.name(number);
+        let hidden = self.rows().is_empty()
+            || shown.list(View::Work).is_some_and(|page| !page.sections.iter().any(|section| section.rows.iter().any(|row| row.issue.number == number)));
+        self.message = Some(if hidden && shown.found.is_some() {
+            format!("{name} is stored, and your search does not show it. {} shows all", sign(Act::Clear))
+        } else {
+            format!("{name} is stored and chosen in {}", sign(Act::View(View::Work)))
+        });
     }
 
     fn place_of(&self, items: &[(Item, usize)]) -> usize {
@@ -657,6 +695,7 @@ impl App {
                             self.together.push(kept.iter().filter(new).map(|one| one.number).collect());
                         }
                         shown.collected = kept;
+                        self.unsaved = None;
                         self.arrange();
                         effects.extend(self.reorder());
                     }
@@ -665,6 +704,7 @@ impl App {
                         let again = if stored.texts.is_empty() { "" } else { ". Your text is still there when you press the same key again" };
                         self.message = Some(format!("this was not kept: {why}{again}"));
                         self.leaving = None;
+                        self.draft = self.unsaved.take().unwrap_or_else(|| std::mem::take(&mut self.draft));
                         effects.extend(self.unfinish(stored.texts));
                     }
                     _ => {}
@@ -732,6 +772,7 @@ impl App {
                     self.gone = Some(crate::tui::draw::names(&shown.tracker, &lost));
                 }
                 // An issue that has left the list gives its place to the next one.
+                self.choose_arrived();
                 let items = self.items();
                 // Nobody who has accepted something wants to be taken to the end of the list, where it stands now.
                 let has_closed = before.is_some_and(|item| !was_closed && self.is_recent(item));
@@ -799,6 +840,7 @@ impl App {
 
     fn key(&mut self, key: KeyEvent) -> Vec<Effect> {
         self.message = None;
+        self.arrived = None;
         self.unused = false;
         (self.due, self.left) = (None, None);
         // A key in a dialog is about the issue of the dialog.
@@ -886,6 +928,8 @@ impl App {
             }
             Act::Commands => self.over = Some((Over::Commands, 0)),
             Act::Enter => return self.enter(),
+            // What is marked is taken with every key that goes on.
+            Act::Confirm if matches!(self.dialog, Some(Dialog::Choose { .. })) => return self.along(true),
             Act::Confirm => {
                 if let Some(Dialog::Points { own, row, .. }) = &mut self.dialog
                     && let Some((.., checked)) = own.get_mut(*row)
@@ -1216,6 +1260,9 @@ impl App {
     }
 
     fn enter(&mut self) -> Vec<Effect> {
+        if self.part().is_some() {
+            return self.store_new();
+        }
         let Some(shown) = &self.shown else { return Vec::new() };
         let tracker = &shown.tracker;
         let done = match self.dialog.clone() {
@@ -1230,7 +1277,6 @@ impl App {
                 ("", _) | (_, None) => Err(format!("It needs a file. {} closes this", sign(Act::Close))),
                 (path, Some(issue)) => Ok(self.run(Order::Document { issue: issue.number, question, path: path.to_owned() })),
             },
-            Some(Dialog::Write { what: what @ (What::Title | What::Text | What::Points), input, .. }) => self.written_new(&what, input.value()),
             Some(Dialog::Write { what, input, .. }) => {
                 let matter = |one: Decided| (decide::matter(&one), one);
                 let entries = self.asked_about.iter().map(|issue| what.entry(tracker, issue, input.value()).map(matter));
@@ -1421,6 +1467,8 @@ impl App {
                     one.decision.issue = one.decision.issue.or(number);
                 }
                 self.own = self.stored.iter().filter_map(|one| one.decision.issue).collect();
+                self.arrived =
+                    created.last().map(|(_, number)| *number).filter(|_| self.opened.is_empty() && self.dialog.is_none() && self.selected.is_empty());
                 self.leaving = going;
             }
             Ok(Some(Delivery { sent: Sent::Refused(why, at_fault), .. })) => {

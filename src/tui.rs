@@ -13,7 +13,7 @@ pub(crate) mod page;
 mod row;
 mod worker;
 
-pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown, Undoable};
+pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Part, Shown, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, values, with};
 use crossterm::{

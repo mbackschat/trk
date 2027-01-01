@@ -1,6 +1,6 @@
 //! Draws the state. Colors are the 16 of the terminal, so its own theme decides, and nothing is said by a color alone.
 use super::{
-    app::{App, Item, Over, Shown},
+    app::{App, Item, Over, Part, Shown},
     decide::{self, Dialog},
     keys::{self, Act, Place, View},
     page::{self, Page},
@@ -100,7 +100,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     // What is asked stands below the evidence, so that both can be read.
     let body = if let (Some(dialog), Some(shown)) = (app.dialog.as_ref().filter(|_| typed(app).is_none()), &app.shown) {
         let lines = asked(app, shown, dialog, theme, area.width.into());
-        let most = usize::from(body.height) * 2 / 3;
+        // Nothing above helps with a new issue.
+        let most = if app.part().is_some() { usize::from(body.height).saturating_sub(2) } else { usize::from(body.height) * 2 / 3 };
         let [body, line, below] = Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(lines.0.len().min(most) as u16)]).areas(body);
         frame.render_widget(Paragraph::new("─".repeat(line.width.into())).style(theme.quiet()), line);
         let height = usize::from(below.height);
@@ -436,8 +437,96 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
     Line::from(vec![Span::styled("─".repeat(before), theme.quiet()), Span::styled(words, theme.title()), Span::styled("──", theme.quiet())])
 }
 
+/// A text with its cursor, and the line in which that is.
+fn writing(input: &Input, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
+    let at = input.value().char_indices().nth(input.cursor()).map_or(input.value().len(), |(at, _)| at);
+    let (before, rest) = input.value().split_at(at);
+    let under: String = rest.chars().take(1).filter(|c| *c != '\n').collect();
+    let after = &rest[under.len()..];
+    let under = if under.is_empty() { " ".to_owned() } else { under };
+    let spans = vec![Span::raw(before.to_owned()), Span::styled(under, theme.chosen()), Span::raw(after.to_owned())];
+    let lines = page::wrap(spans, width.saturating_sub(1));
+    let cursor = lines.iter().position(|line| line.spans.iter().any(|span| span.style == theme.chosen())).unwrap_or_default();
+    (lines, cursor)
+}
+
+/// All fields of a new issue below each other. The one that has the keys shows its whole text or its choices.
+fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
+    const NAMES: usize = 13;
+    let room = width.saturating_sub(NAMES);
+    let indent = || Span::raw(" ".repeat(NAMES));
+    let mut lines = vec![Line::styled(page::fit("A new issue", width), theme.heading())];
+    let mut place = 0;
+    for (part, value) in app.form() {
+        let name = |sign: &str, style| Span::styled(format!("{:NAMES$}", format!("{sign} {}", part.name())), style);
+        if part != here {
+            let value = if value.is_empty() { Span::styled(page::fit(part.hint(), room), theme.quiet()) } else { Span::raw(page::fit(&value, room)) };
+            lines.push(Line::from(vec![name(" ", theme.quiet()), value]));
+            continue;
+        }
+        place = lines.len();
+        match dialog {
+            Dialog::Write { input, wrong, .. } => {
+                let (text, cursor) = writing(input, theme, room);
+                for (index, mut line) in text.into_iter().enumerate() {
+                    line.spans.insert(0, if index == 0 { name(">", theme.title()) } else { indent() });
+                    lines.push(line);
+                }
+                place += cursor;
+                if let Some(why) = wrong {
+                    lines.push(Line::from(vec![indent(), Span::styled(page::fit(why, room), theme.alarm())]));
+                    place = lines.len() - 1;
+                }
+                // Below the title, before anything is stored.
+                if part == Part::Title && app.alike.0 == input.value() {
+                    let known = |number: &u64| shown.issues.iter().find(|one| one.number == *number);
+                    for (index, one) in app.alike.1.iter().filter_map(known).enumerate() {
+                        if index == 0 {
+                            lines.push(Line::from(vec![indent(), Span::styled(page::fit("Perhaps it is there already:", room), theme.quiet())]));
+                        }
+                        let closed = if one.open { "" } else { " (closed)" };
+                        let words = format!("{} {}{closed}", shown.tracker.name(one.number), page::clean(&one.title));
+                        lines.push(Line::from(vec![indent(), Span::raw(page::fit(&words, room))]));
+                    }
+                }
+            }
+            Dialog::Choose { narrow, row, .. } | Dialog::Check { narrow, row, .. } => {
+                let words = |at: usize| match dialog {
+                    Dialog::Choose { choices, .. } => choices[at].words.clone(),
+                    Dialog::Check { checks, .. } => format!("{} {}", if checks[at].now == Some(true) { "✔" } else { "○" }, checks[at].words),
+                    _ => String::new(),
+                };
+                let found = dialog.visible();
+                let typed = if narrow.value().is_empty() { String::new() } else { format!("  ({})", page::clean(narrow.value())) };
+                let none = if found.is_empty() { "nothing contains that" } else { "" };
+                for (index, at) in found.into_iter().enumerate() {
+                    let sign = if index == 0 { name(">", theme.title()) } else { indent() };
+                    let chosen = index == *row;
+                    let more = if index == 0 { typed.as_str() } else { "" };
+                    if chosen {
+                        place = lines.len();
+                    }
+                    lines.push(Line::from(vec![
+                        sign,
+                        Span::styled(page::fit(&page::clean(&words(at)), room), if chosen { theme.chosen() } else { Style::new() }),
+                        Span::styled(more.to_owned(), theme.quiet()),
+                    ]));
+                }
+                if !none.is_empty() {
+                    lines.push(Line::from(vec![name(">", theme.title()), Span::styled(format!("{none}{typed}"), theme.quiet())]));
+                }
+            }
+            _ => {}
+        }
+    }
+    (lines, place)
+}
+
 /// The lines of a dialog, and which of them has to be seen.
 fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
+    if let Some(part) = app.part() {
+        return form(app, shown, dialog, part, theme, width);
+    }
     let (tracker, name) = (&shown.tracker, app.asked_names());
     let mut lines = Vec::new();
     let mut place = 0;
@@ -448,32 +537,12 @@ fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, width: usize) 
     match dialog {
         Dialog::Write { what, input, wrong } => {
             lines.push(Line::styled(page::fit(&what.title(&name), width), theme.heading()));
-            let at = |n: usize| input.value().char_indices().nth(n).map_or(input.value().len(), |(at, _)| at);
-            let (before, rest) = input.value().split_at(at(input.cursor()));
-            let under: String = rest.chars().take(1).filter(|c| *c != '\n').collect();
-            let after = &rest[under.len()..];
-            let under = if under.is_empty() { " ".to_owned() } else { under };
-            let spans = vec![Span::raw(before.to_owned()), Span::styled(under, theme.chosen()), Span::raw(after.to_owned())];
-            for line in page::wrap(spans, width.saturating_sub(1)) {
-                if line.spans.iter().any(|span| span.style == theme.chosen()) {
-                    place = lines.len();
-                }
-                lines.push(line);
-            }
+            let (text, cursor) = writing(input, theme, width);
+            place = lines.len() + cursor;
+            lines.extend(text);
             if let Some(why) = wrong {
                 lines.extend(page::wrap(vec![Span::styled(why.clone(), theme.alarm())], width));
                 place = lines.len() - 1;
-            }
-            // Below the title, before anything is stored.
-            if *what == decide::What::Title && app.alike.0 == input.value() {
-                let known = |number: &u64| shown.issues.iter().find(|one| one.number == *number);
-                for (index, one) in app.alike.1.iter().filter_map(known).enumerate() {
-                    if index == 0 {
-                        lines.push(Line::styled("Perhaps it is there already:", theme.quiet()));
-                    }
-                    let closed = if one.open { "" } else { " (closed)" };
-                    lines.push(row(false, &format!("{} {}{closed}", tracker.name(one.number), one.title)));
-                }
             }
         }
         Dialog::Points { own, parts, row: chosen } => {
