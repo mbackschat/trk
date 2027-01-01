@@ -102,9 +102,7 @@
 <path d="M144.2 211.0Q144.2 220.5 148.4 220.5" stroke="#56d4dd" fill="none"/>
 <text x="156.8" y="225.0" fill="#56d4dd" font-weight="bold" textLength="42.0" lengthAdjust="spacingAndGlyphs">Space</text>
 <text x="207.2" y="225.0" fill="#e6edf3" textLength="168.0" lengthAdjust="spacingAndGlyphs">tick, letters search</text>
-<text x="400.4" y="225.0" fill="#56d4dd" font-weight="bold" textLength="42.0" lengthAdjust="spacingAndGlyphs">Enter</text>
-<text x="450.8" y="225.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">decide</text>
-<path d="M501.2 220.5H585.2" stroke="#56d4dd" fill="none"/>
+<path d="M383.6 220.5H585.2" stroke="#56d4dd" fill="none"/>
 <path d="M585.2 220.5Q589.4 220.5 589.4 211.0" stroke="#56d4dd" fill="none"/>
 <path d="M774.2 211.0V230.0" stroke="#3d444d" fill="none"/>
 <path d="M791.0 211.0V230.0" stroke="#3d444d" fill="none"/>

@@ -8,10 +8,10 @@ mod lists;
 mod look;
 
 use super::{
-    app::{App, Field, Item, Over, Shown, Spot},
+    app::{App, Field, Item, Shown, Spot, Tone},
     decide::{self, Dialog, Pick, Ticks},
     figures::{behind as figures_behind, time},
-    keys::{self, Act, Place, View},
+    keys::{self, Act, Binding, Place, View},
     page::{self, Page},
 };
 use crate::{
@@ -20,7 +20,7 @@ use crate::{
     work::{Claim, Row},
 };
 use boxes::{asked, field};
-use help::help;
+
 use lists::{board, glance, list};
 pub use lists::{due, held, standing};
 pub use look::{Stage, Theme, pie};
@@ -111,6 +111,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         frame.render_widget(Paragraph::new("─".repeat(area.width.into())).style(theme.quiet()), lower);
     }
     let middle = Rect { y: upper.y, height: 1 + body.height + u16::from(boxed), ..area };
+    // These two are about no issue in particular.
+    let whole = app.over.is_some() || matches!(app.dialog, Some(Dialog::Keys { .. }));
     let asks = app.over.is_some() || app.dialog.is_some() && typed(app).is_none() && app.shown.is_some();
     let floats = asks && (boxed || area.height >= FRAMED);
     if !asks {
@@ -125,11 +127,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     } else if boxed {
         let (left, right) = behind(frame, app, theme, middle, boxed, false);
         // What it is about stays as it is. A new issue is about nothing that stands there.
-        let evidence = right.filter(|_| app.over.is_none() && app.part().is_none());
+        let evidence = right.filter(|_| !whole && app.part().is_none());
         dim(frame, &[foot, evidence.unwrap_or_default()]);
         let place = evidence.and(left).map_or(middle, |left| Rect { width: left.width, ..middle });
         popover(frame, app, theme, place, Stands::Middle, floats);
-    } else if app.over.is_some() {
+    } else if whole {
         popover(frame, app, theme, middle, Stands::Middle, floats);
     } else {
         // What is asked stands below the evidence, so that both can be read.
@@ -146,12 +148,16 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         behind(frame, app, theme, above, boxed, false);
     }
     let (lines, spots) = footer(app, theme, area.width.into(), feet, !floats);
-    frame.render_widget(Paragraph::new(lines), foot);
+    let above = lines.len().saturating_sub(foot.height.into()) as u16;
     tell(app, foot, spots);
-    if let Some(words) = outgoing(app, theme, area.width.into()) {
+    // A box over everything has the sign there that it goes on.
+    if let Some(words) = outgoing(app, theme, area.width.into()).filter(|_| !whole) {
         let width = words.width() as u16;
         frame.render_widget(Paragraph::new(words), Rect { x: area.right().saturating_sub(width + 2), width, ..lower });
     }
+    let foot = Rect { y: foot.y - above, height: foot.height + above, ..foot };
+    frame.render_widget(Clear, foot);
+    frame.render_widget(Paragraph::new(lines), foot);
     if let Some(place) = app.pointed_at() {
         let buffer = frame.buffer_mut();
         for at in place.intersection(buffer.area).positions() {
@@ -209,12 +215,8 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
     let close = keys::at(at).find(|key| matches!(key.act, Act::Close | Act::Back)).map(|key| format!(" {} {} ", key.sign, key.words)).unwrap_or_default();
     let inner = |width: u16| usize::from(width.saturating_sub(sides));
     let mut spots = Vec::new();
-    let (title, mut lines, mut seen) = if let Some((over, scroll)) = app.over {
-        let (title, lines) = match over {
-            Over::Help => ("All keys", help(theme, app.shown.as_ref().map_or("", |shown| &shown.editor))),
-            Over::Commands => ("The same as commands", commands(app, theme, inner(width))),
-        };
-        (title.to_owned(), lines, scroll)
+    let (title, mut lines, mut seen) = if let Some(scroll) = app.over {
+        ("The same as commands".to_owned(), commands(app, theme, inner(width)), scroll)
     } else {
         let (Some(dialog), Some(shown)) = (&app.dialog, &app.shown) else { return 0 };
         // A menu is as wide as its words.
@@ -278,7 +280,7 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
     frame.render_widget(Paragraph::new(close).style(Style::reset().patch(theme.tab())), corner);
     app.spot(corner, Spot::Key(if app.over.is_some() { Act::Back } else { Act::Close }));
     let lower = Rect { x: area.x + 1, y: area.bottom() - 1, width: area.width.saturating_sub(12), height: 1 };
-    let (mut keys, spots) = signs(at, theme, lower.width.into(), 1, |act| !matches!(act, Act::Close | Act::Back));
+    let (mut keys, spots) = signs(at, theme, lower.width.into(), 1, |binding| (!matches!(binding.act, Act::Close | Act::Back)).then(|| app.does(binding)));
     let keys = keys.remove(0);
     let width = (keys.width() as u16).saturating_sub(1).min(lower.width);
     if width > 2 {
@@ -620,13 +622,13 @@ fn name(view: View) -> &'static str {
 type Signs = (Vec<Line<'static>>, Vec<(usize, u16, u16, Act)>);
 
 /// The keys of a place in as many lines as they need, up to `most`. What does not fit then is under ?, and that one is always named.
-fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Act) -> bool) -> Signs {
-    let wanted: Vec<_> = keys::at(place).filter(|binding| binding.foot && fits(binding.act)).collect();
+fn signs(place: Place, theme: Theme, width: usize, most: usize, says: impl Fn(&Binding) -> Option<&'static str>) -> Signs {
+    let wanted: Vec<_> = keys::at(place).filter(|binding| binding.foot).filter_map(|binding| Some((binding, says(binding)?))).collect();
     // Kept free in the last line until it stands there.
-    let mut help = wanted.iter().find(|binding| binding.act == Act::Help).map_or(0, |binding| binding.sign.len() + binding.words.len() + 4);
+    let mut help = wanted.iter().find(|(binding, _)| binding.act == Act::Help).map_or(0, |(binding, words)| binding.sign.len() + words.len() + 4);
     let (mut lines, mut used, mut spots) = (vec![Line::default()], 0, Vec::new());
-    for binding in wanted {
-        let part = [Span::styled(format!(" {}", binding.sign), theme.heading()), Span::raw(format!(" {}  ", binding.words))];
+    for (binding, words) in wanted {
+        let part = [Span::styled(format!(" {}", binding.sign), theme.heading()), Span::raw(format!(" {words}  "))];
         // The two spaces after the last one may stand beyond the edge.
         let more = part.iter().map(Span::width).sum::<usize>() - 2;
         let room = width.saturating_sub(if lines.len() == most && binding.act != Act::Help { help } else { 0 });
@@ -647,42 +649,49 @@ fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Ac
     (lines, spots)
 }
 
-/// How many lines the footer has. The same for a list and an opened issue, so that nothing jumps between them. The list of times stands there
-/// only with the figures, where others have no place.
+/// How many lines the footer has. The same everywhere, so that nothing jumps when another row or tab offers other keys.
 fn feet(theme: Theme, area: Rect) -> usize {
     const ROOMY: u16 = 20;
     let most = if area.height < ROOMY { 1 } else { 2 };
-    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |act| act != Act::Fields).0.len()).max().unwrap_or(1)
+    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |binding| Some(binding.words)).0.len()).max().unwrap_or(1)
 }
 
 fn footer(app: &App, theme: Theme, width: usize, height: usize, has_keys: bool) -> Signs {
-    // On a milestone the keys of an issue give way to its own.
-    let on_milestone = matches!(app.subject(), Some(Item::Milestone(_)));
-    let on_figure = matches!(app.subject(), Some(Item::Figure(_)));
-    let promised = |act| match act {
-        Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Edit if on_figure => false,
-        Act::Fields => app.view == View::Figures && app.opened.is_empty(),
-        Act::Accept | Act::SendBack | Act::Answer => !on_milestone,
-        Act::Only => on_milestone,
-        Act::NextLink | Act::Open => app.place() != Place::Issue || !app.links().is_empty(),
-        Act::NewMilestone => app.view == View::Milestones,
-        _ => true,
-    };
+    let offered = |binding: &Binding| app.offers(binding.act).then(|| app.does(binding));
     // A box names its own.
-    let (mut lines, mut spots) = if has_keys { signs(app.place(), theme, width, height, promised) } else { Signs::default() };
+    let (mut lines, mut spots) = if has_keys { signs(app.place(), theme, width, height, offered) } else { Signs::default() };
+    let quiet = |words: &str| vec![Line::styled(page::fit(&format!(" {words}"), width), theme.quiet())];
     let said = match &app.message {
-        Some(message) => Line::styled(page::fit(&format!(" {}", message.lines().next().unwrap_or_default()), width), theme.title()),
-        None if height > 1 && typed(app).is_some() => {
-            let said = if app.replaces { "What you type replaces it. An arrow key goes on with it".into() } else { decide::What::Filter.title("") };
-            Line::styled(page::fit(&format!(" {said}"), width), theme.quiet())
+        Some(message) => {
+            let style = match message.tone {
+                Tone::Done => theme.good(),
+                Tone::No => theme.stage(Stage::Person),
+                Tone::Failed => theme.alarm(),
+                Tone::Told => theme.quiet(),
+            };
+            let words = message.lines().next().unwrap_or_default();
+            // The advice often stands at the end, so it gets a second line before it is cut.
+            let rows = page::laid(words, width.saturating_sub(3));
+            let letters: Vec<char> = words.chars().collect();
+            let text = |from: usize, to: usize| letters[from..to].iter().collect::<String>();
+            let first = rows.first().map_or(0, |row| row.end);
+            let mut said = vec![Line::from(vec![Span::styled(format!(" {} ", message.tone.sign()), style), Span::styled(text(0, first), theme.title())])];
+            if let Some(second) = rows.get(1) {
+                said.push(Line::styled(page::fit(&format!("   {}", text(second.start, letters.len())), width), theme.title()));
+            }
+            said
         }
-        None if app.unused => Line::styled(page::fit(" Nothing is fetched while nobody is here. Any key goes on", width), theme.quiet()),
+        None if height > 1 && typed(app).is_some() => {
+            quiet(&if app.replaces { "What you type replaces it. An arrow key goes on with it".into() } else { decide::What::Filter.title("") })
+        }
+        None if app.unused => quiet("Nothing is fetched while nobody is here. Any key goes on"),
         None => return (lines, spots),
     };
-    // In the last line, so that the keys above it stay where they are.
-    lines.resize(height, Line::default());
-    lines[height - 1] = said;
-    spots.retain(|(line, ..)| *line < height - 1);
+    // It ends in the last line, so that the keys above it stay where they are. In a low window the line above the keys makes room for it.
+    lines.resize(height.max(said.len()), Line::default());
+    let from = lines.len() - said.len();
+    lines.splice(from.., said);
+    spots.retain(|(line, ..)| *line < from);
     (lines, spots)
 }
 
@@ -701,28 +710,42 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Option<Line<'static>> {
         words.push("storing …".into());
     }
     if app.goes_next() {
-        words.push("sending next …".into());
+        words.push("storing next …".into());
     }
-    match (waiting, app.left, &app.problem) {
-        (0, ..) if app.hold => words.push(format!("what you decide is held until {}", keys::sign(Act::SendNow))),
-        (0, ..) => {}
-        (n, ..) if app.hold => words.push(format!("{n} held, {} sends", keys::sign(Act::SendNow))),
-        (n, Some(seconds), None) => words.push(format!("{n} not sent, {seconds} s")),
-        (n, ..) => words.push(format!("{n} not sent")),
-    }
+    let (back, now) = (keys::sign(Act::TakeBack), keys::sign(Act::SendNow));
+    // The same from all that has to be known to the least, for a narrow window.
+    let held = match (waiting, app.left, &app.problem) {
+        (0, ..) if app.hold => vec![format!("what you decide is held until {now}")],
+        (0, ..) => Vec::new(),
+        (n, ..) if app.hold => vec![format!("{n} held · {back} takes it back · {now} stores it"), format!("{n} held, {now} stores")],
+        (n, Some(seconds), None) => vec![
+            format!("{n} not stored yet · by itself in {seconds} s · {back} takes it back · {now} stores it now"),
+            format!("{n} not stored yet · by itself in {seconds} s · {back} back · {now} now"),
+            format!("{n} not stored yet, {seconds} s"),
+        ],
+        (n, ..) => vec![format!("{n} not stored yet · {back} takes it back · {now} stores it now"), format!("{n} not stored yet")],
+    };
     if sent > 0 {
-        words.push(if app.sending { format!("sending {sent}") } else { format!("{sent} may have arrived") });
+        words.push(if app.sending { format!("storing {sent} …") } else { format!("{sent} may have arrived") });
     }
     for (n, word) in [
         (count(&|one| matches!(one.standing, Standing::Refused(_))), "refused".into()),
-        (count(&|one| !own(one) && one.standing == Standing::Waiting), format!("from another screen, {} sends", keys::sign(Act::SendNow))),
+        (count(&|one| !own(one) && one.standing == Standing::Waiting), format!("from another screen, {now} stores")),
     ] {
         if n > 0 {
             words.push(format!("{n} {word}"));
         }
     }
-    let words = (!words.is_empty()).then(|| page::fit(&format!(" {} ", words.join(" · ")), width.saturating_sub(4)))?;
-    Some(Line::styled(words, theme.stage(Stage::Person).patch(theme.title())))
+    let room = width.saturating_sub(4);
+    let line = |held: Option<&String>| format!(" {} ", words.iter().chain(held).map(String::as_str).collect::<Vec<_>>().join(" · "));
+    if words.is_empty() && held.is_empty() {
+        // Until the next decision, because the message about it is gone with the next key.
+        let count = app.stored.len();
+        let last = if count == 1 { "your last decision".into() } else { format!("your last {count} decisions") };
+        return (count > 0).then(|| Line::styled(page::fit(&format!(" ✔ everybody has {last} "), room), theme.good()));
+    }
+    let text = held.iter().map(|held| line(Some(held))).find(|text| Span::raw(text.as_str()).width() <= room).unwrap_or_else(|| line(held.last()));
+    Some(Line::styled(page::fit(&text, room), theme.stage(Stage::Person).patch(theme.title())))
 }
 
 fn searched(title: &str, typed: &str) -> String {

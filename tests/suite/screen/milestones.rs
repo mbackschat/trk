@@ -38,14 +38,14 @@ fn ui_40_milestones_are_planned_corrected_ordered_and_ended_where_they_are_shown
     screen.press("nFirst step\r");
     screen.until("the issue", |text| text.contains("PAY-1") && text.contains("First step"));
     screen.press("S");
-    screen.until("stored", |text| !text.contains("not sent") && text.contains("PAY-1"));
+    screen.until("stored", |text| !text.contains("not stored yet") && text.contains("PAY-1"));
     assert!(anna.ok(&["show", "1"]).contains("M2"));
     // With open issues it cannot end, and the way out is said.
     screen.press("\u{1b}[H");
     // The last line offers what a milestone takes, and on an issue what that takes.
     screen.until("the milestone again", |text| text.contains("> M2") && text.contains("v view only its milestone") && !text.contains("a accept"));
     screen.press("j");
-    screen.until("the issue", |text| text.contains("a accept") && !text.contains("v view"));
+    screen.until("the issue", |text| text.contains("p priority") && !text.contains("v view"));
     screen.press("ks");
     screen.until("why not", |text| text.contains("M2 has 1 open issue, so it cannot be closed yet"));
     screen.press("\r");

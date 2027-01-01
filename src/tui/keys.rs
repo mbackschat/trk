@@ -25,7 +25,10 @@ pub enum Place {
     /// The same rows in columns.
     Board,
     Issue,
-    Help,
+    /// The commands for what was decided.
+    Commands,
+    /// The list of all keys.
+    Keys,
     /// A text is being written. What is not in the table goes into it.
     Write,
     /// The words of the search, in one line.
@@ -135,12 +138,15 @@ pub struct Binding {
 
 const NONE: KeyModifiers = KeyModifiers::NONE;
 const CONTROL: KeyModifiers = KeyModifiers::CONTROL;
-const EVERYWHERE: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help];
+const EVERYWHERE: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Commands];
+/// Where a page can be turned.
+const TURNS: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Commands, Place::Keys];
 const ALL: &[Place] = &[
     Place::List,
     Place::Board,
     Place::Issue,
-    Place::Help,
+    Place::Commands,
+    Place::Keys,
     Place::Write,
     Place::Search,
     Place::New,
@@ -153,9 +159,9 @@ const ALL: &[Place] = &[
 ];
 const PAGES: &[Place] = &[Place::List, Place::Board, Place::Issue];
 const LISTS: &[Place] = &[Place::List, Place::Board];
-const DIALOGS: &[Place] = &[Place::Write, Place::Search, Place::New, Place::NewChoice, Place::Points, Place::Choose, Place::Check, Place::Note];
+const DIALOGS: &[Place] = &[Place::Keys, Place::Write, Place::Search, Place::New, Place::NewChoice, Place::Points, Place::Choose, Place::Check, Place::Note];
 /// Every place with its title in the help.
-pub const PLACES: [(Place, &str); 13] = [
+pub const PLACES: [(Place, &str); 14] = [
     (Place::List, "In a list"),
     (Place::Board, "On the board, besides"),
     (Place::Issue, "On an opened page"),
@@ -168,7 +174,8 @@ pub const PLACES: [(Place, &str); 13] = [
     (Place::Check, "While you choose several"),
     (Place::Sure, "Before something is stored at once"),
     (Place::Note, "When a key has nothing to ask"),
-    (Place::Help, "Here"),
+    (Place::Commands, "Over the commands"),
+    (Place::Keys, "In the list of all keys"),
 ];
 
 macro_rules! key {
@@ -182,14 +189,14 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::SendBack, "b", "send back", true, (KeyCode::Char('b'), NONE)),
     key!(PAGES, Act::Answer, "r", "reply", true, (KeyCode::Char('r'), NONE)),
     key!(PAGES, Act::Ask, "Q", "ask a question", false, (KeyCode::Char('Q'), KeyModifiers::SHIFT), (KeyCode::Char('Q'), NONE)),
-    key!(PAGES, Act::Sort, "s", "sort: into another state", true, (KeyCode::Char('s'), NONE)),
+    key!(PAGES, Act::Sort, "s", "change state", true, (KeyCode::Char('s'), NONE)),
     key!(LISTS, Act::Mark, "Space", "choose several, the next key means all of them", false, (KeyCode::Char(' '), NONE)),
     key!(LISTS, Act::Clear, "Esc", "only the marked row again, or all without the search", false, (KeyCode::Esc, NONE)),
+    key!(PAGES, Act::Plan(Plan::Priority), "p", "priority", true, (KeyCode::Char('p'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Milestone), "m", "milestone", true, (KeyCode::Char('m'), NONE)),
+    key!(PAGES, Act::Plan(Plan::Labels), "l", "labels", true, (KeyCode::Char('l'), NONE)),
     key!(PAGES, Act::New, "n", "new issue", true, (KeyCode::Char('n'), NONE)),
     key!(PAGES, Act::NewMilestone, "N", "new milestone", true, (KeyCode::Char('N'), KeyModifiers::SHIFT), (KeyCode::Char('N'), NONE)),
-    key!(PAGES, Act::Plan(Plan::Priority), "p", "priority", false, (KeyCode::Char('p'), NONE)),
-    key!(PAGES, Act::Plan(Plan::Labels), "l", "labels", false, (KeyCode::Char('l'), NONE)),
-    key!(PAGES, Act::Plan(Plan::Milestone), "m", "milestone or project", false, (KeyCode::Char('m'), NONE)),
     key!(PAGES, Act::Plan(Plan::Sprint), "t", "sprint", false, (KeyCode::Char('t'), NONE)),
     key!(PAGES, Act::Plan(Plan::Owner), "o", "who is to work on it", false, (KeyCode::Char('o'), NONE)),
     key!(PAGES, Act::Plan(Plan::Blockers), "w", "what it waits for", false, (KeyCode::Char('w'), NONE)),
@@ -217,7 +224,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Document, "d", "propose its last answer as a decision", false, (KeyCode::Char('d'), NONE)),
     key!(PAGES, Act::Release, "x", "end the claim of somebody", false, (KeyCode::Char('x'), NONE)),
     key!(PAGES, Act::TakeBack, "u", "take back", true, (KeyCode::Char('u'), NONE)),
-    key!(PAGES, Act::SendNow, "S", "send all decisions now", false, (KeyCode::Char('S'), KeyModifiers::SHIFT), (KeyCode::Char('S'), NONE)),
+    key!(PAGES, Act::SendNow, "S", "store all decisions now", false, (KeyCode::Char('S'), KeyModifiers::SHIFT), (KeyCode::Char('S'), NONE)),
     key!(PAGES, Act::Hold, "H", "hold them until S", false, (KeyCode::Char('H'), KeyModifiers::SHIFT), (KeyCode::Char('H'), NONE)),
     key!(PAGES, Act::Commands, "c", "the same as commands", false, (KeyCode::Char('c'), NONE)),
     key!(&[Place::Write], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
@@ -237,14 +244,15 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Search], Act::Forward, "Tab", "complete an option or a name", true, (KeyCode::Tab, NONE)),
     key!(&[Place::Points], Act::Confirm, "Space", "I have checked it", true, (KeyCode::Char(' '), NONE)),
     key!(&[Place::Points], Act::Enter, "Enter", "accept", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Keys], Act::Enter, "Enter", "run it, letters search", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Choose], Act::Enter, "Enter", "choose, letters search", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Check], Act::Confirm, "Space", "tick, letters search", true, (KeyCode::Char(' '), NONE)),
     key!(&[Place::Check], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Sure], Act::Enter, "Enter y", "yes", true, (KeyCode::Enter, NONE), (KeyCode::Char('y'), NONE)),
     key!(&[Place::Sure], Act::Close, "Esc n", "no", true, (KeyCode::Esc, NONE), (KeyCode::Char('n'), NONE), (KeyCode::Char('c'), CONTROL)),
-    key!(&[Place::Choose, Place::Check], Act::Down, "↓ Tab", "next", false, (KeyCode::Down, NONE), (KeyCode::Tab, NONE)),
+    key!(&[Place::Choose, Place::Check, Place::Keys], Act::Down, "↓ Tab", "next", false, (KeyCode::Down, NONE), (KeyCode::Tab, NONE)),
     key!(
-        &[Place::Choose, Place::Check],
+        &[Place::Choose, Place::Check, Place::Keys],
         Act::Up,
         "↑ Shift-Tab",
         "previous",
@@ -295,7 +303,9 @@ pub const KEYS: &[Binding] = &[
         (KeyCode::Char('<'), KeyModifiers::SHIFT)
     ),
     key!(&[Place::Issue], Act::Back, "Esc", "back", true, (KeyCode::Esc, NONE), (KeyCode::Left, NONE), (KeyCode::Backspace, NONE)),
-    key!(&[Place::Help], Act::Back, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('?'), NONE), (KeyCode::Char('q'), NONE)),
+    key!(&[Place::Commands], Act::Back, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('q'), NONE)),
+    // It opens the list, so people press it again to close it. No key and no word is searched with it.
+    key!(&[Place::Keys], Act::Close, "?", "close", false, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
     key!(&[Place::Issue], Act::NextLink, "Tab", "next link", true, (KeyCode::Tab, NONE)),
     key!(
         &[Place::Issue],
@@ -309,10 +319,10 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Issue], Act::Open, "Enter", "open it", true, (KeyCode::Enter, NONE)),
     key!(LISTS, Act::Down, "↓ j", "next", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
     key!(LISTS, Act::Up, "↑ k", "previous", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
-    key!(&[Place::Issue, Place::Help], Act::Down, "↓ j", "scroll down", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
-    key!(&[Place::Issue, Place::Help], Act::Up, "↑ k", "scroll up", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
-    key!(EVERYWHERE, Act::PageDown, "PgDn Ctrl-D", "a page down", false, (KeyCode::PageDown, NONE), (KeyCode::Char('d'), CONTROL)),
-    key!(EVERYWHERE, Act::PageUp, "PgUp Ctrl-U", "a page up", false, (KeyCode::PageUp, NONE), (KeyCode::Char('u'), CONTROL)),
+    key!(&[Place::Issue, Place::Commands], Act::Down, "↓ j", "scroll down", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
+    key!(&[Place::Issue, Place::Commands], Act::Up, "↑ k", "scroll up", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
+    key!(TURNS, Act::PageDown, "PgDn Ctrl-D", "a page down", false, (KeyCode::PageDown, NONE), (KeyCode::Char('d'), CONTROL)),
+    key!(TURNS, Act::PageUp, "PgUp Ctrl-U", "a page up", false, (KeyCode::PageUp, NONE), (KeyCode::Char('u'), CONTROL)),
     key!(EVERYWHERE, Act::First, "Home", "to the beginning", false, (KeyCode::Home, NONE)),
     key!(EVERYWHERE, Act::Last, "End", "to the end", false, (KeyCode::End, NONE)),
     // Not on an opened page, where Tab goes through the issues that are named, as through the links of a website.
@@ -332,11 +342,11 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Only, "v", "view only its milestone", true, (KeyCode::Char('v'), NONE)),
     key!(PAGES, Act::Edit, "e", "edit its text", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),
-    key!(PAGES, Act::Refresh, "R", "refresh", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
+    key!(PAGES, Act::Refresh, "R", "refresh", false, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
     key!(PAGES, Act::Mouse, "M", "the mouse selects text, or works here again", false, (KeyCode::Char('M'), KeyModifiers::SHIFT), (KeyCode::Char('M'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
     key!(ALL, Act::Suspend, "Ctrl-Z", "pause, fg brings it back", false, (KeyCode::Char('z'), CONTROL)),
-    key!(EVERYWHERE, Act::Leave, "Ctrl-C", "quit at once, what is not sent stays here", false, (KeyCode::Char('c'), CONTROL)),
+    key!(EVERYWHERE, Act::Leave, "Ctrl-C", "quit at once, what is not stored stays here", false, (KeyCode::Char('c'), CONTROL)),
     key!(PAGES, Act::Quit, "q", "quit", true, (KeyCode::Char('q'), NONE)),
 ];
 

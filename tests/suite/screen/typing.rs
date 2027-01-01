@@ -65,7 +65,7 @@ fn ui_11_a_text_is_forgotten_only_when_its_decision_is_kept() {
     };
     deciding::press(&mut board.app, "nexport\tnow\t\tevery spring\tone\n");
     board.app.update(Message::Collected(Err("same criterion".into())));
-    let said = board.app.message.clone().unwrap_or_default();
+    let said = board.app.message.as_ref().map(|said| said.words.clone()).unwrap_or_default();
     assert!(said.contains("same criterion") && said.contains("same key"), "{said}");
     deciding::press(&mut board.app, "n");
     assert_eq!(typed(&board), "export");

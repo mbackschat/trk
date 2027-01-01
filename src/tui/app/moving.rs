@@ -1,5 +1,5 @@
 //! Which row, card or link is chosen, and how the choice moves.
-use super::{App, Effect, Item, Shown};
+use super::{App, Effect, Item, Shown, said::Said};
 use crate::{
     tui::{
         decide::Dialog,
@@ -88,11 +88,11 @@ impl App {
         let name = shown.tracker.name(number);
         let hidden = self.rows().is_empty()
             || shown.list(View::Work).is_some_and(|page| !page.sections.iter().any(|section| section.rows.iter().any(|row| row.issue.number == number)));
-        self.message = Some(if hidden && shown.found.is_some() {
+        self.message = Some(Said::done(if hidden && shown.found.is_some() {
             format!("{name} is stored, and your search does not show it. {} shows all", sign(Act::Clear))
         } else {
             format!("{name} is stored and chosen in {}", sign(Act::View(View::Work)))
-        });
+        }));
     }
 
     fn place_of(&self, items: &[(Item, usize)]) -> usize {
@@ -154,7 +154,7 @@ impl App {
     pub(super) fn go(&mut self, by: isize) -> Vec<Effect> {
         let moved = |now: usize, last: usize| (now as isize).saturating_add(by).clamp(0, last as isize) as usize;
         let last = self.length.saturating_sub(self.height);
-        if let Some((_, scroll)) = &mut self.over {
+        if let Some(scroll) = &mut self.over {
             *scroll = moved(*scroll, last);
             return Vec::new();
         }
@@ -163,9 +163,9 @@ impl App {
                 *row = moved(*row, own.len().saturating_sub(1));
                 return Vec::new();
             }
-            Some(dialog @ (Dialog::Choose { .. } | Dialog::Check { .. })) => {
+            Some(dialog @ (Dialog::Choose { .. } | Dialog::Check { .. } | Dialog::Keys { .. })) => {
                 let last = dialog.visible().len().saturating_sub(1);
-                if let Dialog::Choose { row, .. } | Dialog::Check { row, .. } = dialog {
+                if let Dialog::Choose { row, .. } | Dialog::Check { row, .. } | Dialog::Keys { row, .. } = dialog {
                     *row = moved(*row, last);
                 }
                 return Vec::new();

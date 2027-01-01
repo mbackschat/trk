@@ -149,7 +149,7 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     screen.until("the order", |text| text.contains("[5 Order]") && order(text) == "Two Three One Five Four");
     assert_eq!(pushes(), before, "nothing has left yet");
     screen.press("S");
-    screen.shows("stored");
+    screen.shows("decisions stored");
     assert_eq!(pushes(), before + 1);
     let numbers = |options: &[&str]| -> Vec<u64> {
         let all: Vec<Value> = serde_json::from_str(&anna.ok(&[&["ls", "--fresh", "--json", "number"], options].concat())).unwrap();
@@ -348,7 +348,7 @@ fn ui_10_a_chosen_issue_that_leaves_the_list_gives_its_key_to_no_other() {
     board.reload();
     board.press("a");
     assert!(board.kept.is_empty() && board.app.dialog.is_none(), "{:?}", board.kept);
-    let said = board.app.message.clone().unwrap_or_default();
+    let said = board.app.message.as_ref().map(|said| said.words.clone()).unwrap_or_default();
     assert!(said.contains("PAY-2") && said.contains("PAY-3"), "{said}");
 }
 

@@ -83,7 +83,7 @@ fn ui_02_a_question_reviews_and_an_arrival_are_decided_in_the_list_and_stored_in
     screen.press("rDown, as the law says\r");
     // The next one has the evidence beside it: points with who confirmed them, the handover and the commit.
     let text = screen.until("the review", |text| text.contains("→ Q1: Down") && text.contains("> review  PAY-2") && text.contains("feat: export refunds"));
-    assert!(text.contains("One row each") && text.contains("✔ 1 Every refund has a row  anna (claude)") && text.contains("1 held, S sends"), "{text}");
+    assert!(text.contains("One row each") && text.contains("✔ 1 Every refund has a row  anna (claude)") && text.contains("1 held"), "{text}");
     screen.press("a");
     screen.until("the third", |text| text.contains("→ Done") && text.contains("> review  PAY-3"));
     // An open point is confirmed or needs a reason.
@@ -100,7 +100,7 @@ fn ui_02_a_question_reviews_and_an_arrival_are_decided_in_the_list_and_stored_in
     assert_eq!(pushes(), before, "nothing has left yet");
     screen.press("S");
     let text = screen.until("the end", |text| text.contains("4 decisions stored") && text.contains("nothing waits for you"));
-    assert!(!text.contains("held") && !text.contains("not sent"), "{text}");
+    assert!(!text.contains("held") && !text.contains("not stored yet"), "{text}");
     assert_eq!(pushes(), before + 1);
     screen.press("c");
     let text = screen.shows("trk answer PAY-1 --question Q1 'Down, as the law says'");
@@ -132,7 +132,7 @@ fn ui_03_a_decision_about_a_changed_issue_is_refused_with_both_values_and_the_ot
     screen.press("S");
     screen.shows("nothing was stored: state is Todo now, not Review");
     // It waits for nobody any more, but the decision does.
-    screen.until("one refused", |text| text.contains("1 held, S sends · 1 refused") && text.contains("→ state is Todo now, not Review"));
+    screen.until("one refused", |text| text.contains("1 refused · 1 held") && text.contains("→ state is Todo now, not Review"));
     screen.press("S");
     screen.until("the other one stored", |text| text.contains("1 decision stored") && !text.contains("held"));
     let list: serde_json::Value = serde_json::from_str(&ben.ok(&["ls", "--all", "--sort", "number", "--fresh", "--json", "state"])).unwrap();
@@ -150,6 +150,31 @@ fn ui_03_a_decision_about_a_changed_issue_is_refused_with_both_values_and_the_ot
     screen.until("it is gone", |text| !text.contains("refused") && text.contains("taken back"));
     screen.press("q");
     assert!(screen.ends().success() && !screen.text().contains("not stored yet"));
+}
+
+/// UI-46: "1 not sent, 5 s" told two newcomers neither whether they had to do something nor whether others see it (TRK-286).
+#[test]
+fn ui_46_it_is_always_said_whether_others_have_a_decision() {
+    let (_world, _claude, anna) = waiting("sqlite");
+    let mut screen = opened(&anna, (130, 40));
+    screen.press("3plow\r");
+    screen.until("when and how", |text| text.contains("1 not stored yet · by itself in ") && text.contains(" s · u takes it back · S stores it now"));
+    screen.press("S");
+    screen.shows("1 decision stored");
+    // The message goes with the next key, and this stays until the next decision.
+    screen.press("j");
+    screen.until("it stays", |text| !text.contains("1 decision stored") && text.contains("✔ everybody has your last decision"));
+    screen.press("phigh\r");
+    screen.until("the next one", |text| !text.contains("everybody has") && text.contains("1 not stored yet"));
+    // Leaving stores it, and the terminal says so.
+    screen.press("q");
+    assert!(screen.ends().success() && screen.text().contains("Stored before this closed: PAY-1 → priority high"), "{}", screen.text());
+    // A small window has the same in fewer words.
+    let mut screen = opened(&anna, (60, 15));
+    screen.press("3pmed\r");
+    screen.until("in short", |text| text.contains("1 not stored yet · by itself in ") && text.contains(" s · u back · S now"));
+    screen.press("u");
+    screen.shows("✔ taken back");
 }
 
 /// The review of 2026-12-31: a point that somebody had replaced was confirmed by whoever still saw the old one.
@@ -185,7 +210,7 @@ fn ui_03_a_key_does_not_decide_about_an_issue_that_has_just_moved_there() {
     board.reload();
     board.press("a");
     assert!(board.kept.is_empty() && board.app.dialog.is_none());
-    let said = board.app.message.clone().unwrap();
+    let said = board.app.message.clone().unwrap().words;
     assert!(said.contains("PAY-2") && said.contains("PAY-3"), "{said}");
     board.press("a");
     assert!(board.app.dialog.is_some(), "now it is meant");
@@ -316,7 +341,7 @@ fn ui_04_taken_back_is_said_only_when_it_is_so() {
     board.kept[0].standing = Standing::Sent;
     board.choose(2);
     board.press("u");
-    let said = board.app.message.clone().unwrap();
+    let said = board.app.message.clone().unwrap().words;
     assert!(said.contains("on its way") && !said.contains("taken back:"), "{said}");
     // Nothing is decided on the state from before it.
     board.press("b");
@@ -625,7 +650,7 @@ fn ui_28_what_was_decided_together_is_taken_back_together() {
     screen.press("3  pHigh\r");
     screen.until("both", |text| text.matches("→ priority high").count() >= 2);
     screen.press("u");
-    screen.until("neither", |text| text.contains("taken back: PAY-1, PAY-2 → priority high") && !text.contains("not sent"));
+    screen.until("neither", |text| text.contains("taken back: PAY-1, PAY-2 → priority high") && !text.contains("not stored yet"));
     // After it.
     screen.press("pHigh\rS");
     screen.shows("2 decisions stored");
@@ -678,13 +703,17 @@ fn ui_14_leaving_waits_for_what_is_stored_at_once_and_says_that_it_failed() {
     let effects = board.press("\nq");
     assert!(effects.contains(&Effect::Run(order.clone())) && !effects.contains(&Effect::Quit), "{effects:?}");
     let effects = board.app.update(Message::Ran(order, Err("this run no longer holds PAY-5".into())));
-    let said = board.app.message.clone().unwrap_or_default();
+    let said = board.app.message.as_ref().map(|said| said.words.clone()).unwrap_or_default();
     assert!(!effects.contains(&Effect::Quit) && said.contains("no longer holds"), "{effects:?} {said}");
     assert!(board.press("q").contains(&Effect::Quit));
     let mut board = Board::new(board.world);
     board.press("2");
     board.press("  x");
-    assert!(board.app.dialog.is_none() && board.app.message.clone().unwrap_or_default().contains("one"), "{:?}", board.app.message);
+    assert!(
+        board.app.dialog.is_none() && board.app.message.as_ref().map(|said| said.words.clone()).unwrap_or_default().contains("one"),
+        "{:?}",
+        board.app.message
+    );
 }
 
 /// The review of 2026-12-31: pressed at once, `u` offered to take back older work that was stored.

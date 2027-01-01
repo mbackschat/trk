@@ -53,7 +53,7 @@ fn ui_42_tabs_rows_keys_and_boxes_are_used_with_the_mouse() {
     board.click("Esc back");
     assert_eq!(board.app.place(), At::List);
     // A key in the last lines, a choice in a box, and the button that closes it.
-    board.click("s sort");
+    board.click("s change state");
     assert!(board.seen().contains("Where does PAY-2 go?"));
     board.click("Esc close");
     assert!(!board.seen().contains("Where does PAY-2 go?"));

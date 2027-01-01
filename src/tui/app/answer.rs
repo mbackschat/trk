@@ -1,5 +1,5 @@
 //! What a key says that changes nothing. Without a word it would look broken (UI-19).
-use super::{App, Effect, Item, Over};
+use super::{App, Effect, Item};
 use crate::tui::{
     decide::{Dialog, What},
     keys::{Act, View, sign},
@@ -14,7 +14,7 @@ pub(super) struct Look {
     /// Counted, because the first row is chosen also before anybody has said so.
     row: usize,
     opened: Vec<super::Opened>,
-    over: Option<(Over, usize)>,
+    over: Option<usize>,
     /// Written out, because the field of the library cannot be compared.
     dialog: String,
     selected: BTreeSet<u64>,
@@ -47,7 +47,7 @@ impl App {
         }
         let Some(act) = act else {
             // Whoever writes sees what a key does to the text.
-            let writes = matches!(self.dialog, Some(Dialog::Write { .. } | Dialog::Choose { .. } | Dialog::Check { .. }));
+            let writes = matches!(self.dialog, Some(Dialog::Write { .. } | Dialog::Choose { .. } | Dialog::Check { .. } | Dialog::Keys { .. }));
             let name = if let KeyCode::Char(c) = key.code { c.to_string() } else { "this key".into() };
             let way = if self.dialog.is_some() || self.over.is_some() {
                 format!("{} closes this", sign(Act::Close))

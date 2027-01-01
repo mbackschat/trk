@@ -1,5 +1,5 @@
 //! Decisions about issues: who may, with which question, and the next one that waits.
-use super::{App, Effect, Item};
+use super::{App, Effect, Item, said::Said};
 use crate::{
     rules::{Action, Issue, Obstacle, Reason, Waits},
     tracker::{Decided, Standing},
@@ -25,7 +25,7 @@ impl App {
     pub(super) fn refuse(&mut self, reason: &Reason, number: u64) {
         let Some(shown) = &self.shown else { return };
         let (tracker, name) = (&shown.tracker, shown.tracker.name(number));
-        self.message = Some(match reason {
+        self.message = Some(Said::no(match reason {
             Reason::NotFinished => format!("nobody has handed {name} over yet"),
             Reason::NothingAsked => format!("{name} has no open question"),
             Reason::NotClaimed => format!("nobody works on {name}"),
@@ -34,14 +34,14 @@ impl App {
             Reason::Obstacle(Obstacle::Question(question)) => format!("question {question} of {name} needs its answer first: {}", sign(Act::Answer)),
             Reason::Obstacle(Obstacle::PartOf(batch)) => format!("{name} is decided with its batch {}", tracker.name(*batch)),
             Reason::Obstacle(other) => other.text(tracker, number, 3),
-        });
+        }));
     }
 
     /// What is shown of an issue is from before the decision that is on its way, and a second one would be bound to that and refused.
     pub(super) fn is_free(&mut self, number: u64) -> bool {
         let sent = self.collected().iter().any(|one| one.decision.issue == Some(number) && one.standing == Standing::Sent);
         if let Some(shown) = self.shown.as_ref().filter(|_| sent) {
-            self.message = Some(format!("the last decision about {} is still on its way. Try again when it is stored", shown.tracker.name(number)));
+            self.message = Some(Said::no(format!("the last decision about {} is still on its way. Try again when it is stored", shown.tracker.name(number))));
         }
         !sent
     }
@@ -65,7 +65,7 @@ impl App {
     pub(super) fn single(&mut self) -> Option<Row> {
         let mut rows = self.meant();
         if rows.len() > 1 {
-            self.message = Some(format!("this goes one issue at a time, and {} are selected", rows.len()));
+            self.message = Some(Said::no(format!("this goes one issue at a time, and {} are selected", rows.len())));
             return None;
         }
         rows.pop()
@@ -102,7 +102,7 @@ impl App {
         let [row] = rows.as_slice() else {
             let asks = |row: &Row| row.may(Action::Answer) || row.issue.questions().iter().any(|question| question.answers.is_empty());
             if rows.iter().any(asks) {
-                self.message = Some(format!("each question needs an answer of its own, and {} issues are selected", rows.len()));
+                self.message = Some(Said::no(format!("each question needs an answer of its own, and {} issues are selected", rows.len())));
             } else if !rows.is_empty() {
                 self.write(rows.into_iter().map(|row| row.issue).collect(), What::Comment);
             }
@@ -110,7 +110,7 @@ impl App {
         };
         let (row, number) = (row.clone(), row.issue.number);
         if let Some(asked) = row.asks.as_ref().filter(|_| Self::is_document(&row)) {
-            self.message = Some(format!("write its status into {}", asked.name));
+            self.message = Some(Said::no(format!("write its status into {}", asked.name)));
             return Vec::new();
         }
         let mine: Vec<_> = self.collected().iter().filter(|one| one.decision.issue == Some(number) && !matches!(one.standing, Standing::Refused(_))).collect();
@@ -126,7 +126,7 @@ impl App {
                 }
             }
             None if asked.is_empty() => self.write(vec![row.issue], What::Comment),
-            None => self.message = Some(format!("it is answered. {} takes the answer back", sign(Act::TakeBack))),
+            None => self.message = Some(Said::no(format!("it is answered. {} takes the answer back", sign(Act::TakeBack)))),
         }
         Vec::new()
     }
@@ -157,7 +157,7 @@ impl App {
         let Some(shown) = &self.shown else { return Vec::new() };
         let tracker = &shown.tracker;
         let done = match self.dialog.clone() {
-            None | Some(Dialog::Note(_)) => Ok(Vec::new()),
+            None | Some(Dialog::Note(_) | Dialog::Keys { .. }) => Ok(Vec::new()),
             Some(Dialog::Choose { .. } | Dialog::Check { .. }) => Ok(self.chosen()),
             Some(Dialog::Sure { order, .. }) => Ok(self.run(order)),
             Some(Dialog::Write { what: What::Filter, input, .. }) => {
@@ -205,7 +205,7 @@ impl App {
         done.unwrap_or_else(|why| {
             match &mut self.dialog {
                 Some(Dialog::Write { wrong, .. }) => *wrong = Some(why),
-                _ => self.message = Some(why),
+                _ => self.message = Some(Said::no(why)),
             }
             Vec::new()
         })

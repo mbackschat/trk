@@ -30,13 +30,17 @@ mod filter;
 mod form;
 mod milestones;
 mod mouse;
+mod offer;
 mod order;
 mod plan;
+mod said;
 
 pub use filter::Field;
 pub use form::Part;
 pub use milestones::About;
 pub use mouse::Spot;
+pub use offer::KeyLine;
+pub use said::{Said, Tone};
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -158,8 +162,10 @@ pub struct Undoable {
 }
 
 /// What a person who has left has to know.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
+    /// What was stored on the way out, in words.
+    pub stored: Vec<String>,
     /// How many decisions are still only on this computer.
     pub decisions: usize,
     /// The issue of a change that was being stored.
@@ -167,7 +173,7 @@ pub struct Left {
 }
 
 /// A change on its way into the file that keeps decisions.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Storing {
     /// What it takes back, by numbers and in words.
     takes: Option<(Vec<u64>, String)>,
@@ -175,13 +181,6 @@ struct Storing {
     together: bool,
     /// The texts it was made of, by place. If it is not kept, they are not finished again.
     texts: Vec<(String, String)>,
-}
-
-/// A text over everything else.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Over {
-    Help,
-    Commands,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -213,6 +212,7 @@ enum Leaving {
     Warned,
 }
 
+#[derive(Clone)]
 pub struct App {
     pub shown: Option<Box<Shown>>,
     pub detail: Option<Box<Detail>>,
@@ -221,9 +221,9 @@ pub struct App {
     /// has as many rows, so they are counted.
     chosen: [Option<(Item, usize)>; View::TABS.len()],
     pub opened: Vec<Opened>,
-    /// With how far it is scrolled.
-    pub over: Option<(Over, usize)>,
-    pub message: Option<String>,
+    /// The commands for what was decided lie over everything else, and this is how far they are scrolled.
+    pub over: Option<usize>,
+    pub message: Option<Said>,
     /// Tells its decisions from those of another screen in the same clone.
     pub screen: String,
     pub dialog: Option<Dialog>,
@@ -281,6 +281,8 @@ pub struct App {
     /// The issues of these until the next look. That they leave the list then is no surprise.
     own: BTreeSet<u64>,
     leaving: Option<Leaving>,
+    /// What was stored after the person had asked to leave.
+    parting: Vec<String>,
     /// By issue, and when they were read. A project can have a long history, so they are read again only for newer work.
     pub commits: Option<Evidence>,
     asked: BTreeSet<(u64, Option<Time>)>,
@@ -357,6 +359,7 @@ impl Default for App {
             stored: Vec::new(),
             own: BTreeSet::new(),
             leaving: None,
+            parting: Vec::new(),
             commits: None,
             asked: BTreeSet::new(),
             waited: None,
@@ -389,7 +392,7 @@ impl App {
 
     pub fn place(&self) -> Place {
         match (&self.over, &self.dialog, self.opened.is_empty()) {
-            (Some(_), ..) => Place::Help,
+            (Some(_), ..) => Place::Commands,
             (_, Some(Dialog::Write { what: What::Filter, .. }), _) => Place::Search,
             (_, Some(Dialog::Write { .. }), _) if self.part().is_some() => Place::New,
             _ if self.part().is_some() => Place::NewChoice,
@@ -397,6 +400,7 @@ impl App {
             (_, Some(Dialog::Points { .. }), _) => Place::Points,
             (_, Some(Dialog::Choose { .. }), _) => Place::Choose,
             (_, Some(Dialog::Check { .. }), _) => Place::Check,
+            (_, Some(Dialog::Keys { .. }), _) => Place::Keys,
             (_, Some(Dialog::Sure { .. }), _) => Place::Sure,
             (_, Some(Dialog::Note(_)), _) => Place::Note,
             (.., false) => Place::Issue,
@@ -411,7 +415,7 @@ impl App {
                 let (before, act) = (self.looks(), keys::act(self.place(), key));
                 let effects = self.key(key);
                 if let Some(why) = self.unanswered(&before, act, key, &effects) {
-                    self.message = Some(why);
+                    self.message = Some(Said::no(why));
                 }
                 // No other key of this place opens a box by itself, so nothing else can be lost here.
                 if act.is_some_and(Act::asks)
@@ -419,7 +423,7 @@ impl App {
                     && effects.is_empty()
                     && let Some(why) = self.message.take()
                 {
-                    self.dialog = Some(Dialog::Note(why));
+                    self.dialog = Some(Dialog::Note(why.words));
                 }
                 effects
             }
@@ -441,7 +445,11 @@ impl App {
                     (Ok(kept), Some(shown)) => {
                         if let Some((numbers, words)) = stored.takes {
                             let still = kept.iter().any(|one| numbers.contains(&one.number));
-                            self.message = Some(if still { "it is on its way and cannot be taken back now".into() } else { format!("taken back: {words}") });
+                            self.message = Some(if still {
+                                Said::no("it is on its way and cannot be taken back now".into())
+                            } else {
+                                Said::done(format!("taken back: {words}"))
+                            });
                         }
                         if stored.together {
                             let new = |one: &&Collected| one.screen == self.screen && shown.collected.iter().all(|old| old.number != one.number);
@@ -455,7 +463,7 @@ impl App {
                     (Err(why), _) => {
                         self.moves.clear();
                         let again = if stored.texts.is_empty() { "" } else { ". Your text is still there when you press the same key again" };
-                        self.message = Some(format!("this was not kept: {why}{again}"));
+                        self.message = Some(Said::failed(format!("this was not kept: {why}{again}")));
                         self.leaving = None;
                         self.draft = self.unsaved.take().unwrap_or_else(|| std::mem::take(&mut self.draft));
                         effects.extend(self.unfinish(stored.texts));
@@ -483,7 +491,7 @@ impl App {
                 self.keeping = self.keeping.saturating_sub(1);
                 // Whoever leaves now would lose it.
                 self.leaving = None;
-                self.message = Some(format!("what you type is not kept: {why}"));
+                self.message = Some(Said::failed(format!("what you type is not kept: {why}")));
                 Vec::new()
             }
             Message::Commits(commits) => {
@@ -498,7 +506,7 @@ impl App {
                 let mut own = std::mem::take(&mut self.own);
                 own.extend(self.collected().iter().filter(|one| one.standing == Standing::Sent).filter_map(|one| one.decision.issue));
                 // What an edit or a fetch has just said is worth more.
-                self.message = self.message.take().or_else(|| Some(shown.remark.clone()).filter(|remark| !remark.is_empty()));
+                self.message = self.message.take().or_else(|| Some(Said::told(shown.remark.clone())).filter(|remark| !remark.is_empty()));
                 // Whoever has asked for another list is not surprised by it.
                 let asked = self.shown.as_ref().is_some_and(|before| before.filter != shown.filter);
                 // It is corrected where it was typed. A reply to an earlier search changes nothing.
@@ -548,14 +556,14 @@ impl App {
                 effects
             }
             Message::Loaded(Err(why)) | Message::Issue(_, Err(why)) => {
-                self.message = Some(why);
+                self.message = Some(Said::failed(why));
                 Vec::new()
             }
             Message::Issue(number, Ok(detail)) => {
                 // The person may have gone on in the meantime.
                 if self.subject() == Some(Item::Issue(number)) {
                     if detail.is_none() {
-                        self.message = Some("this issue does not exist any more".into());
+                        self.message = Some(Said::no("this issue does not exist any more".into()));
                     }
                     let link = self.link_number();
                     self.detail = detail;
@@ -569,7 +577,7 @@ impl App {
                 Vec::new()
             }
             Message::Edited(result) => {
-                self.message = Some(result.unwrap_or_else(|why| why).trim().to_owned());
+                self.message = Some(result.map_or_else(Said::failed, Said::done)).filter(|said| !said.trim().is_empty());
                 self.returned();
                 vec![self.load(true)]
             }
@@ -579,8 +587,8 @@ impl App {
                 if !std::mem::replace(&mut self.fetched, true) {
                     self.waited = None;
                 }
-                let done = std::mem::take(&mut self.refreshed).then(|| "fetched, this is the newest state".to_owned());
-                self.message = Some(result.unwrap_or_else(|why| why)).filter(|said| !said.is_empty()).or(self.message.take()).or(done);
+                let done = std::mem::take(&mut self.refreshed).then(|| Said::done("fetched, this is the newest state".into()));
+                self.message = Some(result.map_or_else(Said::failed, Said::told)).filter(|said| !said.is_empty()).or(self.message.take()).or(done);
                 let mut effects = self.leave();
                 effects.push(self.load(true));
                 effects
@@ -613,7 +621,7 @@ impl App {
             let now = self.shown.as_ref().map(|shown| crate::tui::draw::names(&shown.tracker, &now)).unwrap_or_default();
             // It can be back by now, such as an issue that was released and claimed again.
             if !now.is_empty() && now != gone {
-                self.message = Some(format!("{gone} has just left the list. This is {now} now, so press the key again if you mean it"));
+                self.message = Some(Said::no(format!("{gone} has just left the list. This is {now} now, so press the key again if you mean it")));
                 return Vec::new();
             }
         }
@@ -664,10 +672,14 @@ impl App {
             Act::Hold => {
                 self.hold = !self.hold;
                 self.wanted = false;
-                self.message =
-                    Some(if self.hold { format!("decisions are held until {}", sign(Act::SendNow)) } else { "decisions are sent by themselves again".into() });
+                self.message = Some(Said::done(if self.hold {
+                    format!("decisions are held until {}", sign(Act::SendNow))
+                } else {
+                    "decisions are stored by themselves again".into()
+                }));
             }
-            Act::Commands => self.over = Some((Over::Commands, 0)),
+            Act::Commands => self.over = Some(0),
+            Act::Enter if matches!(self.dialog, Some(Dialog::Keys { .. })) => return self.run_key(),
             Act::Enter => return self.enter(),
             // What is marked is taken with every key that goes on.
             Act::Confirm if matches!(self.dialog, Some(Dialog::Choose { .. })) => return self.along(true),
@@ -724,7 +736,8 @@ impl App {
                 (self.fetching, self.refreshed) = (true, true);
                 return vec![Effect::Fetch];
             }
-            Act::Help => self.over = Some((Over::Help, 0)),
+            Act::Help if self.shown.is_none() => {}
+            Act::Help => self.all_keys(),
             Act::Back if self.over.is_some() => self.over = None,
             Act::Back => {
                 self.opened.pop();
@@ -739,7 +752,7 @@ impl App {
                     _ => tabs[(here + tabs.len() - 1) % tabs.len()],
                 };
                 if !tabs.contains(&to) {
-                    self.message = self.shown.as_ref().and_then(|shown| shown.tracker.find_sprint("current", shown.now).err());
+                    self.message = self.shown.as_ref().and_then(|shown| shown.tracker.find_sprint("current", shown.now).err()).map(Said::no);
                     return Vec::new();
                 }
                 self.view = to;
@@ -757,7 +770,7 @@ impl App {
             Act::Down | Act::Up if matches!(self.dialog, Some(Dialog::Write { .. })) => return self.along_rows(act == Act::Down),
             Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
-                Some(Item::Milestone(_)) => self.message = Some(format!("{} edits a milestone", sign(Act::Edit))),
+                Some(Item::Milestone(_)) => self.message = Some(Said::no(format!("{} edits a milestone", sign(Act::Edit)))),
                 Some(Item::Earlier | Item::Figure(_)) | None => {}
             },
             Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),

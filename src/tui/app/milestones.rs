@@ -1,5 +1,5 @@
 //! Milestones, planned where they are shown: new ones, their words and date, their order, and when they end (UI-40).
-use super::{App, Effect, Field, Item, Part, What};
+use super::{App, Effect, Field, Item, Part, What, said::Said};
 use crate::{
     rules::{self, Description, Milestone, MilestoneEdit},
     tui::{
@@ -134,16 +134,16 @@ impl App {
     fn reorder_milestone(&mut self, goal: &Milestone, up: bool) -> Vec<Effect> {
         let Some(shown) = &self.shown else { return Vec::new() };
         if self.view != View::Milestones || !self.opened.is_empty() {
-            self.message = Some(format!("{} shows the milestones, where they can be put in order", sign(Act::View(View::Milestones))));
+            self.message = Some(Said::no(format!("{} shows the milestones, where they can be put in order", sign(Act::View(View::Milestones)))));
             return Vec::new();
         }
         if !self.filter.is_empty() {
-            self.message = Some(format!("an order needs the whole list. {} ends the search", sign(Act::Clear)));
+            self.message = Some(Said::no(format!("an order needs the whole list. {} ends the search", sign(Act::Clear))));
             return Vec::new();
         }
         let open: Vec<u64> = shown.schedule().map(|(progress, _)| progress.milestone.number).collect();
         let Some(here) = open.iter().position(|number| *number == goal.number) else {
-            self.message = Some(format!("{} is closed, and only open milestones have an order", goal.name()));
+            self.message = Some(Said::no(format!("{} is closed, and only open milestones have an order", goal.name())));
             return Vec::new();
         };
         let before = match (up, here) {
@@ -153,7 +153,7 @@ impl App {
             (false, _) => Some(open.get(here + 2).copied()),
         };
         if before.is_none() {
-            self.message = Some(format!("{} is the {} already", goal.name(), if up { "first" } else { "last" }));
+            self.message = Some(Said::no(format!("{} is the {} already", goal.name(), if up { "first" } else { "last" })));
             return Vec::new();
         }
         self.run(Order::Milestone { number: Some(goal.number), edit: Box::new(MilestoneEdit { before, ..MilestoneEdit::default() }) })
@@ -171,13 +171,13 @@ impl App {
                 let give = sign(Act::Plan(crate::tui::keys::Plan::Milestone));
                 format!("{} is in no milestone. {give} gives it one", shown.tracker.name(row.issue.number))
             };
-            self.message = self.about().map(lacks);
+            self.message = self.about().map(lacks).map(Said::no);
             return Vec::new();
         };
         let before = self.filter.clone();
         let effects = self.show_only(Field::Milestone, std::slice::from_ref(&name));
         if self.filter == before {
-            self.message = Some(format!("only {name} is shown already. {} shows all", sign(Act::Clear)));
+            self.message = Some(Said::no(format!("only {name} is shown already. {} shows all", sign(Act::Clear))));
             return Vec::new();
         }
         effects
@@ -210,7 +210,7 @@ impl App {
         if edit == MilestoneEdit::default() {
             effects.extend(self.forget_goal(number));
             self.dialog = None;
-            self.message = Some("nothing has changed".into());
+            self.message = Some(Said::no("nothing has changed".into()));
             return effects;
         }
         effects.extend(self.run(Order::Milestone { number, edit: Box::new(edit) }));

@@ -15,7 +15,7 @@ mod row;
 mod table;
 mod worker;
 
-pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Part, Shown, Spot, Undoable};
+pub use app::{App, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Shown, Spot, Tone, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, values, with};
 use crossterm::{
@@ -25,10 +25,10 @@ use crossterm::{
     style::Print,
     terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
-pub use decide::{Dialog, Order, What};
+pub use decide::{Dialog, Order, Pick, What};
 pub use draw::{Stage, Theme, draw, pie};
 pub use figures::{Area, Entry, areas};
-pub use keys::{Act, KEYS, PLACES, Place, Plan, View, act, at, sign};
+pub use keys::{Act, KEYS, PLACES, Place, Plan, View, act, at, event, sign};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP},

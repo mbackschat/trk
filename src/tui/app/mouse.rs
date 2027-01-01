@@ -1,5 +1,5 @@
 //! The mouse. Everything that is drawn says what it is, and a click or the wheel does what the key for it does, by the same rules (UI-42).
-use super::{App, Effect, Field, Item, Opened, Part};
+use super::{App, Effect, Field, Item, Opened, Part, said::Said};
 use crate::tui::{
     decide::{Dialog, Means, Pick, Ticks},
     keys::{self, Act, View},
@@ -88,7 +88,7 @@ impl App {
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(at, event.modifiers),
             MouseEventKind::Drag(MouseButton::Left) => {
-                self.message = self.over_column(at).map(|(words, _)| words).or(self.message.take_if(|_| self.held.is_none()));
+                self.message = self.over_column(at).map(|(words, _)| Said::told(words)).or(self.message.take_if(|_| self.held.is_none()));
                 Vec::new()
             }
             MouseEventKind::Up(MouseButton::Left) => self.let_go(at),
@@ -181,7 +181,7 @@ impl App {
     fn take_choice(&mut self, place: usize) -> Vec<Effect> {
         let in_form = self.part().is_some();
         match &mut self.dialog {
-            Some(Dialog::Choose { row, .. }) => {
+            Some(Dialog::Choose { row, .. } | Dialog::Keys { row, .. }) => {
                 *row = place;
                 if in_form { Vec::new() } else { self.press(Act::Enter) }
             }
@@ -242,7 +242,7 @@ impl App {
             None => {
                 self.dialog = None;
                 let name = self.shown.as_ref().map(|shown| shown.tracker.state_name(&state).to_owned()).unwrap_or_default();
-                self.message = Some(format!("only work brings an issue into {name}. {} says where it can go", keys::sign(Act::Sort)));
+                self.message = Some(Said::no(format!("only work brings an issue into {name}. {} says where it can go", keys::sign(Act::Sort))));
             }
         }
         effects
@@ -257,7 +257,7 @@ impl App {
                 Spot::Inside => {
                     return match self.dialog {
                         _ if self.over.is_some() => self.go(by * LINES),
-                        Some(Dialog::Choose { .. } | Dialog::Check { .. } | Dialog::Points { .. }) => self.go(by),
+                        Some(Dialog::Choose { .. } | Dialog::Check { .. } | Dialog::Keys { .. } | Dialog::Points { .. }) => self.go(by),
                         _ => Vec::new(),
                     };
                 }
@@ -292,11 +292,11 @@ impl App {
         self.without_mouse = !self.without_mouse;
         (self.pointer, self.held) = (None, None);
         let key = keys::sign(Act::Mouse);
-        self.message = Some(if self.without_mouse {
+        self.message = Some(Said::told(if self.without_mouse {
             format!("the mouse selects text now. {key} gives it back, and TRK_MOUSE=off begins like this")
         } else {
             "the mouse works here again".into()
-        });
+        }));
         vec![Effect::Mouse(!self.without_mouse)]
     }
 

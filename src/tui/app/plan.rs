@@ -1,5 +1,5 @@
 //! Planning on the screen: choosing several issues, changing what is planned about them, new issues, and what is stored at once.
-use super::{About, App, Effect, Item, Storing, Undoable};
+use super::{About, App, Effect, Item, Storing, Undoable, said::Said};
 use crate::{
     rules::{Action, Category, Issue, LabelMode, Reason, State, Waits},
     tracker::{Collected, Decided, Standing},
@@ -90,7 +90,7 @@ impl App {
             Plan::Milestone => Dialog::choose(Pick::Milestone, decide::places(tracker)),
             Plan::Sprint => match shown.tracker.sprints() {
                 [] => {
-                    self.message = tracker.find_sprint("current", shown.now).err();
+                    self.message = tracker.find_sprint("current", shown.now).err().map(Said::no);
                     return Vec::new();
                 }
                 all => Dialog::choose(Pick::Sprint, decide::sprints(all, shown.now)),
@@ -108,7 +108,7 @@ impl App {
             }
         };
         if matches!(&dialog, Dialog::Check { checks, .. } if checks.is_empty()) {
-            self.message = Some("there is nothing to choose from yet".into());
+            self.message = Some(Said::no("there is nothing to choose from yet".into()));
             return Vec::new();
         }
         self.dialog = Some(dialog);
@@ -199,7 +199,7 @@ impl App {
                     Means::Closed(_) | Means::Archived => return self.end_milestone(&means.clone()),
                     Means::Copy(text) => {
                         let text = text.clone();
-                        self.message = Some(format!("copied: {text}"));
+                        self.message = Some(Said::done(format!("copied: {text}")));
                         self.selected.clear();
                         self.dialog = None;
                         return vec![Effect::Copy(text)];
@@ -318,7 +318,7 @@ impl App {
             }
         }
         if !about.is_empty() {
-            self.message = Some(format!("an unfinished text is kept for {}. It is there when you press the same key again", about.join(", ")));
+            self.message = Some(Said::told(format!("an unfinished text is kept for {}. It is there when you press the same key again", about.join(", "))));
         }
     }
 
@@ -345,7 +345,7 @@ impl App {
             let (now, offers) = complete(before, &shown.options);
             let cursor = now.chars().count();
             *input = Input::new(now + after).with_cursor(cursor);
-            self.message = Some(offers.join("  ")).filter(|offers| !offers.is_empty());
+            self.message = Some(Said::told(offers.join("  "))).filter(|offers| !offers.is_empty());
             return self.follow();
         }
         Vec::new()
@@ -377,7 +377,7 @@ impl App {
         let Some(row) = self.single() else { return Vec::new() };
         let unsent = self.collected().iter().any(|one| one.decision.issue == Some(row.issue.number) && one.decision.row.contains_key("answers"));
         if unsent {
-            self.message = Some(format!("the answer has to be stored first: {}", sign(Act::SendNow)));
+            self.message = Some(Said::no(format!("the answer has to be stored first: {}", sign(Act::SendNow))));
             return Vec::new();
         }
         let answered = row.issue.questions().iter().enumerate().rfind(|(_, question)| !question.answers.is_empty()).map(|(index, _)| index + 1);
@@ -419,14 +419,14 @@ impl App {
         let stored = self.stored.iter().rev().find(|one| !decide::is_new(&one.decision));
         let last = stored.and_then(|one| one.decision.issue).map(Item::Issue);
         if last.is_none() && !self.stored.is_empty() && self.opened.is_empty() {
-            self.message = Some(format!("a new issue cannot be taken back once it is stored. {} closes it", sign(Act::Sort)));
+            self.message = Some(Said::no(format!("a new issue cannot be taken back once it is stored. {} closes it", sign(Act::Sort))));
             return Vec::new();
         }
         let subject = if self.opened.is_empty() { last.or_else(|| self.subject()) } else { self.subject() };
         match subject {
             Some(Item::Issue(number)) => {
                 // Its answer or question takes the place of this.
-                self.message = Some("looking for your last change …".into());
+                self.message = Some(Said::told("looking for your last change …".into()));
                 let group = stored.and_then(|one| self.together.iter().find(|group| group.contains(&one.number)));
                 let with = |one: &&Collected| group.is_some_and(|group| group.contains(&one.number));
                 let mut numbers: Vec<u64> = self.stored.iter().filter(with).filter_map(|one| one.decision.issue).collect();
@@ -436,7 +436,7 @@ impl App {
                 vec![Effect::Undoable(numbers)]
             }
             _ => {
-                self.message = Some("there is nothing to take back".into());
+                self.message = Some(Said::no("there is nothing to take back".into()));
                 Vec::new()
             }
         }
@@ -446,7 +446,7 @@ impl App {
         // Its answer or question takes the place of the message that it is looked for.
         self.message = None;
         match found {
-            Err(why) => self.message = Some(why),
+            Err(why) => self.message = Some(Said::no(why)),
             Ok(Undoable { changes, left }) if self.dialog.is_none() => {
                 let Some(shown) = &self.shown else { return };
                 let name = |number: &u64| shown.tracker.name(*number);
@@ -470,7 +470,7 @@ impl App {
 
     pub(super) fn run(&mut self, order: Order) -> Vec<Effect> {
         if self.running.is_some() {
-            self.message = Some("the last change is still being stored. Try again when it is".into());
+            self.message = Some(Said::no("the last change is still being stored. Try again when it is".into()));
             return Vec::new();
         }
         self.dialog = None;
@@ -497,7 +497,7 @@ impl App {
                     self.keeping += 1;
                     effects.push(Effect::Keep { place, text: String::new() });
                 }
-                self.message = Some(said.trim().lines().map(str::trim).collect::<Vec<_>>().join(". "));
+                self.message = Some(Said::done(said.trim().lines().map(str::trim).collect::<Vec<_>>().join(". ")));
                 effects.extend(self.leave());
             }
             Err(why) => {
@@ -508,7 +508,7 @@ impl App {
                 } else {
                     String::new()
                 };
-                self.message = Some(why + &again);
+                self.message = Some(Said::failed(why + &again));
             }
         }
         effects.push(self.load(true));
@@ -528,7 +528,7 @@ impl App {
         let mut decided: Vec<Decided> = decided.into_iter().map(|(_, decided)| decided).filter(|one| !one.row.is_empty()).collect();
         let together = decided.len() > 1;
         if instead_of.is_empty() && decided.is_empty() {
-            self.message = Some("nothing has changed".into());
+            self.message = Some(Said::told("nothing has changed".into()));
             return Vec::new();
         }
         let (places, moved) = self.without_place(&other);
@@ -551,7 +551,7 @@ impl App {
         // Worth an attempt of its own, whatever has become of the last one.
         self.problem = None;
         if let Some(words) = self.left_open(&decided) {
-            self.message = Some(words);
+            self.message = Some(Said::told(words));
         }
         effects.push(Effect::Decide { instead_of, decided, texts: places });
         effects
@@ -584,7 +584,7 @@ impl App {
         let moves: Vec<(Option<usize>, Option<usize>)> = rows.iter().map(|row| (place(&row.issue.state), goes(row).and_then(|key| place(&key)))).collect();
         let (stored, going) = moves[0];
         let Some(here) = going.or(stored).filter(|_| moves.iter().all(|one| *one == moves[0])) else {
-            self.message = Some(format!("they are not in one column. {} gives all of them one state", sign(Act::Sort)));
+            self.message = Some(Said::no(format!("they are not in one column. {} gives all of them one state", sign(Act::Sort))));
             return Vec::new();
         };
         let issues: Vec<Issue> = rows.iter().map(|row| row.issue.clone()).collect();
@@ -601,7 +601,7 @@ impl App {
             return self.accept();
         }
         let Some(target) = target.cloned() else {
-            self.message = Some(if right { "this is the last column" } else { "this is the first column" }.into());
+            self.message = Some(Said::no(if right { "this is the last column" } else { "this is the first column" }.into()));
             return Vec::new();
         };
         if !right && rows.iter().all(|row| row.may(Action::SendBack)) {
@@ -619,7 +619,7 @@ impl App {
             } else {
                 format!("{} shows where it can go", sign(Act::Sort))
             };
-            self.message = Some(format!("it gets to {} by work and not by hand. {way}", target.name));
+            self.message = Some(Said::no(format!("it gets to {} by work and not by hand. {way}", target.name)));
             return Vec::new();
         }
         let Some(shown) = &self.shown else { return Vec::new() };

@@ -35,14 +35,19 @@ pub fn run(silent: bool) -> Result<String, Exit> {
     // Whoever selects text more often than they click.
     let without_mouse = std::env::var("TRK_MOUSE").is_ok_and(|value| matches!(value.to_lowercase().as_str(), "off" | "0" | "no" | "false"));
     let left = tui::run(Commands::default, Theme { color }, silent, !without_mouse)?;
+    let stored = match left.stored.as_slice() {
+        [] => String::new(),
+        [one] => format!("Stored before this closed: {one}\n"),
+        several => format!("Stored before this closed:\n{}\n", several.iter().map(|one| format!("  {one}")).collect::<Vec<_>>().join("\n")),
+    };
     let kept = match left.decisions {
         0 => String::new(),
-        1 => format!("1 decision is not stored yet. It is kept here, and {} in trk tui sends it\n", tui::sign(tui::Act::SendNow)),
-        n => format!("{n} decisions are not stored yet. They are kept here, and {} in trk tui sends them\n", tui::sign(tui::Act::SendNow)),
+        1 => format!("1 decision is not stored yet. It is kept here, and {} in trk tui stores it\n", tui::sign(tui::Act::SendNow)),
+        n => format!("{n} decisions are not stored yet. They are kept here, and {} in trk tui stores them\n", tui::sign(tui::Act::SendNow)),
     };
     let running =
         left.running.map(|issue| format!("Nobody knows yet whether your last change of issue {issue} was stored. Look with trk show {issue} --fresh\n"));
-    Ok(kept + &running.unwrap_or_default())
+    Ok(stored + &kept + &running.unwrap_or_default())
 }
 
 /// Keeps the tracker open, because opening it asks Git for the name of the person. It opens it anew after a fetch and an edit, so a changed

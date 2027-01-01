@@ -1,7 +1,7 @@
 //! What a person decides with a few keys, as entries of one request (`docs/specs/edits.md`), and the words for it. What is allowed is said by the
 //! rules: before in [`Row::can`](crate::work::Row), and in the end when it is stored.
 use super::{
-    app::{Field, Part},
+    app::{Field, KeyLine, Part},
     keys::{Act, sign},
 };
 use crate::{
@@ -38,6 +38,12 @@ pub enum Dialog {
     Check {
         what: Ticks,
         checks: Vec<Check>,
+        narrow: Input,
+        row: usize,
+    },
+    /// All keys, and what each does here.
+    Keys {
+        lines: Vec<KeyLine>,
         narrow: Input,
         row: usize,
     },
@@ -266,6 +272,7 @@ impl Dialog {
         match self {
             Self::Choose { choices, narrow, .. } => visible(choices.iter().map(|choice| choice.words.as_str()), narrow.value()),
             Self::Check { checks, narrow, .. } => visible(checks.iter().map(|check| check.words.as_str()), narrow.value()),
+            Self::Keys { lines, narrow, .. } => visible(lines.iter().map(|line| line.words.as_str()), narrow.value()),
             _ => Vec::new(),
         }
     }
@@ -277,7 +284,7 @@ impl Dialog {
                 *wrong = None;
                 Some(input)
             }
-            Self::Choose { narrow, row, .. } | Self::Check { narrow, row, .. } => {
+            Self::Choose { narrow, row, .. } | Self::Check { narrow, row, .. } | Self::Keys { narrow, row, .. } => {
                 *row = 0;
                 Some(narrow)
             }
@@ -674,8 +681,8 @@ pub fn words(tracker: &Tracker, decided: &Decided) -> String {
 
 pub fn standing(one: &Collected, screen: &str) -> String {
     match &one.standing {
-        Standing::Waiting if one.screen == screen => "not sent yet".into(),
-        Standing::Waiting => "not sent, from another screen".into(),
+        Standing::Waiting if one.screen == screen => "not stored yet".into(),
+        Standing::Waiting => "not stored yet, from another screen".into(),
         Standing::Sent => "on its way".into(),
         Standing::Refused(why) => format!("refused: {why}"),
     }

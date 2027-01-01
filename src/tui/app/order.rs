@@ -1,5 +1,5 @@
 //! Moving issues up and down in a list that people have ordered (UI-16).
-use super::{Act, App, Effect, Shown, Storing, sign};
+use super::{Act, App, Effect, Shown, Storing, said::Said, sign};
 use crate::{
     rules::{self, Within},
     tracker::{Collected, Decided, Standing},
@@ -18,11 +18,11 @@ impl App {
     pub(super) fn shift(&mut self, up: bool) -> Vec<Effect> {
         if self.view != View::Order {
             let order = sign(Act::View(View::Order));
-            self.message = Some(format!("{order} shows the order, and {} and {} move an issue there", sign(Act::Raise), sign(Act::Lower)));
+            self.message = Some(Said::no(format!("{order} shows the order, and {} and {} move an issue there", sign(Act::Raise), sign(Act::Lower))));
             return Vec::new();
         }
         if !self.filter.is_empty() {
-            self.message = Some(format!("an order needs the whole list. {} ends the search", sign(Act::Clear)));
+            self.message = Some(Said::no(format!("an order needs the whole list. {} ends the search", sign(Act::Clear))));
             return Vec::new();
         }
         let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
@@ -48,7 +48,7 @@ impl App {
             .filter(|one| decide::moved(&one.decision).is_some() && !matches!(one.standing, Standing::Refused(_)))
             .partition(|one| decide::moved(&one.decision) == Some(within));
         if own.iter().any(|one| one.standing == Standing::Sent) {
-            self.message = Some("the last order is still on its way. Try again when it is stored".into());
+            self.message = Some(Said::no("the last order is still on its way. Try again when it is stored".into()));
             return Vec::new();
         }
         let mut lists = lists(shown);
@@ -56,7 +56,7 @@ impl App {
         let mut why = None;
         for (numbers, up) in &moves {
             if others.iter().any(|one| one.decision.issue.is_some_and(|number| numbers.contains(&number))) {
-                why = Some(format!("{} also has a new place in the other order. {} sends that first", name(numbers), sign(Act::SendNow)));
+                why = Some(format!("{} also has a new place in the other order. {} stores that first", name(numbers), sign(Act::SendNow)));
                 continue;
             }
             match step(&mut lists, numbers, *up) {
@@ -79,7 +79,7 @@ impl App {
         let changes = |number: u64| shown.collected.iter().any(|one| one.decision.issue == Some(number) && decide::matter(&one.decision) == Matter::Priority);
         let beside = decided.iter().flat_map(|one| one.issue.into_iter().chain(decide::target(one).map(|(number, _)| number)));
         if let Some(number) = beside.into_iter().find(|number| changes(*number)) {
-            self.message = Some(format!("{} gets another priority first. {} sends that", name(&[number]), sign(Act::SendNow)));
+            self.message = Some(Said::told(format!("{} gets another priority first. {} stores that", name(&[number]), sign(Act::SendNow))));
             return Vec::new();
         }
         // Of one that is not shown at the moment, nothing is known here.
@@ -87,7 +87,7 @@ impl App {
         let instead_of: Vec<u64> = own.iter().filter(shows).map(|one| one.number).collect();
         let before: Vec<&Decided> = own.iter().filter(shows).map(|one| &one.decision).collect();
         let same = before.iter().map(|one| &one.row).eq(decided.iter().map(|one| &one.row));
-        self.message = why;
+        self.message = why.map(Said::told);
         if same {
             return Vec::new();
         }

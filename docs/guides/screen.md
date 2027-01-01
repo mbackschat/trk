@@ -2,7 +2,7 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `8` or `Tab` go to a tab, `?` shows all keys, and `q` leaves. Or use the mouse: whatever you see can be clicked.
+New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `8` or `Tab` go to a tab, `?` shows all keys, finds one by what it does, and runs it with `Enter`, and `q` leaves. Or use the mouse: whatever you see can be clicked.
 
 ## Practice
 
@@ -19,9 +19,9 @@ The tab in brackets at the top is where you are, and each always shows the same 
 | To | Press | You see |
 | --- | --- | --- |
 | Answer the agent's question | `r` `Round up` `Enter` | `→ Todo, comment: Round up`, and the next issue is chosen |
-| Accept the finished work | `a` | `→ Done`, `not sent yet` |
+| Accept the finished work | `a` | `→ Done`, `not stored yet` |
 | Think again | `u` | `taken back` |
-| Accept it after all | `a` | `2 not sent` |
+| Accept it after all | `a` | `2 not stored yet` |
 | Store both, or wait five seconds | `S` | `2 decisions stored` |
 | See who works on what | `Tab` | `claude`, `next: Write the rows` |
 | Go on to the work | `Tab` | `Todo ·`, and `PAY-4` can start now |
@@ -69,7 +69,7 @@ What the signs in front of the issues mean: `○` can be taken, `◐` is being w
 
 2. **`2` Agents.** Who has said nothing for long? Such an issue is marked. If the session is dead, `x` frees it. Notes and points that were stored stay in it.
 3. **`4` Milestones.** What comes next, in the order in which agents get it? What holds a milestone up is below its name. What belongs to none yet stands at the end.
-4. **Wait five seconds, or press `S`.** Until then `u` takes the last decision back. The line at the bottom says how many are not sent and when they are stored.
+4. **Wait five seconds, or press `S`.** Until then `u` takes the last decision back. The line at the bottom says when they are stored and what you can press until then, and after that `everybody has your last decision`. Nobody else sees a decision before.
 
 Once a week, look at **`7` Stats** too: is more created than finished, when is the milestone ready at this speed, and what has been lying around for long? `Enter` on a number lists its issues, and `f` chooses another period.
 
@@ -105,6 +105,6 @@ Leave it open beside your agents. What they do in this checkout appears within a
 
 ## When something is refused
 
-Somebody has changed the issue since you looked. Nothing of yours was stored, and the first view shows the reason with the present value. Decide again, or press `u` to drop it. `S` sends the others without it.
+Somebody has changed the issue since you looked. Nothing of yours was stored, and the first view shows the reason with the present value. Decide again, or press `u` to drop it. `S` stores the others without it.
 
 Without a connection decisions stay on this computer, also after `q` and a restart, and leave with the next one that works.

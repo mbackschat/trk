@@ -17,7 +17,7 @@ fn ui_07_the_screen_opens_shows_the_work_and_leaves_the_terminal_as_it_was() {
     screen.press("\t\r");
     screen.shows("One row for each refund");
     screen.press("?");
-    screen.shows("In a list");
+    screen.shows("On an opened page");
     screen.press("?\u{1b}");
     screen.shows("Some bold words");
     let bytes = String::from_utf8_lossy(&screen.bytes()).into_owned();
@@ -86,7 +86,7 @@ fn ui_06_an_agent_and_a_pipe_are_sent_to_the_commands() {
 #[test]
 fn ui_08_footer_help_and_behavior_come_from_one_table() {
     use ratatui::{Terminal, backend::TestBackend};
-    use trk::tui::{App, KEYS, Over, PLACES, Place, Theme, act, at, draw};
+    use trk::tui::{KEYS, PLACES, Place, Theme, act, at, draw};
     for (place, _) in PLACES {
         let mut taken = std::collections::BTreeSet::new();
         for binding in at(place) {
@@ -104,13 +104,78 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
         let key = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char(letter));
         assert_eq!(act(place, key), None, "{letter:?} in {place:?}");
     }
-    let mut app = App::default();
-    app.over = Some((Over::Help, 0));
-    let mut terminal = Terminal::new(TestBackend::new(80, 200)).unwrap();
-    terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
+    // The list has room for all of them, and a tracker has to be there.
+    let (world, _claude, _anna) = waiting("sqlite");
+    let mut board = Board::new(world);
+    board.press("?");
+    let mut terminal = Terminal::new(TestBackend::new(120, 220)).unwrap();
+    terminal.draw(|frame| draw(frame, &mut board.app, Theme { color: true })).unwrap();
     let help = terminal.backend().to_string();
     for binding in KEYS {
         assert!(help.contains(binding.sign) && help.contains(binding.words), "{} {} is missing in:\n{help}", binding.sign, binding.words);
+    }
+}
+
+/// UI-45: What a key would say is known before it is pressed, and the list runs what it shows.
+#[test]
+fn ui_45_the_list_of_keys_says_why_one_does_nothing_and_runs_the_others() {
+    use trk::tui::Dialog;
+    let (world, claude, anna) = waiting("sqlite");
+    claude.ok(&["new", "Nobody works on it", "--state", "todo"]);
+    let mut board = Board::new(world);
+    // In each tab and on an opened page the list says the same as the key.
+    for way in ["1", "3", "3\u{1b}", "4", "6", "7", "3\n"] {
+        board.press(way);
+        let place = board.app.place();
+        board.press("?");
+        let Some(Dialog::Keys { lines, .. }) = board.app.dialog.clone() else { panic!("{way:?}") };
+        board.press("\u{1b}");
+        assert!(lines.iter().filter(|line| line.place == place).count() > 20);
+        for line in lines.iter().filter(|line| line.place == place) {
+            let act = trk::tui::KEYS[line.binding].act;
+            if act == trk::tui::Act::Help {
+                continue;
+            }
+            let mut app = board.app.clone();
+            app.update(trk::tui::Message::Key(trk::tui::event(place, act).unwrap()));
+            let refused = match (&app.dialog, &app.message) {
+                (Some(Dialog::Note(why)), _) => Some(why.clone()),
+                (None, Some(said)) if said.tone == trk::tui::Tone::No => Some(said.words.clone()),
+                _ => None,
+            };
+            assert_eq!(line.why, refused, "{way:?} {}", line.words);
+            // The last lines promise nothing that would be refused. At the edge of a board an arrow says so.
+            let goes = matches!(act, trk::tui::Act::Left | trk::tui::Act::Right);
+            if !goes && trk::tui::KEYS[line.binding].foot && board.app.offers(act) {
+                assert!(refused.is_none(), "{way:?} {}: {refused:?}", line.words);
+            }
+        }
+        board.press("\u{1b}");
+    }
+    // Found by its words, and run.
+    board.press("3?state\n");
+    assert!(matches!(board.app.dialog, Some(Dialog::Choose { what: trk::tui::Pick::State, .. })), "{:?}", board.app.dialog);
+    board.press("\u{1b}?what comes\n");
+    assert!(matches!(board.app.dialog, Some(Dialog::Keys { .. })), "nothing contains that, so the list stays");
+    board.press("\u{1b}1?end the claim\n");
+    assert!(board.app.dialog.is_some() && board.app.message.as_ref().is_some_and(|said| said.contains("works on")), "{:?}", board.app.message);
+    board.press("?");
+    assert!(board.app.dialog.is_none());
+    drop(anna);
+}
+
+/// UI-47: The advice often stands at the end of a sentence, and a small window cut it off (TRK-288).
+#[test]
+fn ui_47_what_is_said_has_a_sign_and_two_lines() {
+    let (world, _claude, _anna) = waiting("sqlite");
+    let mut board = Board::new(world);
+    board.press("4");
+    board.app.message =
+        Some(trk::tui::Said::no("nobody has handed anything over that could be accepted here, so choose another issue with the arrows first".into()));
+    for size in [(60, 15), (80, 24)] {
+        let text = look::lines(&look::drawn(&mut board, size, false));
+        let [.., first, last] = text.as_slice() else { panic!() };
+        assert!(first.starts_with(" ! nobody has") && last.starts_with("   ") && last.trim_end().ends_with("arrows first"), "{text:?}");
     }
 }
 
@@ -222,7 +287,7 @@ fn ui_26_a_sentence_after_a_refused_key_decides_nothing() {
     screen.press("2r");
     screen.shows("A comment on PAY-2");
     screen.press("Mind the cents\rS");
-    screen.until("the second one", |text| text.contains("1 decision stored") && !text.contains("not sent"));
+    screen.until("the second one", |text| text.contains("1 decision stored") && !text.contains("not stored yet"));
     let issue = |number: &str| serde_json::from_str::<Value>(&anna.ok(&["show", number, "--json", "state,comments,assignee"])).unwrap();
     let (first, second) = (issue("1"), issue("2"));
     assert!(first["state"] == "Review" && first.to_string().contains("a good idea, but"), "{first}");
@@ -241,7 +306,7 @@ fn ui_26_a_sentence_after_a_refused_key_decides_nothing() {
     screen.shows("nobody has handed PAY-3 over yet");
     screen.press("\u{1b}[B");
     screen.until("the next row", |text| chosen(text, "PAY-2") && !text.contains("nobody has handed"));
-    assert!(screen.text().contains("PAY-1") && !screen.text().contains("not sent"), "{}", screen.text());
+    assert!(screen.text().contains("PAY-1") && !screen.text().contains("not stored yet"), "{}", screen.text());
     assert_eq!((issue("3")["state"].as_str(), issue("3")["assignee"].as_str()), (Some("Todo"), None));
     screen.press("q");
     assert!(screen.ends().success());
@@ -391,16 +456,17 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
         for (keys, place) in [("", Place::List), ("\n", Place::Issue)] {
             deciding::press(&mut app, keys);
             app.update(Message::Issue(1, Ok(desk.issue(1).unwrap().map(Box::new))));
-            for width in [100, 120, 240] {
+            for width in [100, 120, 320] {
                 let shown = foot(&mut app, (width, 30));
-                assert_eq!(shown.len(), if width == 240 { 1 } else { 2 }, "{width} {shown:?}");
-                // The two of a milestone stand there on one or in its tab (UI-40), and the list of times with the figures.
-                for key in at(place).filter(|key| key.foot && !matches!(key.act, trk::tui::Act::Only | trk::tui::Act::NewMilestone | trk::tui::Act::Fields)) {
-                    assert!(shown.join(" ").contains(&format!(" {} {}", key.sign, key.words)), "{} at {width}: {shown:?}", key.sign);
+                assert_eq!(shown.len(), if width == 320 { 1 } else { 2 }, "{width} {shown:?}");
+                // All that this row can take, and nothing that it refuses (UI-45).
+                for key in at(place).filter(|key| key.foot) {
+                    let is_there = shown.join(" ").contains(&format!(" {} {}", key.sign, app.does(key)));
+                    assert_eq!(is_there, app.offers(key.act), "{} at {width}: {shown:?}", key.sign);
                 }
             }
             let small = foot(&mut app, (80, 15));
-            assert!(small.len() == 1 && small[0].ends_with("? all keys"), "{small:?}");
+            assert!(small.len() == 1 && small[0].contains("? all keys"), "{small:?}");
         }
         // What nobody can go to is not promised.
         deciding::press(&mut app, "\u{1b}3\n");
@@ -479,7 +545,7 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let known = |sign: &str| PROMISED.iter().find(|(key, _)| *key == sign);
     // A single sign in code, or one with a name. In a text Ctrl-U belongs to the field, and > also marks the chosen row. It does the same as Shift-→.
-    let is_stage = |code: &str| ["·", "◌", "○", "◐", "◆", "✔", "✘"].contains(&code);
+    let is_stage = |code: &str| ["·", "◌", "○", "◐", "◆", "✔", "✘", "!"].contains(&code);
     let is_key = |code: &str| {
         (code.chars().count() == 1 || known(code).is_some() || ["Ctrl-", "Alt-", "Shift-"].iter().any(|held| code.starts_with(held)))
             && code != ">"

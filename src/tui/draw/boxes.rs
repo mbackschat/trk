@@ -1,5 +1,5 @@
 //! What is asked and written: the boxes below the evidence, the form and the line that is typed.
-use super::{Theme, searched};
+use super::{Theme, help::help, searched};
 use crate::tui::{
     app::{About, App, Part, Shown, Spot},
     decide::Dialog,
@@ -162,6 +162,7 @@ pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, wid
         Line::styled(format!("{words}{}", " ".repeat(rest)), if chosen { theme.chosen() } else { Style::new() })
     };
     match dialog {
+        Dialog::Keys { lines, narrow, row } => return help(dialog, (lines, narrow, *row), theme, width),
         Dialog::Write { what, input, wrong } => {
             title = what.title(&name);
             let (text, cursor, letters) = writing(input, theme, width);

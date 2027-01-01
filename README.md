@@ -86,7 +86,7 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 | **Milestones** | How far is the release, and what holds it up? Plan, order and close milestones, and see one alone in every tab. |
 | **Order** | What do agents take next? Move an issue up or down. |
 | **Board** | The work in columns, as many as your window has room for. Drag a card, or move it with Shift and an arrow. |
-| **Stats** | Do we finish more than we create, when is the milestone ready at this speed, and what has been lying around? Curves, bars and a calendar, and each number opens its issues. |
+| **Stats** | Do we finish more than we create, when is the milestone ready at this speed, and what has been lying around? [Curves, bars and a calendar](docs/media/stats.svg), and each number opens its issues. |
 | **Sprint** | What is planned for which sprint? Only if the project has sprints. |
 
 <p align="center">

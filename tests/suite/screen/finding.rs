@@ -102,12 +102,16 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
     }
     for size in [(60, 15), (80, 24), (130, 40)] {
         let mut screen = opened(&anna, size);
-        let list = |text: &str| text.lines().skip(1).map(|line| left(line).trim_end().to_owned()).collect::<Vec<_>>();
+        // Without what was wiped at the end, which the terminal still has as spaces.
+        let list = |text: &str| text.trim_end().lines().skip(1).map(|line| left(line).trim_end().to_owned()).collect::<Vec<_>>();
         let mut seen: Vec<Vec<String>> = Vec::new();
         // The first one comes last, because it says so if somebody is there already.
         for tab in ["2", "3", "4", "5", "6", "1"] {
             screen.press(tab);
-            seen.push(list(&screen.until(tab, |text| text.contains(&format!("[{tab} ")))));
+            screen.until(tab, |text| text.contains(&format!("[{tab} ")));
+            // The tab stands in the first line, and the rest may still be on its way.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            seen.push(list(&screen.text()));
         }
         for (tab, before) in ["2", "3", "4", "5", "6", "1"].into_iter().zip(&seen) {
             screen.press(tab);
