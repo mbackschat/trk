@@ -109,7 +109,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         frame.render_widget(Paragraph::new(words).style(theme.quiet()), body);
         return;
     };
-    if app.opened.is_empty() && app.seen() == View::Board {
+    if app.opened.is_empty() && app.view == View::Board {
         board(frame, app, shown, theme, body);
         return;
     }
@@ -174,14 +174,12 @@ fn text(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, lines: Vec<L
 /// only the help names. Where it cannot be used it takes no line.
 fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
     let label = Span::styled(" Search: ", theme.title());
-    if let (Some(input), Some(Dialog::Write { what, wrong, .. })) = (typed(app), &app.dialog) {
-        let said = if app.replaces { "What you type replaces it. An arrow key goes on with it".into() } else { what.title("") };
+    if let (Some(input), Some(Dialog::Write { wrong, .. })) = (typed(app), &app.dialog) {
         let mut spans = vec![label.clone()];
         spans.extend(field(input, app.replaces, theme, width.saturating_sub(label.width() + 1)));
-        // First what is typed, which stays in sight if an error is long.
-        let mut lines = vec![Line::from(spans), Line::styled(page::fit(&format!(" {said}"), width), theme.quiet())];
+        // What can be typed stands in the free line below the keys, so that nothing moves when somebody begins (UI-25).
+        let mut lines = vec![Line::from(spans)];
         if let Some(why) = wrong {
-            lines.truncate(1);
             lines.extend(page::wrap(vec![Span::styled(format!(" {why}"), theme.alarm())], width));
         }
         return lines;
@@ -190,15 +188,19 @@ fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
         return Vec::new();
     }
     if app.filter.is_empty() {
-        return vec![Line::from(vec![label, Span::styled(format!("press {}", keys::sign(Act::Filter)), theme.quiet())])];
+        return vec![Line::from(vec![label, Span::styled(format!("press {} to show only what fits", keys::sign(Act::Filter)), theme.quiet())])];
     }
-    // What is on the screen still belongs to the earlier search then.
-    let is_read = app.shown.as_ref().is_some_and(|shown| shown.filter == app.filter);
-    let found = app.page().map_or(0, |page| page.sections.iter().map(|section| section.rows.len()).sum::<usize>());
-    let found = if is_read { format!("{found} found") } else { "searching …".into() };
-    let after = format!("   {found} · {} closes", keys::sign(Act::Clear));
+    // Over the whole width, because a short list that hides something must not look complete.
+    let found = match app.shown.as_ref().filter(|shown| shown.filter == app.filter).map(|shown| shown.count(app.view)) {
+        None => "searching …".into(),
+        Some((now, all)) if now <= all => format!("{now} of {all}"),
+        // Closed ones are in no list otherwise.
+        Some((now, _)) => format!("{now} fit"),
+    };
+    let after = format!("   {found} · {} shows all ", keys::sign(Act::Clear));
     let words = page::fit(&page::clean(&app.filter), width.saturating_sub(label.width() + Span::raw(after.as_str()).width()));
-    vec![Line::from(vec![label, Span::raw(words), Span::styled(after, theme.quiet())])]
+    let used = label.width() + Span::raw(words.as_str()).width() + Span::raw(after.as_str()).width();
+    vec![Line::from(vec![label, Span::raw(words), Span::raw(after), Span::raw(" ".repeat(width.saturating_sub(used)))]).style(theme.chosen())]
 }
 
 fn typed(app: &App) -> Option<&Input> {
@@ -226,15 +228,14 @@ fn field(input: &Input, replaces: bool, theme: Theme, room: usize) -> Vec<Span<'
 
 fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
     let key = app.shown.as_ref().map_or("…", |shown| shown.tracker.key.as_str());
+    // During a search all of them say how much fits.
     let count = |view: View| -> Option<usize> {
         let shown = app.shown.as_ref()?;
-        let rows = |page: &crate::work::Page| page.sections.iter().map(|section| section.rows.len()).sum();
         match view {
-            View::You => Some(rows(&shown.decisions)),
-            View::Agents => Some(rows(&shown.claims)),
-            View::Work => Some(rows(&shown.work)),
-            View::Milestones => Some(shown.milestones.iter().filter(|progress| progress.milestone.closed.is_none()).count()),
-            _ => None,
+            _ if shown.found.is_some() => Some(shown.count(view).0),
+            View::You | View::Agents | View::Work => Some(shown.count(view).0),
+            View::Milestones => Some(shown.schedule().count()),
+            View::Order | View::Board | View::Sprint => None,
         }
     };
     // From all that is worth knowing to the least that says where one is.
@@ -242,14 +243,14 @@ fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
     let line = |size: usize| {
         let title = match size {
             0 => format!(" trk · {key}   "),
-            1 | 2 => format!(" trk · {key}  "),
+            1 => format!(" trk · {key}  "),
             _ => String::new(),
         };
         let mut spans = vec![Span::styled(title, theme.title())];
         for view in app.tabs() {
-            let here = view == app.seen();
+            let here = view == app.view;
             let name = if size == 0 || view != View::You { name(view) } else { "You" };
-            let count = count(view).filter(|_| size < 2 || size < 4 && view == View::You).map(|count| format!(" {count}")).unwrap_or_default();
+            let count = count(view).filter(|_| size < 3 || size < 4 && view == View::You).map(|count| format!(" {count}")).unwrap_or_default();
             let words = if size == SMALL && !here { format!("{}", view as usize + 1) } else { format!("{} {name}{count}", view as usize + 1) };
             // The brackets say it as well where nothing can be shown reversed.
             spans.push(if here { Span::styled(format!("[{words}]"), theme.chosen()) } else { Span::raw(format!(" {words} ")) });
@@ -274,7 +275,6 @@ fn name(view: View) -> &'static str {
         View::Order => "Order",
         View::Board => "Board",
         View::Sprint => "Sprint",
-        View::Found => "Search",
     }
 }
 
@@ -317,6 +317,10 @@ fn footer(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'sta
     let mut lines = signs(app.place(), theme, width, height, promised);
     let said = match &app.message {
         Some(message) => Line::styled(page::fit(&format!(" {}", message.lines().next().unwrap_or_default()), width), theme.title()),
+        None if height > 1 && typed(app).is_some() => {
+            let said = if app.replaces { "What you type replaces it. An arrow key goes on with it".into() } else { decide::What::Filter.title("") };
+            Line::styled(page::fit(&format!(" {said}"), width), theme.quiet())
+        }
         None if app.unused => Line::styled(page::fit(" Nothing is fetched while nobody is here. Any key goes on", width), theme.quiet()),
         None => return lines,
     };
@@ -522,11 +526,22 @@ fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) 
 
 /// Why a list is empty, and what leads out of it.
 fn nothing(app: &App, shown: &Shown) -> String {
-    match app.seen() {
+    if shown.found.is_some() {
+        return match (shown.filter == app.filter, shown.count(View::Work).0) {
+            (false, _) => String::new(),
+            (true, 0) => "nothing fits the search. Add --all to it for closed issues".into(),
+            (true, _) => {
+                // The board shows the same issues as the work.
+                let others = app.tabs().filter(|view| *view != View::Board).map(|view| (view, shown.count(view).0));
+                let others: Vec<_> =
+                    others.filter(|(_, count)| *count > 0).map(|(view, count)| format!("{} {} ({count})", view as usize + 1, name(view))).collect();
+                format!("nothing here fits the search. Look in {}", others.join(", "))
+            }
+        };
+    }
+    match app.view {
         View::You => "nothing waits for you".into(),
         View::Agents => "nobody works on anything".into(),
-        View::Found if shown.filter != app.filter => String::new(),
-        View::Found => "nothing found in the titles and descriptions of all open issues. Add --all to search the closed ones too".into(),
         View::Order => {
             format!("nothing is planned for agents. In {} the key {} puts an issue into Todo", keys::sign(Act::View(View::Work)), keys::sign(Act::Sort))
         }
@@ -538,8 +553,7 @@ fn nothing(app: &App, shown: &Shown) -> String {
 fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     let (up, down) = (keys::sign(Act::Raise), keys::sign(Act::Lower));
-    match app.seen() {
-        View::Found => lines.push(Line::styled("Search results", theme.heading())),
+    match app.view {
         View::Order if shown.tracker.planning.placed => {
             lines.extend(page::wrap(
                 vec![Span::styled(format!("Agents take the first one that is ready. {up} and {down} move an issue"), theme.quiet())],
@@ -638,13 +652,19 @@ fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usi
                 lines.push((None, Line::styled(format!("    {} more: open the milestone", progress.open.len() - rows.len()), theme.quiet())));
             }
         }
-        if !shown.loose.is_empty() {
-            lines.push((None, Line::styled(page::two("  No milestone", &format!("{} open", shown.loose.len()), width), theme.title())));
+        if !shown.loose().is_empty() {
+            lines.push((None, Line::styled(page::two("  No milestone", &format!("{} open", shown.loose().len()), width), theme.title())));
         }
-        for one in &shown.loose {
+        for one in shown.loose() {
             let mut texts = vec![(format!("  {}", title(shown, one)), standing(shown, one), Style::new())];
             texts.extend(kept(app, shown, one, theme));
             add(&mut lines, Some(one), texts);
+        }
+        if shown.found.is_some() {
+            if shown.count(View::Milestones).0 == 0 {
+                lines.extend(page::wrap(vec![Span::styled(nothing(app, shown), theme.quiet())], width).into_iter().map(|line| (None, line)));
+            }
+            return lines;
         }
         let mut said = |words: String| lines.push((None, Line::styled(page::fit(&format!("  {words}"), width), theme.quiet())));
         let closed = shown.milestones.iter().filter(|progress| progress.milestone.closed.is_some()).count();
@@ -667,7 +687,7 @@ fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usi
             lines.push((None, Line::styled(page::fit(&format!("{} · {}", page::clean(&name), section.rows.len()), width), theme.heading())));
         }
         for one in &section.rows {
-            let mut texts = match app.seen() {
+            let mut texts = match app.view {
                 View::You => decision(shown, one, theme),
                 View::Agents => claim(shown, one, theme),
                 _ => vec![(title(shown, one), standing(shown, one), Style::new())],

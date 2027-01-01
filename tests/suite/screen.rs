@@ -827,7 +827,8 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         work: desk.issues(|_| true, Split::State).unwrap(),
         order: desk.issues(Issue::is_open, Split::Priority).unwrap(),
         sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
-        found: Page { sections: Vec::new() },
+        fits: Page { sections: Vec::new() },
+        found: None,
         wrong: None,
         loose: desk.loose().unwrap(),
         today: None,
@@ -873,6 +874,8 @@ struct Board {
     world: World,
     app: trk::tui::App,
     kept: Vec<Collected>,
+    /// No number is ever used again, as in the file.
+    last: u64,
 }
 
 impl Board {
@@ -880,7 +883,7 @@ impl Board {
         let mut app = trk::tui::App::of("here".into());
         app.update(trk::tui::Message::Fetched(Ok(String::new())));
         app.update(seen(&world, Vec::new()));
-        Self { world, app, kept: Vec::new() }
+        Self { world, app, kept: Vec::new(), last: 0 }
     }
 
     /// Others have stored something.
@@ -896,7 +899,8 @@ impl Board {
             if let trk::tui::Effect::Decide { instead_of, decided, .. } = effect {
                 self.kept.retain(|one| !instead_of.contains(&one.number) || one.standing == Standing::Sent);
                 for decision in decided {
-                    let number = self.kept.iter().map(|one| one.number).max().unwrap_or_default() + 1;
+                    self.last += 1;
+                    let number = self.last;
                     self.kept.push(Collected { number, screen: "here".into(), at: Time(1), decision: decision.clone(), standing: Standing::Waiting });
                 }
                 self.app.update(trk::tui::Message::Collected(Ok(self.kept.clone())));
@@ -952,6 +956,23 @@ fn ui_03_a_key_does_not_decide_about_an_issue_that_has_just_moved_there() {
     assert!(said.contains("PAY-2") && said.contains("PAY-3"), "{said}");
     board.press("a");
     assert!(board.app.dialog.is_some(), "now it is meant");
+}
+
+/// What was read before the confirmation arrived later, and "stored" was "on its way" again for half a second (2027-01-01).
+#[test]
+fn ui_04_what_is_stored_does_not_come_back_from_an_older_reading() {
+    use trk::tui::{Delivery, Effect, Message};
+    let (world, _claude, anna) = waiting("sqlite");
+    let mut board = Board::new(world);
+    board.choose(2);
+    board.press("bRounding\n");
+    board.kept[0].standing = Standing::Sent;
+    let older = seen(&board.world, board.kept.clone());
+    anna.ok(&["set", "2", "--state", "todo", "--comment", "Rounding"]);
+    board.app.update(Message::Sent(Ok(Some(Delivery { sent: trk::tracker::Sent::Stored(Vec::new()), decisions: std::mem::take(&mut board.kept) }))));
+    board.app.update(older);
+    assert!(board.app.shown.as_ref().unwrap().collected.is_empty());
+    assert_eq!(board.press("u"), [Effect::Undoable(vec![2])], "{:?}", board.app.message);
 }
 
 /// The second review of 2026-12-31: a dialog in between, or a decision of one's own long ago, used the warning up.
@@ -1260,7 +1281,7 @@ fn sf_01_the_screen_names_unmerged_work_on_the_same_files() {
     ben.ok(&["next", "1"]);
     claude.ok(&["next", "2"]);
     let mut screen = opened(&claude.at(claude.folder.clone(), claude.home.clone()).person(), (190, 40));
-    screen.press("/tax\r");
+    screen.press("3/tax\r");
     screen.shows("PAY-1 (ben, In Progress) has changed the same files, not merged");
     screen.press("q");
     assert!(screen.ends().success());
@@ -1485,18 +1506,36 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
         for (tab, before) in ["1", "2", "3", "4", "5", "6"].into_iter().zip(&seen) {
             screen.press(tab);
             screen.until(tab, |text| text.contains(&format!("[{tab} ")) && list(text) == *before);
-            // A search lies over the tab, and Esc brings back the tab, its list and its row.
-            screen.press("/refund\r");
-            let found = screen.until("found", |text| text.contains("Search results") && text.contains("1 found"));
-            assert!(!found.contains(&format!("[{tab} ")), "{found}");
-            screen.press("\u{1b}");
-            screen.until("back", |text| text.contains(&format!("[{tab} ")) && list(text) == *before);
         }
-        // Another tab ends the search as well.
+        // A search narrows every tab in its place. The numbers of the tabs and a bar over the whole width say so until Esc (TRK-296).
         screen.press("3/refund\r");
-        screen.shows("1 found");
+        for (tab, rows) in [("3", "1 of 3"), ("1", "0 of 0"), ("2", "0 of 0"), ("4", "1 of 3"), ("5", "1 of 2"), ("6", "1 of 3")] {
+            screen.press(tab);
+            let text = screen.until(tab, |text| text.contains(&format!("[{tab} ")) && text.contains(&format!("Search: refund   {rows} · Esc shows all")));
+            assert_eq!((text.contains("PAY-2"), text.contains("PAY-1 ")), (!rows.starts_with('0'), false), "{text}");
+            // On a narrow screen the line of the tabs has no room for the numbers, so the text has to say where to look.
+            let text = text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(rows.starts_with('1') || text.contains("nothing here fits the search. Look in 3 Work (1), 4 Milestones (1), 5 Order (1)"), "{text}");
+            assert!(size.0 < 80 || text.contains("3 Work 1") && text.contains("5 Order 1"), "{text}");
+        }
+        // An order is that of all.
         screen.press("5");
-        screen.until("the order", |text| text.contains("[5 ") && text.contains("PAY-1") && !text.contains("found"));
+        screen.until("the order", |text| text.contains("[5 ") && text.contains("1 of 2"));
+        screen.press("K");
+        screen.shows("an order needs the whole list. Esc ends the search");
+        // What was found stays chosen, so that it is seen among the others.
+        screen.press("3");
+        screen.until("the work", |text| text.contains("[3 ") && text.contains("> PAY-2"));
+        screen.press("\u{1b}");
+        let text = screen.until("all", |text| ["[3 ", "PAY-1", "> PAY-2", "PAY-3", "Search: press /"].iter().all(|part| text.contains(part)));
+        // Beginning to type moves nothing and leaves no empty line.
+        screen.press("/");
+        let typing = screen.until("the field", |text| text.contains("Enter search"));
+        let place = |text: &str| text.lines().position(|line| line.starts_with(" Search:"));
+        assert_eq!(place(&text), place(&typing), "{typing}");
+        assert!(size.1 == 15 || typing.lines().last().unwrap().contains("Words, or options"), "{typing}");
+        screen.press("\u{1b}");
+        screen.shows("Search: press /");
         screen.press("q");
         assert!(screen.ends().success());
     }
@@ -1683,7 +1722,7 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     screen.press("--lab\tb\t");
     screen.shows("--label Backend");
     screen.press("\u{15}--no blockers --all\r");
-    let text = screen.until("the filter", |text| text.contains("Search: --no blockers --all   2 found"));
+    let text = screen.until("the filter", |text| text.contains("Search: --no blockers --all   2 of 3 · Esc shows all"));
     assert!(text.contains("PAY-1") && text.contains("PAY-3"), "{text}");
     screen.press("/\u{15}--lable x\r");
     // It is corrected where it was typed.
@@ -1695,7 +1734,7 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     screen.until("the board again", |text| text.contains("[6 Board]") && text.contains("Todo · 1"));
     // The command for an agent, as over SSH by the terminal itself.
     screen.press("/table\r");
-    screen.until("one", |text| text.contains("Search: table   1 found"));
+    screen.until("one", |text| text.contains("Search: table   1 of 3"));
     screen.press("y");
     screen.shows("copied: trk show 1");
     let copied = b"\x1b]52;c;dHJrIHNob3cgMQ==\x07";
@@ -1712,7 +1751,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     let mut screen = opened(&anna, (130, 40));
     // Nobody has handed it over.
     screen.press("3/crash\r");
-    screen.until("one", |text| text.contains("Search: crash   1 found") && text.contains("> PAY-4"));
+    screen.until("one", |text| text.contains("Search: crash   1 of 4") && text.contains("> PAY-4"));
     screen.press("sdone\r");
     screen.shows("Nobody has handed PAY-4 over. Why is it done?");
     screen.press("It was the cable\rS");
@@ -1736,6 +1775,8 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     let text = screen.until("why not", |text| text.lines().last().unwrap().contains("ben"));
     assert!(!text.contains("Take back your last change"), "{text}");
     // An answer becomes a proposed decision once it is stored.
+    screen.press("\u{1b}");
+    screen.shows("Search: press /");
     screen.press("1");
     screen.until("the question", |text| text.contains("PAY-1  Up or down?"));
     screen.press("rDown\r");
@@ -1743,7 +1784,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     screen.press("S");
     screen.shows("1 decision stored");
     screen.press("3/round\r");
-    screen.until("one", |text| text.contains("Search: round   1 found") && text.contains("> PAY-1"));
+    screen.until("one", |text| text.contains("Search: round   1 of ") && text.contains("> PAY-1"));
     screen.press("d");
     screen.shows("docs/decisions/up-or-down.md");
     screen.press("\r");
@@ -1776,9 +1817,11 @@ fn ui_14_a_claim_shows_what_is_known_and_is_ended_only_after_a_question() {
     screen.press("3");
     screen.shows("PAY-2  Import");
     screen.press("/import\r");
-    screen.until("one", |text| text.contains("1 found") && text.contains("> PAY-2  Import"));
+    screen.until("one", |text| text.contains("Search: import   1 of 2") && text.contains("> PAY-2  Import"));
     screen.press("x");
     screen.shows("nobody works on PAY-2");
+    screen.press("\u{1b}");
+    screen.shows("Search: press /");
     screen.press("2");
     screen.shows("Half of the rows");
     screen.press("x");
@@ -1858,7 +1901,7 @@ fn ui_25_the_search_is_visible_from_the_start() {
         let mut screen = opened(&anna, size);
         for view in ["1", "2", "3", "4"] {
             screen.press(view);
-            screen.until(view, |text| text.contains(&format!("[{view} ")) && text.lines().any(|line| line.trim_end() == " Search: press /"));
+            screen.until(view, |text| text.contains(&format!("[{view} ")) && text.lines().any(|line| line.starts_with(" Search: press / ")));
         }
         // Backlog is in the list, and words find it all the same. They are typed in the line that names the search (TRK-294).
         screen.press("3");
@@ -1869,13 +1912,13 @@ fn ui_25_the_search_is_visible_from_the_start() {
         screen.press("\u{1b}");
         screen.shows("Search: press /");
         screen.press("/export\r");
-        let found = screen.until("both", |text| text.contains("Search: export   2 found · Esc closes"));
+        let found = screen.until("both", |text| text.contains("Search: export   2 of 3 · Esc shows all"));
         assert!(found.contains("PAY-1") && found.contains("PAY-2") && !found.contains("PAY-3") && !found.contains("PAY-4"), "{found}");
         // The same key refines it or begins another one, and the key that is named ends it.
         screen.press("/\u{1b}[F later\r");
-        screen.until("one", |text| text.contains("Search: export later   1 found") && !text.contains("PAY-1 "));
+        screen.until("one", |text| text.contains("Search: export later   1 of 3") && !text.contains("PAY-1 "));
         screen.press("/refund\r");
-        screen.until("another", |text| text.contains("Search: refund   1 found") && text.contains("PAY-3"));
+        screen.until("another", |text| text.contains("Search: refund   1 of 3") && text.contains("PAY-3"));
         screen.press("\u{1b}");
         screen.until("all", |text| text.contains("PAY-3") && text.contains("Search: press /"));
         screen.press("q");

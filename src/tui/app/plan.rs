@@ -483,7 +483,7 @@ impl App {
         let mut effects = Vec::new();
         let settles = |one: &Decided| matches!(decide::matter(one), Matter::State | Matter::Answer(_));
         let settled = decided.iter().any(settles);
-        if self.opened.is_empty() && self.seen() == View::You && settled {
+        if self.opened.is_empty() && self.view == View::You && settled {
             effects = self.next_undecided(&decided);
         }
         // Somebody who plans often changes more than one thing about the same issues.
@@ -519,7 +519,7 @@ impl App {
     }
 
     fn view_row(&mut self, place: usize) -> Vec<Effect> {
-        self.chosen[self.seen() as usize] = self.items().get(place).copied();
+        self.chosen[self.view as usize] = self.items().get(place).copied();
         self.look()
     }
 

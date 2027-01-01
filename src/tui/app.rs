@@ -7,7 +7,7 @@ use super::{
 use crate::{
     rules::{self, Action, Issue, Moment, Obstacle, Reason, SCHEDULED, Time, Tracker, Waits, state},
     tracker::{Collected, Decided, Sent, Standing},
-    work::{Detail, Page, Progress, Row},
+    work::{Detail, Page, Progress, Row, Section},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{
@@ -90,9 +90,11 @@ pub struct Shown {
     pub issues: Vec<Known>,
     /// Texts that were not finished, by what they are for.
     pub drafts: BTreeMap<String, String>,
-    /// What was searched, and what that has found.
+    /// What was searched, and all issues that fit, also closed ones if they were asked for.
     pub filter: String,
-    pub found: Page,
+    pub fits: Page,
+    /// What each tab shows of that while a search is active. Empty until it has been read.
+    pub found: Option<Box<Found>>,
     /// Why nothing could be searched with it.
     pub wrong: Option<String>,
     /// What can be written there.
@@ -107,11 +109,87 @@ impl Shown {
         rules::begun(&all.into_values().collect::<Vec<_>>())
     }
 
+    /// The issues of a tab. None for the milestones, which have a list of their own.
+    pub fn list(&self, view: View) -> Option<&Page> {
+        let (decisions, claims, work, order, sprints) = match &self.found {
+            Some(found) => (&found.decisions, &found.claims, &found.work, &found.order, &found.sprints),
+            None => (&self.decisions, &self.claims, &self.work, &self.order, &self.sprints),
+        };
+        Some(match view {
+            View::You => decisions,
+            View::Agents => claims,
+            View::Work | View::Board => work,
+            View::Order => order,
+            View::Sprint => sprints,
+            View::Milestones => return None,
+        })
+    }
+
+    /// The open issues without a milestone.
+    pub fn loose(&self) -> &[Row] {
+        self.found.as_ref().map_or(&self.loose, |found| &found.loose)
+    }
+
+    /// How many rows a tab has, and how many without the search.
+    pub fn count(&self, view: View) -> (usize, usize) {
+        let rows = |page: &Page| page.sections.iter().map(|section| section.rows.len()).sum();
+        let now = self.list(view).map_or_else(|| self.schedule().map(|(_, rows)| rows.len()).sum::<usize>() + self.loose().len(), rows);
+        let all = match view {
+            View::You => rows(&self.decisions),
+            View::Agents => rows(&self.claims),
+            View::Work | View::Board => rows(&self.work),
+            View::Order => rows(&self.order),
+            View::Sprint => rows(&self.sprints),
+            View::Milestones => {
+                let open = self.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
+                open.map(|progress| progress.open.len().min(SCHEDULED)).sum::<usize>() + self.loose.len()
+            }
+        };
+        (now, all)
+    }
+
+    /// Keeps in every tab only what fits, or everything without a search.
+    fn sift(&mut self, filter: &str) {
+        let is_read = self.filter == filter;
+        let numbers: BTreeSet<u64> = self.fits.sections.iter().filter(|_| is_read).flat_map(|section| &section.rows).map(|row| row.issue.number).collect();
+        let some = |rows: &[Row]| rows.iter().filter(|row| numbers.contains(&row.issue.number)).cloned().collect::<Vec<_>>();
+        let part = |page: &Page| {
+            let sections = page.sections.iter().map(|section| Section { by: section.by.clone(), rows: some(&section.rows) });
+            Page { sections: sections.filter(|section| !section.rows.is_empty()).collect() }
+        };
+        self.found = (!filter.is_empty()).then(|| {
+            let milestones = self.milestones.iter().map(|progress| Progress { open: some(&progress.open), ..progress.clone() });
+            Box::new(Found {
+                decisions: part(&self.decisions),
+                claims: part(&self.claims),
+                // Here also closed issues can be found.
+                work: part(&self.fits),
+                order: part(&self.order),
+                sprints: part(&self.sprints),
+                milestones: milestones.filter(|progress| !progress.open.is_empty()).collect(),
+                loose: some(&self.loose),
+            })
+        });
+    }
+
     /// Each open milestone with the first of its issues, as `trk milestone --steps` lists them.
     pub fn schedule(&self) -> impl Iterator<Item = (&Progress, &[Row])> {
-        let open = self.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
+        let all = self.found.as_ref().map_or(&self.milestones, |found| &found.milestones);
+        let open = all.iter().filter(|progress| progress.milestone.closed.is_none());
         open.map(|progress| (progress, &progress.open[..progress.open.len().min(SCHEDULED)]))
     }
+}
+
+/// The lists of all tabs with only what fits the search.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub decisions: Page,
+    pub claims: Page,
+    pub work: Page,
+    pub order: Page,
+    pub sprints: Page,
+    pub milestones: Vec<Progress>,
+    pub loose: Vec<Row>,
 }
 
 /// An issue to choose from a list.
@@ -248,11 +326,10 @@ enum Leaving {
 pub struct App {
     pub shown: Option<Box<Shown>>,
     pub detail: Option<Box<Detail>>,
-    /// The tab. What a search has found can lie over it.
     pub view: View,
     /// The chosen row of each view. It follows the issue, not the place, when the list changes. An issue can wait for several decisions and then
     /// has as many rows, so they are counted.
-    chosen: [Option<(Item, usize)>; View::Found as usize + 1],
+    chosen: [Option<(Item, usize)>; View::TABS.len()],
     pub opened: Vec<Opened>,
     /// With how far it is scrolled.
     pub over: Option<(Over, usize)>,
@@ -269,7 +346,7 @@ pub struct App {
     restored: bool,
     /// The next key applies to all of them.
     pub selected: BTreeSet<u64>,
-    /// The present search, as words or options of `trk ls`.
+    /// The present search, as words or options of `trk ls`. It narrows all tabs until Esc.
     pub filter: String,
     /// Similar issues, and for which title.
     pub alike: (String, Vec<u64>),
@@ -327,7 +404,7 @@ impl Default for App {
             shown: None,
             detail: None,
             view: View::You,
-            chosen: [None; View::Found as usize + 1],
+            chosen: [None; View::TABS.len()],
             opened: Vec::new(),
             over: None,
             message: None,
@@ -373,8 +450,6 @@ impl Default for App {
     }
 }
 
-static NOTHING: Page = Page { sections: Vec::new() };
-
 impl App {
     pub fn of(screen: String) -> Self {
         Self { screen, ..Self::default() }
@@ -391,14 +466,9 @@ impl App {
             (_, Some(Dialog::Sure { .. }), _) => Place::Sure,
             (_, Some(Dialog::Note(_)), _) => Place::Note,
             (.., false) => Place::Issue,
-            _ if self.seen() == View::Board => Place::Board,
+            _ if self.view == View::Board => Place::Board,
             _ => Place::List,
         }
-    }
-
-    /// The tab, or what a search has found over it.
-    pub fn seen(&self) -> View {
-        if self.filter.is_empty() { self.view } else { View::Found }
     }
 
     /// The tabs that this project needs.
@@ -409,25 +479,14 @@ impl App {
 
     /// The page of the present list. The schedule has a list of its own.
     pub fn page(&self) -> Option<&Page> {
-        let shown = self.shown.as_ref()?;
-        Some(match self.seen() {
-            View::You => &shown.decisions,
-            View::Agents => &shown.claims,
-            View::Work | View::Board => &shown.work,
-            View::Order => &shown.order,
-            View::Sprint => &shown.sprints,
-            View::Found if shown.filter == self.filter => &shown.found,
-            // What an earlier search has found must not get a key that is meant for this one.
-            View::Found => &NOTHING,
-            View::Milestones => return None,
-        })
+        self.shown.as_ref()?.list(self.view)
     }
 
     /// The issues of the present list, from the first row to the last.
     fn rows(&self) -> Vec<&Row> {
         match self.page() {
             Some(page) => page.sections.iter().flat_map(|section| &section.rows).collect(),
-            None => self.shown.iter().flat_map(|shown| shown.schedule().flat_map(|(_, rows)| rows).chain(&shown.loose)).collect(),
+            None => self.shown.iter().flat_map(|shown| shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose())).collect(),
         }
     }
 
@@ -440,7 +499,7 @@ impl App {
                 let part = |(progress, rows): (&Progress, &[Row])| {
                     std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
                 };
-                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose.iter().map(issue))).collect()
+                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose().iter().map(issue))).collect()
             }
         };
         let mut counted = BTreeMap::new();
@@ -458,7 +517,7 @@ impl App {
     }
 
     fn place_of(&self, items: &[(Item, usize)]) -> usize {
-        items.iter().position(|item| Some(*item) == self.chosen[self.seen() as usize]).unwrap_or_default()
+        items.iter().position(|item| Some(*item) == self.chosen[self.view as usize]).unwrap_or_default()
     }
 
     /// What the page beside or over the list is about.
@@ -569,7 +628,9 @@ impl App {
                 self.commits = Some(commits);
                 Vec::new()
             }
-            Message::Loaded(Ok(shown)) => {
+            Message::Loaded(Ok(mut shown)) => {
+                // It can have been read before the confirmation arrived. No number is used twice.
+                shown.collected.retain(|one| !self.stored.iter().any(|stored| stored.number == one.number));
                 let (row, before) = (self.row(), self.items().get(self.row()).map(|(item, _)| *item));
                 let mut own = std::mem::take(&mut self.own);
                 own.extend(self.collected().iter().filter(|one| one.standing == Standing::Sent).filter_map(|one| one.decision.issue));
@@ -597,8 +658,9 @@ impl App {
                 }
                 // An issue that has left the list gives its place to the next one.
                 let items = self.items();
-                if !items.iter().any(|item| Some(*item) == self.chosen[self.seen() as usize]) {
-                    self.chosen[self.seen() as usize] = items.get(row.min(items.len().saturating_sub(1))).copied();
+                // A search that finds nothing leaves the choice, which is there again after it.
+                if !items.is_empty() && !items.iter().any(|item| Some(*item) == self.chosen[self.view as usize]) {
+                    self.chosen[self.view as usize] = items.get(row.min(items.len().saturating_sub(1))).copied();
                     if let (Some(Item::Issue(number)), Some(shown)) = (before.filter(|_| self.opened.is_empty()), &self.shown)
                         && !asked
                         && !own.contains(&number)
@@ -807,7 +869,6 @@ impl App {
                     return Vec::new();
                 }
                 self.view = to;
-                self.filter.clear();
                 // What cannot be seen is not to be changed in passing.
                 self.selected.clear();
                 self.opened.clear();
@@ -881,7 +942,7 @@ impl App {
         if items.is_empty() {
             return Vec::new();
         }
-        self.chosen[self.seen() as usize] = Some(items[moved(self.place_of(&items), items.len() - 1)]);
+        self.chosen[self.view as usize] = Some(items[moved(self.place_of(&items), items.len() - 1)]);
         self.look()
     }
 
@@ -1046,10 +1107,10 @@ impl App {
         self.asked_about = about;
     }
 
-    /// Shows only the work that these words and options of `trk ls` choose.
+    /// Shows in every tab only what these words and options of `trk ls` choose.
     fn narrow(&mut self, filter: String) -> Vec<Effect> {
-        if !filter.is_empty() {
-            self.chosen[View::Found as usize] = None;
+        if let Some(shown) = &mut self.shown {
+            shown.sift(&filter);
         }
         (self.filter, self.dialog) = (filter, None);
         self.selected.clear();
@@ -1119,7 +1180,7 @@ impl App {
         let now = self.row();
         let next = (now + 1..rows.len()).chain(0..now).find(|place| rows[*place]);
         if let Some(next) = next {
-            self.chosen[self.seen() as usize] = self.items().get(next).copied();
+            self.chosen[self.view as usize] = self.items().get(next).copied();
         }
         self.look()
     }

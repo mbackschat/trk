@@ -14,7 +14,7 @@
 | **6 Board** | The issues of 3 in columns, as many as fit beside each other. The arrows reach the others, and the edge says what is there. |
 | **7 Sprint** | The open issues by [sprint](sprints.md). Only if the project has any. |
 
-- **A tab has one list and no modes** ([why](#how-the-screen-is-designed)). What `/` has found lies over the tab until `Esc`, which goes back to its list and row.
+- **A tab has one list and no modes** ([why](#how-the-screen-is-designed)). `/` narrows all tabs in their place until `Esc`, and a highlighted bar says so as long as it lasts.
 - **Two sizes:** From 100 columns on, the chosen issue stands beside the list. Below, `Enter` opens it over the list. It needs 60 × 15 characters.
 - **Which side has the keys:** The highlight shows it. After `Enter` it moves from the row to the title of the issue, the list turns dim and the line between them thick, and `Esc` brings it back.
 - **Every key has a visible answer.** It changes something on the screen, or the last line says why nothing happens: the end of the list, a key that is not for milestones, an issue that is still being read. A key without a meaning says so too, except while somebody writes. Fetching, storing and what is held stay visible until they end, and `↑↓ more` says that a list or page goes on.
@@ -38,11 +38,11 @@ A person uses it between other things and has not read this page. Every change o
 
 1. **Begin with the person.** Say what they want to do, and go the whole way before there is code: how they find it, what they press, what they see, and how they get back.
 2. **A tab never has modes.** It shows the same list whenever it is opened. Another list is another tab, and if it is not worth a tab, it is not on the screen.
-3. **No key brings them somewhere they did not ask for.** `Esc` goes one step back, to the same list and the same row.
+3. **No key brings them somewhere they did not ask for.** `Esc` goes one step back, to the same list and the same issue.
 4. **One thing has one place.** What is typed appears where its name stands. An action is offered where its object is.
 5. **Choices have names.** They are listed to choose from, and no key steps through what cannot be seen.
 6. **Only what is known and useful.** A line about something unknown or about a default looks like something to do. What needs the person says so and names the key.
-7. **Find it without the help.** What people look for, such as the search, is visible before they look for it.
+7. **Find it without the help.** What people look for, such as the search, is visible before they look for it. A list that hides something never looks complete: what hides it is highlighted, with the key that ends it.
 8. **Nothing is added for free.** Each new element has to be worth the attention it takes from all others. First ask what it can replace.
 
 Before such a change is handed over, its author goes the way of the person in a [real terminal](../agent-tests.md#somebody-who-does-not-know-the-screen) at 60 × 15, 80 × 24 and 130 × 40 characters and looks at each step. Passing tests show that it works, not that somebody understands it. All rules come from remarks of people who were lost: a list that changed its mode with a hidden key, a row that opened another tab, and a search that was named at the top and typed at the bottom (2027-01-01).
@@ -76,7 +76,7 @@ Before such a change is handed over, its author goes the way of the person in a 
 | `w` | What has to be done before it |
 | `K` `J` | Up and down in the tab Order, within the priority |
 | `n` | A new issue: title, reason and points, one after the other. `Tab` and `Shift-Tab` go forward and back, and only `Enter` at the end stores it. |
-| `/` | Searches: words find issues in every open state, and the options of [`trk ls`](finding.md) choose further, such as `--label Backend --all` or `--view mine`. `Tab` completes options and names. The line above the keys names the search in every list. The words are typed there and stay there, with the number found, and a mistake in them is said there. `/` opens it again, where typing begins another one and an arrow key goes on with it. `Esc` closes it, and so does another tab. Where nothing can be searched, as on an opened issue, the line takes no room. |
+| `/` | Shows in every tab only what fits, until `Esc`. Words look into title and description, also in Backlog, and the options of [`trk ls`](finding.md) choose further, such as `--label Backend --all` or `--view mine`. `Tab` completes options and names. The line above the keys names the search in every list. The words are typed there, a mistake in them is said there, and then the whole line is highlighted with the words, how many of how many are shown, and `Esc`. The number in each tab says how much fits there, and a tab without any names the others that have some. Closed issues, if they are asked for, are in 3 and 6. `/` opens it again, where typing begins another one and an arrow key goes on with it. What was chosen stays chosen afterwards. An order needs the whole list, so nothing is moved meanwhile. On an opened issue the line takes no room. |
 | `e` | The whole issue in your editor, as with [`trk edit`](cli.md) |
 | `y` | Copies the command for an agent: `trk next 3 8` if all can be claimed, otherwise `trk show 3 8` |
 
@@ -148,12 +148,12 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-13 | Stored work is taken back after a question, or the reason why not is shown. An open issue is closed as done with a reason. An answer becomes a proposed decision. |
 | UI-14 | A claim shows agent, step, last note, last sign and tokens, as far as somebody has said them, and nothing about the rest. It is ended only after a question that names what it holds, and a claim that began meanwhile stays. |
 | UI-15 | The milestones with their issues have the order and the numbers of `trk milestone --steps`, and say what waits for a person or for work elsewhere. |
-| UI-25 | Each list names the search without a key, also at 60 × 15 characters. The words are typed and stay in that line, and while a search is active, the number found and the key that closes it stand there. Words find issues in Backlog too. |
+| UI-25 | Each list names the search without a key, also at 60 × 15 characters. The words are typed and stay in that line, which has the same place before and meanwhile, and no line is empty. While a search is active, the line is highlighted over the whole width with its words, how many of how many are shown, and the key that ends it. Words find issues in Backlog too. |
 | UI-26 | On an issue without a question the key for an answer writes a comment, which changes nothing else. A key that would open a box for text and cannot says why in a box that letters do not leave, so a sentence typed after it decides nothing. Arrows go on in the list. |
 | UI-27 | An issue that gets another priority gives up a place in the order of the old one, and what was moved beside it keeps its own. Moving it while the new priority is not stored is refused before anything is collected. |
 | UI-28 | What was decided with one key about several issues is taken back with one, before and after it is stored. An issue that cannot be taken back any more is named with the reason and stays. |
 | UI-29 | The bars of the milestones begin in one column and show tenths, whatever the numbers beside them. |
-| UI-30 | Each tab shows the same list however often it is opened and whatever was pressed in others. After a search `Esc` brings back the tab, its list and its row. No key of a row opens another tab. |
+| UI-30 | Each tab shows the same list however often it is opened and whatever was pressed in others. A search narrows each of them in its place, the tabs say how much fits, and after `Esc` all is there again with the same issue chosen. No key of a row opens another tab. |
 | UI-24 | The open issues without a milestone stand below the milestones, in each open state of the project, with Backlog. They are opened and planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. |
 | UI-17 | Selected issues go into a sprint or out of it in one push, also parts of the same batch, and the sections of the tab Sprint have the issues of `trk ls --sprint`. Without a calendar there is no such tab, and the keys say how to plan one. |

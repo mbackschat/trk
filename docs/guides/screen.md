@@ -31,7 +31,7 @@ The tab in brackets at the top is where you are, and each always shows the same 
 | Go back | `Esc` | `Enter open` |
 | See what agents get next | `5` | `Agents take` |
 | See the work as a board, and the list again | `6` `3` | `Todo ·` |
-| Search, or show only some work | `/` `--st` `Tab` `in` `Tab` `Enter` | `Search: --state 'In Progress'   1 found` |
+| Show only some work, in every tab | `/` `--st` `Tab` `in` `Tab` `Enter` | `Search: --state 'In Progress'   1 of` |
 | Show everything again | `Esc` | `PAY-4` |
 | Write down an idea | `n` `Export` | `Perhaps it is there already` |
 | Close it without storing. The text waits for the next `n` | `Esc` | `Enter open` |
@@ -62,13 +62,13 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | You want to | Do this |
 | --- | --- |
 | Say something about an issue | `r`. Without an open question your text becomes a comment and changes nothing else. |
-| Find an issue | `/` and a word of it. `Esc` goes back to where you were. |
+| Find an issue | `/` and a word of it. The numbers in the tabs say where it is, and an empty list names the tabs that have it. `Esc` shows everything again, and the issue stays chosen. |
 | Give a milestone to what has none | `4`, `Space` on each issue below `No milestone`, then `m`. `Space` goes on to the next row by itself. |
 | Plan in peace | `H` holds everything until `S` |
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |
 | Write down an idea | `n`. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
-| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. |
+| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. It holds in every tab until `Esc`, and the highlighted line says so. |
 | Say what agents do next | `5`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
 | Move work on a board | `6`. The arrows go through it, and `s` moves an issue. |
 | Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |

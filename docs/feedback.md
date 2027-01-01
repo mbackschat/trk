@@ -104,6 +104,7 @@ Record an observation once, with a reproducible situation or measurement and the
 | 2027-01-01 | Which tests belong to a change is decided by hand for each commit. One that was left out had been red for hours. | TRK-282 |
 | 2027-01-01 | Two agents who did not know `trk tui` tried twelve everyday wishes each with the screen alone. Most worked at once. Both guessed at whether something was saved, and one never found a way to comment, because there is none. A replay showed that a sentence typed after the refused answer key accepted a review. | The [trial is described](agent-tests.md#somebody-who-does-not-know-the-screen) and repeatable. Fixed: TRK-283, TRK-284, TRK-285 (UI-26 to UI-28). The whole list is in TRK-279. |
 | 2027-01-01 | The owner was lost on the screen: `Enter` on "No milestone" opened another tab in another mode, `g` stepped blindly through six lists in one tab, `/` stood at the top and was typed at the bottom, and a claim had three lines that said only what is unknown. Each passed its tests. None had been tried as somebody who does not know it. | [Design rules](specs/screen.md#how-the-screen-is-designed), TRK-294, TRK-295 (UI-30) |
+| 2027-01-01 | Asked by the owner: is there a filter for the long lists, and is an active one prominent? The search replaced the tab with a list of results, and only a thin line said so. | It narrows every tab and is a highlighted bar: TRK-296 (UI-25, UI-30) |
 
 ## One issue with a subagent and one without
 

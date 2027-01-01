@@ -16,9 +16,13 @@ type Lists = Vec<Vec<u64>>;
 impl App {
     /// Moves what is chosen by one place. While an earlier move is still being kept, this one waits for it, because it begins where that ends.
     pub(super) fn shift(&mut self, up: bool) -> Vec<Effect> {
-        if self.seen() != View::Order {
+        if self.view != View::Order {
             let order = sign(Act::View(View::Order));
             self.message = Some(format!("{order} shows the order, and {} and {} move an issue there", sign(Act::Raise), sign(Act::Lower)));
+            return Vec::new();
+        }
+        if !self.filter.is_empty() {
+            self.message = Some(format!("an order needs the whole list. {} ends the search", sign(Act::Clear)));
             return Vec::new();
         }
         let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
@@ -128,6 +132,7 @@ impl App {
                 section.rows.insert(at + usize::from(after), row);
             }
         }
+        shown.sift(&self.filter);
     }
 }
 

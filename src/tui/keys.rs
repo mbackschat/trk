@@ -11,8 +11,6 @@ pub enum View {
     Order,
     Board,
     Sprint,
-    /// What a search has found. It lies over the tab until Esc and has no number.
-    Found,
 }
 
 impl View {
@@ -151,7 +149,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Answer, "r", "reply", true, (KeyCode::Char('r'), NONE)),
     key!(PAGES, Act::Sort, "s", "sort: into another state", true, (KeyCode::Char('s'), NONE)),
     key!(LISTS, Act::Mark, "Space", "choose several, the next key means all of them", false, (KeyCode::Char(' '), NONE)),
-    key!(LISTS, Act::Clear, "Esc", "only the marked row again, or back from a search", false, (KeyCode::Esc, NONE)),
+    key!(LISTS, Act::Clear, "Esc", "only the marked row again, or all without the search", false, (KeyCode::Esc, NONE)),
     key!(PAGES, Act::New, "n", "new issue", true, (KeyCode::Char('n'), NONE)),
     key!(PAGES, Act::Plan(Plan::Priority), "p", "priority", false, (KeyCode::Char('p'), NONE)),
     key!(PAGES, Act::Plan(Plan::Labels), "l", "labels", false, (KeyCode::Char('l'), NONE)),
