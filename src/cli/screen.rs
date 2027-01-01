@@ -8,7 +8,7 @@ use super::{
 use crate::{
     project,
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
-    tracker::{Collected, Decided, Decisions, Standing},
+    tracker::{Collected, Decided, Decisions, Shared, Standing},
     tui::{self, Delivery, Evidence, Known, Order, Shown, Source, Theme, Undoable},
     work::{Commit, Desk, Detail, Split},
 };
@@ -59,7 +59,7 @@ struct Open {
 
 impl Open {
     fn new(session: Session) -> Result<Self, Exit> {
-        let mut open = Self { decisions: Decisions::open(&session.folder, &session.context.member)?, session, seen: (0, 0, 0) };
+        let mut open = Self { decisions: Decisions::open(&session.own, &session.context.member)?, session, seen: (0, 0, 0) };
         open.seen = open.stamps()?;
         Ok(open)
     }
@@ -252,7 +252,7 @@ impl Source for Commands {
 
     fn send(screen: Option<&str>) -> Result<Option<Delivery>, String> {
         let send = |mut s: Session| {
-            let decisions = Decisions::open(&s.folder, &s.context.member)?;
+            let decisions = Decisions::open(&s.own, &s.context.member)?;
             bulk::send(&mut s, &decisions, screen)
         };
         Session::open().and_then(send).map_err(|exit| exit.reason)
@@ -312,15 +312,21 @@ impl Source for Commands {
         let read = |project: project::Project| {
             let entry = project.trackers.get(project.active()?).ok_or("no tracker")?;
             let beside = commits::Beside::of(&project.root, entry, BTreeSet::new());
-            Ok((commits::read(&project.root, &entry.key, &commits::Where::Everywhere)?, beside.elsewhere(None), beside.unmerged()))
+            let others = Shared::known(&project.local_folder(&entry.key));
+            Ok((commits::read_all(&project.root, &entry.key, &others)?.0, beside.elsewhere(None), beside.unmerged()))
         };
         let (all, elsewhere, unmerged) = here().and_then(read).unwrap_or_default();
         found.unmerged = unmerged;
         found.elsewhere = elsewhere.into_iter().map(|(number, one)| (number, one.words())).collect();
         for commit in all {
             for number in commit.issues.keys() {
-                let one =
-                    Commit { hash: commit.hash.clone(), day: commit.day.clone(), subject: commit.subject.clone(), reverted_by: commit.reverted_by.clone() };
+                let one = Commit {
+                    hash: commit.hash.clone(),
+                    day: commit.day.clone(),
+                    subject: commit.subject.clone(),
+                    reverted_by: commit.reverted_by.clone(),
+                    repository: commit.repository.clone(),
+                };
                 found.commits.entry(*number).or_default().push(one);
             }
         }

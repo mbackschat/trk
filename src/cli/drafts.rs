@@ -62,7 +62,7 @@ pub struct Drafting {
 }
 
 fn store(s: &Session) -> Drafts {
-    Drafts::at(&s.folder, &s.context.member)
+    Drafts::at(&s.own, &s.context.member)
 }
 
 fn fresh(s: &Session, issues: Vec<Row>) -> Draft {

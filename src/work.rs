@@ -173,6 +173,8 @@ pub struct Commit {
     pub day: String,
     pub subject: String,
     pub reverted_by: Option<String>,
+    /// Its repository, if several on this computer have the same tracker.
+    pub repository: Option<String>,
 }
 
 #[derive(Clone, Debug)]

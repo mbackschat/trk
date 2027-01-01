@@ -52,7 +52,7 @@ web = ["--label", "web"]
    queue = "payments"
    ```
 
-An issue that needs two repositories is best split into two with a dependency, because one claim has one checkout. The queue belongs to the entry of one tracker, moves with it, and does not count for others in the same configuration. The [guide](../multiple-trackers.md#one-product-in-several-repositories) shows the setup.
+An issue that needs several repositories stays one issue. It carries the label of each queue, is ready in all of them and is claimed once, and the session works on it [from each repository](storage.md#several-repositories-on-one-computer). Split it only if different people or agents are to do the parts. The queue belongs to the entry of one tracker, moves with it, and does not count for others in the same configuration. The [guide](../multiple-trackers.md#one-product-in-several-repositories) shows the setup.
 
 ## Checks
 
@@ -61,6 +61,10 @@ An issue that needs two repositories is best split into two with a dependency, b
 | MR-01 | Of two repositories with one tracker, each claims only its own queue, also with further options and after a label has changed between selection and claim. Another tracker of the same configuration is not affected. |
 | MR-02 | A dependency between the queues holds for claims in both repositories. Ready work that no repository takes is named, never silently left. |
 | MR-06 | An entry of a person with only a queue replaces the queue of the project in that checkout, also after a move of the tracker, and changes nothing for others. Any other partial entry is refused. |
+| MR-07 | A session claims an issue in one repository and notes, meets points, asks and finishes it from two others with the same tracker, also after an interrupted command. Another session is refused there as in the first, and can take over. |
+| MR-08 | A repository with waiting notes joins only after they are delivered, and no claim and no note is lost when two commands run at once. Another tracker with the same key, a copy of the file, another member or a changed address shares nothing. |
+| MR-09 | `trk commits`, the page of an issue and the screen show its commits in all repositories of this computer that share the tracker, each with its repository. A repository alone gets the same replies with the same Git processes as before. |
+| MR-10 | An issue with the labels of two queues is ready in both repositories and claimed once. |
 | MR-05 | Without a queue, replies, calls and Git processes are the same as before. |
 | SC-01 | Required, alternative and empty label sets agree between readiness and claiming. Keep priority order, extra labels, case-insensitive names and a clear no-match result. Reject `--unlabeled` with other conditions, empty strings and unknown names. |
 | SC-02 | Direct claims and takeovers require a match. Keep the existing holder on mismatch. Apply selection to every planned part of a batch. Preserve unrestricted and ordinary list behavior. |

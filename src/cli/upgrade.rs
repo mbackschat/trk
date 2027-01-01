@@ -7,7 +7,7 @@ use crate::{
     project::Project,
     storage::Error,
     tracker::{
-        Attempt, Copy, Decisions, Pending,
+        Attempt, Copy, Decisions, Pending, Shared,
         upgrade::{Applied, LabelMapping, Snapshot},
     },
 };
@@ -20,21 +20,26 @@ use std::{
 
 /// This clone only. A shared revision cannot prove that every workstation is quiescent.
 pub(super) fn local(project: &Project, key: &str) -> Result<Vec<String>, Exit> {
-    let folder = project.local_folder(key);
+    let own = project.local_folder(key);
     let mut problems = Vec::new();
-    let (attempts, drafts) = Attempt::outstanding(&folder)?;
+    // What several repositories share waits for each of them.
+    let folders: Vec<_> = [Some(own.clone()), Shared::last(&own)].into_iter().flatten().collect();
+    let (mut attempts, mut drafts, mut notes, mut unconfirmed) = (false, false, 0, 0);
+    for folder in &folders {
+        let ((interrupted, texts), (waiting, replies)) = (Attempt::outstanding(folder)?, Pending::outstanding(folder)?);
+        (attempts, drafts, notes, unconfirmed) = (attempts || interrupted, drafts || texts, notes + waiting, unconfirmed + replies);
+    }
     if attempts {
         problems.push("interrupted command. Reconcile it in this clone".into());
     }
     if drafts {
         problems.push("saved edit or draft. Finish the edit in this clone. Publish or discard the drafts that trk draft lists".into());
     }
-    let deciding = Decisions::outstanding(&folder)?;
+    let deciding = Decisions::outstanding(&own)?;
     if !deciding.is_empty() {
         // A screen shows only those of its own member, whose name can have changed here.
         problems.push(format!("collected decisions of {}. Send them or take them back in trk tui under that name", deciding.join(", ")));
     }
-    let (notes, unconfirmed) = Pending::outstanding(&folder)?;
     if notes != 0 {
         problems.push(if notes == 1 {
             "1 pending note. Share it from this clone".into()

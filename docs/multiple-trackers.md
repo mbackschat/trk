@@ -6,7 +6,7 @@ Keep one tracker when the work shares a queue, dependencies and access. Add anot
 | --- | --- | --- |
 | Team bugs, features and release work | One shared `team` tracker on Git or a server | A fix can block a release and both belong in the same status report. |
 | Database and CLI specialists on the same release | One tracker with [labels and label groups](specs/labels.md) | `trk next --label database` claims matching work and respects blockers across components. |
-| One product in several repositories, such as `api` and `web` | [One tracker, each repository with its own queue](#one-product-in-several-repositories) | One list and one release. An issue in `web` can wait for one in `api`, and nobody gets work for the other checkout. |
+| One product in several repositories, such as `api` and `web` | [One tracker, each repository with its own queue](#one-product-in-several-repositories) | One list and one release. One issue can be worked on in both under one claim, an issue in `web` can wait for one in `api`, and nobody gets work for the other checkout. |
 | Personal reminders, reading notes and half-formed ideas | A local `solo` tracker on [SQLite](specs/sqlite-backend.md) | Keep a notebook across code branches without publishing it to the team. |
 | Trying an import or rehearsing a workflow | A separate SQLite tracker with its own key and file | Test data cannot change the team's issues or consume its numbers. Use a disposable project for experiments that also change code. |
 | Support cases with a smaller audience | A separate [Git repository](specs/trackers.md#choosing-a-git-repository) with its own access rules | Two branches in the same repository are generally readable by the same people. A tracker name or label grants no privacy. |
@@ -42,18 +42,36 @@ web = ["--label", "web"]
 api = ["--label", "api"]
 ```
 
-From now on `trk next` in `web` takes only work for `web`. Plan a change that needs both as two issues, so that each has one checkout, and put them into the same milestone:
+From now on `trk next` in `web` takes only work for `web`.
+
+**A change that needs several repositories is one issue.** It carries the label of each one, is ready in all their queues and is claimed once. Give it a point for each repository, so that everybody sees how far it is:
+
+```sh
+trk new "Show the currency" --state todo --label web,api --criterion "api: returns it" --criterion "web: shows it"
+# in api
+trk next
+git commit -am "feat: return the currency" -m "Refs SHOP-1"
+trk note 1 "The field is called currency" --met 1
+# in web, in the same session
+git commit -am "feat: show the currency" -m "Refs SHOP-1"
+trk finish 1 "Both are in place" --met 2
+trk commits 1
+```
+
+The session keeps its claim when it changes the repository, without a setting: repositories on the same computer with the same tracker [share their claims and notes](specs/storage.md#several-repositories-on-one-computer). `trk commits 1` names the commits in both, and so does the page of the issue in `trk tui`. On another computer everybody sees the same issue and its notes, and the commits of the repositories that they have there.
+
+**Parts for different people or agents are issues of their own.** Put them into one milestone or below one parent, and let one wait for the other:
 
 ```sh
 # in web
-trk milestone "Currency"
-trk new "Return the currency" --state todo --label api --milestone Currency
-trk new "Show the currency" --state todo --label web --milestone Currency --blocked-by 1
-trk milestone Currency
+trk milestone "Returns"
+trk new "Accept a return" --state todo --label api --milestone Returns
+trk new "Ask for a return" --state todo --label web --milestone Returns --blocked-by 2
+trk milestone Returns
 trk ls --not label=Repository
 ```
 
-`trk next` in `web` offers the second issue only when the first is done in `api`. The last two commands show what the release still needs from both, and what belongs to no repository yet. `trk next 1 --view none` takes work of the other repository anyway. See [the rules](specs/selection.md#a-queue-for-each-repository).
+`trk next` in `web` offers the second issue only when the first is done in `api`. The last two commands show what the release still needs from both, and what belongs to no repository yet. `trk next 2 --view none` takes work of the other repository anyway. See [the rules](specs/selection.md#a-queue-for-each-repository).
 
 ## Keep a personal notebook beside team work
 

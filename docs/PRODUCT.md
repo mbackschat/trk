@@ -16,7 +16,7 @@ The product, the command and the repository have one name, **trk**, always in lo
 
 ## Who uses it
 
-One to five developers, each on their own machine, working mostly through coding agents on one shared git repository. An extra server is possible, never required. Issues take from 15 minutes to several hours. The design target is 500 issues a day.
+One to five developers, each on their own machine, working mostly through coding agents on one shared git repository, or on several that belong to one product. An extra server is possible, never required. Issues take from 15 minutes to several hours. The design target is 500 issues a day.
 
 | User | Needs |
 | --- | --- |

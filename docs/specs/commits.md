@@ -6,7 +6,7 @@ How `trk` reads issues from the commit messages of the local repository. Nothing
 
 | Command | Answer |
 | --- | --- |
-| `trk commits 17` | The commits on all local branches that name the issue |
+| `trk commits 17` | The commits on all local branches that name the issue, in every repository of this computer that [shares the tracker](storage.md#several-repositories-on-one-computer) |
 | `trk commits v1.2..HEAD`, `trk commits 1a2b3c4` | The issues that these commits name, with their state |
 
 A commit names an issue with its whole ID, `PAY-17`, in any case, anywhere in the message. A branch name such as `anna/PAY-17-round` in the message of a merge counts. After one of the words that Linear and Git hosts know, such as *Fixes*, *Closes* or *Resolves*, the commit closes the issue, also in a list: `Fixes PAY-1, PAY-2 and PAY-3`.
@@ -15,6 +15,7 @@ A commit names an issue with its whole ID, `PAY-17`, in any case, anywhere in th
 2. A commit that was reverted is shown as reverted and closes nothing. If the revert was reverted, it counts again.
 3. A rebase leaves copies of a commit on other branches. The same author, time and title are shown once.
 4. The commits of the tracker's own branch are left out.
+5. If several repositories share the tracker, each commit names its own, and the last line says which ones were searched. That costs one Git process for each. One without a Git history is named, and one that was deleted is left out. Everything below this section looks at the present repository only, because what is checked out in another one says nothing about this work.
 
 A closing word is evidence that somebody claims to have finished. It proposes the next command and never carries it out: criteria, a review and a claim that somebody else holds stay as they are. `closing_words = false` in `.trk/config.toml` leaves out the proposal.
 

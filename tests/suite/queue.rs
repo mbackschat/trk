@@ -152,7 +152,8 @@ fn sc_03_sc_04_a_milestone_title_means_what_it_means_now_and_a_lost_claim_is_fou
 #[test]
 fn mr_02_the_guide_sets_up_two_repositories_with_one_release() {
     let (world, anna) = World::unset("git");
-    let ben = world.joins(&anna, "ben", "codex");
+    // One person with two repositories.
+    let web = anna.at(world.joins(&anna, "ben", "codex").folder, anna.home.clone());
     let guide = fs::read_to_string("docs/multiple-trackers.md").unwrap();
     let part = guide.split("## One product in several repositories").nth(1).unwrap().split("\n## ").next().unwrap();
     let address = world.root.0.join("issues.git");
@@ -163,13 +164,14 @@ fn mr_02_the_guide_sets_up_two_repositories_with_one_release() {
         for line in block.lines() {
             match line {
                 "# in api" => desk = &anna,
-                "# in web" => desk = &ben,
+                "# in web" | "# in web, in the same session" => desk = &web,
                 line => {
                     let line = line.replace("git@example.invalid:shop/issues.git", &address.display().to_string());
+                    let line = line.replace("git commit", "git commit --quiet --no-gpg-sign --allow-empty");
                     let mut shell = std::process::Command::new("sh");
                     let model = desk.command(&[]);
-                    shell.args(["-c", &line]).current_dir(&desk.folder);
-                    for (name, value) in model.get_envs() {
+                    shell.args(["-c", &line]).current_dir(&desk.folder).env("TRK_SESSION", "s1");
+                    for (name, value) in model.get_envs().filter(|(name, _)| *name != "TRK_SESSION") {
                         match value {
                             Some(value) => shell.env(name, value),
                             None => shell.env_remove(name),
@@ -179,13 +181,17 @@ fn mr_02_the_guide_sets_up_two_repositories_with_one_release() {
                     shell.env("PATH", format!("{}:{}", program.display(), std::env::var("PATH").unwrap()));
                     let output = shell.output().unwrap();
                     assert!(output.status.success(), "{line}: {output:?}");
+                    if line == "trk commits 1" {
+                        let said = String::from_utf8(output.stdout).unwrap();
+                        assert!(said.contains("feat: return the currency") && said.contains("feat: show the currency"), "{said}");
+                    }
                     count += 1;
                 }
             }
         }
         // The configuration that the guide shows after the first block.
         if count < 10 {
-            for (desk, name) in [(&anna, "api"), (&ben, "web")] {
+            for (desk, name) in [(&anna, "api"), (&web, "web")] {
                 let path = desk.folder.join(".trk/config.toml");
                 let toml = part.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
                 fs::write(path, toml.replace("queue = \"web\"", &format!("queue = \"{name}\""))).unwrap();
@@ -193,8 +199,8 @@ fn mr_02_the_guide_sets_up_two_repositories_with_one_release() {
         }
     }
     assert!(count > 8, "{count} commands");
-    assert!(ben.ok(&["next"]).starts_with("nothing is ready for \"web\""), "the dependency holds");
-    assert!(anna.ok(&["next"]).starts_with("SHOP-1 In Progress"));
+    assert!(web.ok(&["next"]).starts_with("nothing is ready for \"web\""), "the dependency holds");
+    assert!(anna.ok(&["next"]).starts_with("SHOP-2 In Progress"));
 }
 
 /// Three teams share one repository, and each developer has their own team as the default.

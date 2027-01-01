@@ -44,7 +44,7 @@ fn gc_01_gc_02_issues_and_commits_are_found_from_each_other() {
     assert_eq!((found.as_array().unwrap().len(), &found[0]["issues"][0]), (1, &json!({"number": 1, "closes": true})));
     assert_eq!(anna.ok(&["commits", "HEAD"]), "no commit names an issue of PAY\n");
     anna.ok(&["new", "Only quoted"]);
-    assert!(anna.ok(&["commits", "3"]).ends_with("no commit names PAY-3\n"));
+    assert!(anna.ok(&["commits", "3"]).ends_with("no commit in this repository names PAY-3\n"));
     anna.fails(1, &["commits", "4"], &["no PAY-4"]);
     anna.fails(1, &["commits", "nowhere..HEAD"], &["git log:"]);
     anna.fails(1, &["commits", "--", "--output=x"], &["git log:"]);

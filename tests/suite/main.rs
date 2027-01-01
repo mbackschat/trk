@@ -49,6 +49,7 @@ mod queue;
 mod reading;
 mod repair;
 mod repeats;
+mod repositories;
 mod retry;
 mod rules;
 mod screen;

@@ -139,7 +139,8 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
         for commit in commits.iter().take(MOST) {
             let reverted = commit.reverted_by.as_ref().map(|by| format!(" (reverted by {by})")).unwrap_or_default();
             let words = format!("{}{reverted}", clean(&commit.subject));
-            hanging(&mut page.lines, &format!("{} {}  ", commit.hash.get(..8).unwrap_or(&commit.hash), commit.day), vec![Span::raw(words)], width);
+            let place = commit.repository.as_ref().map(|name| format!("{}  ", clean(name))).unwrap_or_default();
+            hanging(&mut page.lines, &format!("{} {}  {place}", commit.hash.get(..8).unwrap_or(&commit.hash), commit.day), vec![Span::raw(words)], width);
         }
         if commits.len() > MOST {
             page.say(&format!("and {} more: trk commits {}", commits.len() - MOST, issue.number), theme.quiet(), width);

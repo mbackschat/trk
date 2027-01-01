@@ -83,7 +83,13 @@ pub fn next(id: Option<&str>, take_over: bool, chosen: &Chosen, json: Option<&st
             let (name, interrupted) = (s.issue_name(number), s.interrupted(&run.id, Some(&words)));
             let held = s.pending.held()?.into_iter().find(|h| h.run == run.id);
             if interrupted.is_none() && held.is_none() {
-                return Err(format!("{name} is held by {} on {}, not from this clone. If that run is over: trk release {name}", run.member, run.machine).into());
+                return Err(format!(
+                    "{name} is held by {} on {}, not from this clone{}. If that run is over: trk release {name}",
+                    run.member,
+                    run.machine,
+                    s.alone()
+                )
+                .into());
             }
             // Otherwise this very command has been here before.
             if interrupted != Some(true) {
@@ -304,7 +310,7 @@ pub fn take_over(ids: &[String]) -> Result<String, Exit> {
         };
         let holder = held.iter().find(|h| h.run == run.id);
         if holder.is_none() && s.interrupted(&run.id, None).is_none() {
-            let holder = format!("{name} is held by {} on {}, not from this clone", run.member, run.machine);
+            let holder = format!("{name} is held by {} on {}, not from this clone{}", run.member, run.machine, s.alone());
             return Err(format!("{holder}. If that run is over: trk release {name}. Nothing was changed").into());
         }
         if holder.is_some_and(|h| h.session == session) {

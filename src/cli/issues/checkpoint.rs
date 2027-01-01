@@ -4,7 +4,7 @@ use super::{Exit, Session, handover::validated};
 use crate::{
     cli::session::here,
     rules::{NoteInput, progress::Outcome},
-    tracker::{self, Checkpoint, Pending},
+    tracker::{self, Checkpoint, Pending, Shared},
 };
 use std::fmt::Write;
 
@@ -15,7 +15,8 @@ pub(crate) fn flush() -> Result<String, Exit> {
     let name = project.active()?.to_owned();
     let entry = project.trackers.get(&name).ok_or_else(|| format!("unknown tracker {name}"))?;
     // Opening a session can already consult the backend or ask Git for a default member.
-    if Pending::quiet(&project.local_folder(&entry.key), None)? {
+    let own = project.local_folder(&entry.key);
+    if Pending::quiet(&own, None)? && Shared::last(&own).map_or(Ok(true), |folder| Pending::quiet(&folder, None))? {
         return Ok(EMPTY.into());
     }
     let mut s = Session::of(project, &name)?;

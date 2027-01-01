@@ -149,11 +149,16 @@ impl Project {
         storage::open(&settings, &place).map_err(|e| e.to_string())
     }
 
+    /// The same for all worktrees of a clone.
+    pub fn clone_folder(&self) -> PathBuf {
+        let clone = storage::common_folder(&self.root).unwrap_or_else(|| self.root.clone());
+        clone.canonicalize().unwrap_or(clone)
+    }
+
     /// Where the local copy and the waiting notes of a tracker lie. All worktrees of a clone share it. It depends on the key and not on the
     /// name, so that notes still arrive after the tracker has moved.
     pub fn local_folder(&self, key: &str) -> PathBuf {
-        let clone = storage::common_folder(&self.root).unwrap_or_else(|| self.root.clone());
-        let clone = clone.canonicalize().unwrap_or(clone);
+        let clone = self.clone_folder();
         let hash: String = Sha256::digest(format!("{}\n{key}", clone.display())).iter().take(6).map(|b| format!("{b:02x}")).collect();
         data_folder().join("copies").join(format!("{}-{hash}", key.to_lowercase()))
     }

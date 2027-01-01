@@ -239,6 +239,44 @@ impl Pending {
         Ok(notes == 0 && checkpoints == 0)
     }
 
+    /// Takes the claims along to the folder that several repositories share. Notes stay, and with them everything else, until they are delivered:
+    /// each is bound to this file. Returns what waits. Doing it twice changes nothing.
+    pub(super) fn hand_over(own: &Path, home: &Path) -> Result<Option<&'static str>> {
+        let path = own.join("pending.db");
+        if !path.exists() {
+            return Ok(None);
+        }
+        let (notes, _, checkpoints) = Self::inspect(own, None)?;
+        if notes > 0 || checkpoints > 0 {
+            return Ok(Some("a note waits here. Deliver it with trk flush"));
+        }
+        let problem = |e: rusqlite::Error| describe(&path, &e, "Its claims stay where they are");
+        let old = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(problem)?;
+        let new = Self::open(home)?;
+        new.checked(new.file.execute_batch(WORKED).and_then(|()| new.file.execute_batch(USED)))?;
+        let tx = new.checked(rusqlite::Transaction::new_unchecked(&new.file, TransactionBehavior::Immediate))?;
+        for (table, columns) in
+            [("held", "run,issue,session,seen"), ("worked", "session,issue,at"), ("counted", "session,at"), ("used", "run,input,cached,output")]
+        {
+            let there: bool = old.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = ?1)", [table], |row| row.get(0)).map_err(problem)?;
+            if !there {
+                continue;
+            }
+            let count = columns.split(',').count();
+            let mut query = old.prepare(&format!("SELECT {columns} FROM {table}")).map_err(problem)?;
+            let rows = query
+                .query_map([], |row| (0..count).map(|at| row.get::<_, rusqlite::types::Value>(at)).collect::<rusqlite::Result<Vec<_>>>())
+                .map_err(problem)?;
+            let places = vec!["?"; count].join(",");
+            for row in rows {
+                let row = row.map_err(problem)?;
+                new.checked(tx.execute(&format!("INSERT OR IGNORE INTO {table} ({columns}) VALUES ({places})"), rusqlite::params_from_iter(row)))?;
+            }
+        }
+        new.checked(tx.commit())?;
+        Ok(None)
+    }
+
     fn inspect(folder: &Path, scope: Option<&str>) -> Result<(u64, u64, u64)> {
         let path = folder.join("pending.db");
         let problem = |e: rusqlite::Error| describe(&path, &e, "Keep the original pending notes and check the client version");

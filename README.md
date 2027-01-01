@@ -47,6 +47,7 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 - **One screen for your decisions.** [`trk tui`](#the-tui-decide-on-one-screen) shows what waits for you with its evidence beside it, who works on what, and what comes next.
 - **Exclusive claims.** `trk next` takes the most urgent issue that can start. Several related ones go together with `trk next 3 8 12`, and a specialist gets only its part with `trk next --label database`.
 - **Handover with proof.** Points that are checked off one by one, [common points](docs/specs/issues.md#common-points) for every issue, and a review before anything counts as done.
+- **One issue, several repositories.** An agent claims an issue once and works on it in each repository that it touches, with one handover at the end. Dependencies, lists and commits [go across them](docs/multiple-trackers.md#one-product-in-several-repositories).
 - **Questions that find a person.** `trk ask` keeps the agent working or stops it, and `trk mine` shows what waits for you. An answer can become a [proposed decision](docs/specs/decisions.md) in your repository.
 - **Dependency order.** `trk ls --steps` shows what comes first, `trk ls --together` what fits into one session, and `trk impact 17` what a finished issue unlocks.
 - **Changes in bulk.** [Whole plans](docs/specs/creation.md), [different edits](docs/specs/edits.md) and handovers go in one call: all or nothing, and safe to repeat after a lost reply.

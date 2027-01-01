@@ -119,6 +119,21 @@ impl Attempt {
         Ok((saved(&folder.join("attempts"), false)?, saved(&folder.join("drafts"), true)? || super::drafts::unpublished(folder)?))
     }
 
+    /// What keeps a repository from joining another one: a command that could still be repeated, or a text whose author is not done.
+    pub(super) fn waiting(folder: &Path) -> std::io::Result<Option<&'static str>> {
+        let recent = |path: &Path| fs::metadata(path).and_then(|file| file.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age <= KEPT));
+        let attempts = match fs::read_dir(folder.join("attempts")) {
+            Ok(all) => all.filter_map(Result::ok).any(|entry| recent(&entry.path())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error),
+        };
+        Ok(match () {
+            () if attempts => Some("an interrupted command waits here. Repeat it"),
+            () if saved(&folder.join("drafts"), true)? => Some("a text of trk edit waits here. Finish it"),
+            () => None,
+        })
+    }
+
     /// `words` describes everything the command was asked to do.
     pub fn start(folder: &Path, words: &str, tracker: &str) -> storage::Result<Self> {
         Self::start_key(folder, &AttemptKey { current: kind(words), previous: Vec::new(), previous_refusal: None, draft: false }, tracker)

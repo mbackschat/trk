@@ -5,7 +5,7 @@ use crate::{
     project::{self, Entry, Project},
     rules::{self, Context, Decision, Issue, Note, RunRef, Time, Tracker, View, Waiting, state},
     storage::{self, Backend, Error},
-    tracker::{Attempt, AttemptKey, Copy, Failure, Held, Pending, Request, Shown, attempted, execute},
+    tracker::{Attempt, AttemptKey, Copy, Failure, Held, Pending, Repository, Request, Shared, Shown, attempted, execute},
 };
 use serde_json::{Value, json};
 use std::{
@@ -97,7 +97,11 @@ pub struct Session {
     pub copy: Copy,
     pub pending: Pending,
     pub context: Context,
+    /// Claims, waiting notes and interrupted commands, perhaps those of another repository with the same tracker.
     pub folder: PathBuf,
+    /// What belongs to this repository alone.
+    pub own: PathBuf,
+    shared: Shared,
 }
 
 impl Session {
@@ -110,11 +114,23 @@ impl Session {
     pub fn of(project: Project, name: &str) -> Result<Self, Exit> {
         let entry = project.trackers.get(name).cloned().ok_or_else(|| format!("there is no tracker \"{name}\". Available: {}", project.names()))?;
         let backend = Arc::from(project.open(name, &entry.settings)?);
-        let folder = project.local_folder(&entry.key);
-        let pending = Pending::open(&folder)?;
+        let (own, context) = (project.local_folder(&entry.key), context(&project)?);
+        let shared = Shared::of(&own, (&project.clone_folder(), &project.root), &entry.settings, &context.member, &project::data_folder());
+        let pending = Pending::open(&shared.folder)?;
         // Missing figures must not stop any work.
-        let context = Context { used: pending.used().unwrap_or_default(), ..context(&project)? };
-        Ok(Self { copy: Copy::open(&project.copy_folder(&entry))?, pending, name: name.into(), project, entry, backend, context, folder })
+        let context = Context { used: pending.used().unwrap_or_default(), ..context };
+        let copy = Copy::open(&project.copy_folder(&entry))?;
+        Ok(Self { copy, pending, name: name.into(), project, entry, backend, context, folder: shared.folder.clone(), own, shared })
+    }
+
+    /// Why a claim of another repository does not count here yet, as a further sentence.
+    pub fn alone(&self) -> String {
+        self.shared.waits.as_ref().map(|why| format!(". {why}")).unwrap_or_default()
+    }
+
+    /// The other repositories of this computer whose sessions share their claims with this one.
+    pub fn repositories(&self) -> Vec<Repository> {
+        Shared::repositories(&self.own, &self.folder)
     }
 
     pub fn issue_name(&self, number: u64) -> String {
@@ -167,6 +183,7 @@ impl Session {
     pub fn refresh(&mut self, age: Duration) -> Result<String, Exit> {
         // A move closes the old place first. A copy that has seen this says nothing about the new one, however recent it is.
         let age = if self.tracker().is_ok_and(|tracker| tracker.moved_to.is_some()) { Duration::ZERO } else { age };
+        let age = if self.copy.age()?.is_some_and(|old| self.shared.is_overtaken(old)) { Duration::ZERO } else { age };
         match self.copy.refresh(&*self.backend, age) {
             Ok(()) => Ok(self.remark()),
             Err(Error::Unreachable(reason)) if self.copy.revision()?.is_some() => {
@@ -396,7 +413,11 @@ impl Session {
             Some(reason) => Ok(Decision::Refuse(reason.into())),
             None => rules(copy, context),
         };
-        execute(&*self.backend, &mut self.copy, request, LIMIT, crate::tracker::at_revision(context, Time::now, checked), describe)
+        let result = execute(&*self.backend, &mut self.copy, request, LIMIT, crate::tracker::at_revision(context, Time::now, checked), describe);
+        if !matches!(result, Err(Failure::Refused(_))) {
+            self.shared.changed();
+        }
+        result
     }
 
     /// Tells an agent once that it works issue by issue. Each such change is a call and a push, and in our own tracker 259 of 438 pushes
@@ -809,7 +830,7 @@ impl Session {
                 "{name} was claimed by a trk next in this clone that was interrupted. Repeat it, or if its session has ended: trk next {name} --take-over"
             )
             .into(),
-            Some(run) => format!("{name} is held by {} on {}, not from this clone", run.member, run.machine).into(),
+            Some(run) => format!("{name} is held by {} on {}, not from this clone{}", run.member, run.machine, self.alone()).into(),
             None => self.unclaimed(number)?.into(),
         })
     }

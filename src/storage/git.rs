@@ -668,16 +668,7 @@ impl Git {
 
 /// The same repository is often read over https and written over ssh.
 fn same_place(a: &str, b: &str) -> bool {
-    let plain = |url: &str| {
-        let url = super::address(url);
-        let rest = match url.split_once("://") {
-            Some((_, rest)) => rest.to_owned(),
-            // As ssh writes it: git@host:path
-            None => url.rsplit_once('@').map_or(url.as_str(), |(_, rest)| rest).replacen(':', "/", 1),
-        };
-        rest.trim_end_matches('/').trim_end_matches(".git").trim_start_matches('/').to_owned()
-    };
-    plain(a) == plain(b)
+    super::plain(a) == super::plain(b)
 }
 
 impl Backend for Git {

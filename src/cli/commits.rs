@@ -7,6 +7,8 @@ use super::{
 use crate::{
     project,
     rules::{self, Issue, Overlap, Tracker, Unmerged, state},
+    storage,
+    tracker::{Repository, called},
 };
 use clap::Args;
 use serde_json::{Value, json};
@@ -40,6 +42,8 @@ pub struct Commit {
     /// What it says after BREAKING CHANGE, or its subject if only the mark ! is there.
     pub breaking: Option<String>,
     pub reverted_by: Option<String>,
+    /// The repository on this computer, if several have the same tracker.
+    pub repository: Option<String>,
     /// The branch on which it was found, if several were searched.
     pub branch: String,
     /// Who has written it when. A rebase leaves that as it was.
@@ -74,6 +78,29 @@ pub enum Where<'a> {
 /// One Git process, whatever is asked. Newest first, without copies that a rebase has left on another branch.
 pub fn read(root: &Path, key: &str, place: &Where) -> Result<Vec<Commit>, Exit> {
     search(root, key, "[0-9]", place)
+}
+
+/// The same for an issue that can have commits in several repositories. One Git process for each of them, and the second value names those
+/// that could not be read.
+pub fn read_all(root: &Path, key: &str, others: &[Repository]) -> Result<(Vec<Commit>, Vec<String>), Exit> {
+    let mut found = read(root, key, &Where::Everywhere)?;
+    if others.is_empty() {
+        return Ok((found, Vec::new()));
+    }
+    let own = called(&storage::common_folder(root).and_then(|git| git.canonicalize().ok()).unwrap_or_else(|| root.to_owned()));
+    for commit in &mut found {
+        commit.repository = Some(own.clone());
+    }
+    let mut unread = Vec::new();
+    for other in others {
+        match read(&other.root, key, &Where::Everywhere) {
+            Ok(commits) => found.extend(commits.into_iter().map(|commit| Commit { repository: Some(other.name.clone()), ..commit })),
+            Err(_) => unread.push(other.name.clone()),
+        }
+    }
+    // Newest first, as in one repository.
+    found.sort_by_key(|commit| std::cmp::Reverse(commit.at()));
+    Ok((found, unread))
 }
 
 /// `numbers` is a regular expression for what follows the key. It only spares Git and this program work.
@@ -135,6 +162,7 @@ fn understand(log: &str, key: &str) -> Vec<Commit> {
             issues,
             breaking: breaking(message),
             reverted_by: undone,
+            repository: None,
             branch: branch.trim_start_matches("refs/heads/").trim_start_matches("refs/remotes/").into(),
             author: author.into(),
             files: files.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect(),
@@ -380,7 +408,12 @@ impl Commits {
         let mut s = Session::open()?;
         let key = s.entry.key.clone();
         let wanted = issue_of(&self.of, &key);
-        let mut commits = read(&s.project.root, &key, &if wanted.is_some() { Where::Everywhere } else { Where::Given(&self.of) })?;
+        // A commit or a range means this repository, and an issue can have commits in others too.
+        let others = if wanted.is_some() { s.repositories() } else { Vec::new() };
+        let (mut commits, unread) = match wanted {
+            Some(_) => read_all(&s.project.root, &key, &others)?,
+            None => (read(&s.project.root, &key, &Where::Given(&self.of))?, Vec::new()),
+        };
         if let Some(number) = wanted {
             commits.retain(|commit| commit.issues.contains_key(&number));
         }
@@ -398,7 +431,12 @@ impl Commits {
             current(&age)?;
             let row = |c: &Commit| {
                 let named: Vec<Value> = c.issues.iter().map(|(n, closes)| json!({"number": n, "closes": closes})).collect();
-                json!({"commit": c.hash, "date": c.day, "subject": c.subject, "issues": named, "breaking": c.breaking, "reverted_by": c.reverted_by})
+                let mut row =
+                    json!({"commit": c.hash, "date": c.day, "subject": c.subject, "issues": named, "breaking": c.breaking, "reverted_by": c.reverted_by});
+                if let Some(repository) = &c.repository {
+                    row["repository"] = json!(repository);
+                }
+                row
             };
             return Ok(json!(commits.iter().map(row).collect::<Vec<_>>()).to_string());
         }
@@ -408,7 +446,18 @@ impl Commits {
             out += &about(&tracker, *number, issue.as_ref(), &commits, proposes);
         }
         if commits.is_empty() {
-            out += &format!("no commit names {}\n", wanted.map_or_else(|| format!("an issue of {key}"), |n| tracker.name(n)));
+            out += &match wanted {
+                Some(number) if others.is_empty() => format!("no commit in this repository names {}\n", tracker.name(number)),
+                Some(number) => format!("no commit names {}\n", tracker.name(number)),
+                None => format!("no commit names an issue of {key}\n"),
+            };
+        }
+        if !others.is_empty() {
+            let searched: Vec<_> = others.iter().map(|other| other.name.as_str()).filter(|name| !unread.iter().any(|one| one == name)).collect();
+            out += &format!("searched here and in {}\n", searched.join(", "));
+        }
+        if !unread.is_empty() {
+            out += &format!("no Git history in {}\n", unread.join(", "));
         }
         Ok(out)
     }
@@ -431,7 +480,8 @@ fn about(tracker: &Tracker, number: u64, issue: Option<&Issue>, commits: &[Commi
             }
             None => "names".into(),
         };
-        out += &format!("  {} {} {word} {}\n", commit.short(), commit.day, commit.subject);
+        let place = commit.repository.as_ref().map(|name| format!("{name} ")).unwrap_or_default();
+        out += &format!("  {} {} {place}{word} {}\n", commit.short(), commit.day, commit.subject);
     }
     if let (Some(issue), Some(commit), true) = (issue.filter(|i| i.is_open()), closed_by, proposes) {
         out += &match issue.state.as_str() {

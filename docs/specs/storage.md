@@ -143,6 +143,16 @@ It lies in the user's data folder, `~/.local/share/trk/`, in a subfolder per clo
 
 It is an SQLite file for every backend, because commands need only open issues and single records. With 100,000 issues, reading the 300 open ones takes 4 ms and one issue less than 0.1 ms (2026-12-27). Reading 12,500 issues whole took 290 ms.
 
+## Several repositories on one computer
+
+An issue often needs changes in several repositories. Those that use the same tracker share what an agent needs to go on in any of them, without a setting.
+
+- **Shared:** claims, notes that wait, what a session has been shown, and interrupted commands with the texts of `trk edit`. So a session claims in one repository, and notes, finishes or repeats a command in another. Everything that protects a claim within one clone, such as the session it belongs to, holds across them in the same way.
+- **Each its own:** the local copy, because a revision is known only to the clone that fetched it, [private drafts](drafts.md), what was collected on the screen, and the queue.
+- **The same tracker** has the same key and the same address: the repository and branch for Git, the address of the server, or the file. `git@host:team/x.git` and `https://host/team/x` are one address. What the trackers contain does not count, because a copy for trials looks the same. A tracker in the files of a checkout is never shared, because each checkout has a state of its own. Another member has claims of their own.
+- **Who keeps it:** the repository that used the tracker first on this computer. Each other one joins it with the next command, as soon as no note, no interrupted command and no edited text waits in its own folder. Its claims are taken along. Until then it works alone, and a refusal names what still waits. If the address of one changes, it works alone again, and nothing is carried over to another tracker.
+- **Cost:** a repository alone on its computer starts no further process and reads one small file and one list of folders.
+
 ## Checks
 
 The same suite runs against every backend, directly and through the wrapper that injects failures.

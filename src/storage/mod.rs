@@ -304,6 +304,32 @@ pub fn is_in_checkout(settings: &Map<String, Value>) -> bool {
     kind(settings) == "git-folder"
 }
 
+/// An address without what differs between two ways to the same place: how it is read, who reads it and the ending.
+fn plain(url: &str) -> String {
+    let url = address(url);
+    let rest = match url.split_once("://") {
+        Some((_, rest)) => rest.to_owned(),
+        // As ssh writes it: git@host:path
+        None => url.rsplit_once('@').map_or(url.as_str(), |(_, rest)| rest).replacen(':', "/", 1),
+    };
+    rest.trim_end_matches('/').trim_end_matches(".git").trim_start_matches('/').to_owned()
+}
+
+/// Where a tracker lies, in a form that two repositories can compare. Nothing for one that belongs to a single checkout, or if it cannot be told.
+pub fn whereabouts(settings: &Map<String, Value>, place: &Place) -> Option<String> {
+    match kind(settings) {
+        "git-folder" => None,
+        // Opening it would need the token.
+        "server" => settings.get("url").and_then(Value::as_str).map(plain),
+        _ => {
+            let place = open(settings, place).ok()?.place().ok()?;
+            let (address, branch) = place.rsplit_once(", branch ").unwrap_or((&place, ""));
+            let address = std::path::Path::new(address).canonicalize().map_or_else(|_| plain(address), |path| path.display().to_string());
+            Some(format!("{address}\n{branch}"))
+        }
+    }
+}
+
 /// An address without a password or token in it.
 fn address(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else { return url.to_owned() };

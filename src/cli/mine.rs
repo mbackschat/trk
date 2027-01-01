@@ -65,7 +65,7 @@ impl Mine {
         if self.json {
             current(&age)?;
         }
-        let focus = Focus::open(&s.folder, &s.context.member)?;
+        let focus = Focus::open(&s.own, &s.context.member)?;
         let (tracker, all, mine, totals, today) = s.snapshot(|tracker| {
             let today = issues::planning::today(&s, &tracker)?;
             let totals = to_decide(&s, &tracker)?;
@@ -148,7 +148,7 @@ impl Mine {
 impl Follow {
     pub fn run(self) -> Result<String, Exit> {
         let mut s = Session::open()?;
-        let focus = Focus::open(&s.folder, &s.context.member)?;
+        let focus = Focus::open(&s.own, &s.context.member)?;
         let list = self.list.as_deref().map(str::trim);
         if [list, self.rename.as_deref().map(str::trim)].into_iter().flatten().any(|name| name.is_empty() || name.contains(['\n', '\r'])) {
             return Err(Exit::usage("a list needs a name of one line"));
@@ -203,5 +203,5 @@ fn length<T>(list: &[T]) -> u32 {
 
 /// The issues for `trk ls --followed`.
 pub(super) fn followed(s: &Session) -> Result<Vec<u64>, Exit> {
-    Ok(Focus::open(&s.folder, &s.context.member)?.list()?.iter().filter_map(|item| item.what.parse().ok()).collect())
+    Ok(Focus::open(&s.own, &s.context.member)?.list()?.iter().filter_map(|item| item.what.parse().ok()).collect())
 }
