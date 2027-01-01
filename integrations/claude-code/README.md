@@ -28,7 +28,7 @@ That the agent records your requests is a rule in the [lines for `CLAUDE.md`](..
 
 The mod also counts the tokens of the session, including those of its subagents, and [`trk stats`](../../docs/specs/budgets.md#figures) shows them for each finished issue, member or label. Before each `trk` command of the agent it tells `trk` on this computer how many there were since the last one, and the handover takes the sum along. That costs the model nothing and sends nothing of its own. Only the three numbers for new input, cached input and output are stored, and **everybody who can read the tracker sees them**. The option `tokens` switches it off.
 
-A session that holds several issues divides its tokens equally among them. A claim made before the mod counted stays unknown, and so does one that is handed over in another clone.
+Everything the session does while it holds an issue counts for that issue, also a question about something else. A session that holds several issues divides its tokens equally among them. A claim made before the mod counted stays unknown, and so does one that is handed over in another clone.
 
 ## Install
 

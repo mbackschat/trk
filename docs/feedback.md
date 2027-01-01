@@ -86,6 +86,33 @@ Record an observation once, with a reproducible situation or measurement and the
 | 2027-01-01 | The same things have two names: `trk set --criterion`, but `add_criteria` in `trk set-many`. For `--add-label` the tip suggests `--not-label`, the opposite. | Fixed: each form understands or answers the names of the other, and no tip names the opposite (CL-76). TRK-263. |
 | 2027-01-01 | `trk stats` counts 48 of our 192 runs as released, although their issues are Done. They were accepted straight from In Progress. | Fixed: such a claim counts as handed over, also in what was recorded before (BU-03). TRK-264. |
 | 2027-01-01 | The tokens of none of our 192 runs are known, so daily use cannot show whether trk saves any. Only a program that starts agents reports them. | Fixed for Claude Code: the mod counts, and the handover takes the numbers along (BU-80). Codex stays unknown. TRK-265. |
+| 2027-01-01 | An issue that waits for the owner's acceptance blocks the next one, although its work is done, committed and checked. The owner was away. | The agent removed the dependency and said why. A dependency can also be made for the decision itself, so trk does not guess. |
+| 2027-01-01 | The tokens of everything a session does while it holds an issue count for that issue: a review of four other issues was counted for TRK-262 and TRK-266. | Said in the [guide of the mod](../integrations/claude-code/README.md#what-an-issue-has-cost). Do other work before the claim or after the handover. The split below comes from the transcripts. |
 | 2027-01-01 | Of 217 finished issues only five belonged to a batch, all to the same one, which was claimed for 23 seconds after the work was done. Related issues were claimed together with `trk next 3 8 12` and handed over with `finish-many` instead, which takes the same two pushes. | Batches are for work handed to another agent. Whoever plans and works alone needs only the two calls. |
 | 2027-01-01 | A script for a practice tracker ran in the project itself. trk refused each write, but the script had set another Git name before. | Fixed: `trk init --practice FOLDER` makes one in a folder of its own and refuses a project (TR-17, TRK-266). Scripts of this kind check their folder first. |
 | 2027-01-01 | The owner found the reminder of the mod too opinionated. It was on by default, invisible, and its benefit unproven. | It is a choice now, and the [cookbook](cookbook.md#requests) explains it. A display must not change how the agent works. TRK-267. |
+
+## One issue with a subagent and one without
+
+On 2027-01-01 a session of Claude Code did two small issues in the same checkout (TRK-268): local time for people (TRK-262) with one MEDIUM subagent, and the practice tracker (TRK-266) alone. They are two issues of different kinds and no proof, only our first figures from real work.
+
+| | TRK-262, subagent | TRK-262, session | TRK-266, session alone |
+| --- | --- | --- | --- |
+| New input | 268k | 76k | 40k |
+| Cached input | 9.1M | 3.0M | 1.6M |
+| Output | 87k | 26k | 18k |
+| Requests to the model | 49 | 18 | 7 |
+| Tool calls | 65 | 19 | 7 |
+| Changed lines | 254 added, 44 removed | none | 131 added, 23 removed |
+| Time | 21 minutes | 9 more, 30 in all | 11 minutes |
+| Pushes of the tracker | none | 2: claim, handover | 3: to Todo, claim, handover |
+| Corrections | none after the handback | | one, after the check for the [architecture](architecture.md) |
+
+The session did not only work on TRK-262 in its half hour. It also prepared corrections for other issues and answered the owner, so its share is too high.
+
+What we learned:
+
+- **The subagent was careful and not cheap.** Compared with TRK-266 it used five to seven times the tokens for twice the lines. In return it found two places with times that the brief had missed, and its work needed no correction. For a small issue whose files the session knows already, doing it directly is shorter.
+- **The brief is the work.** It named the decisions, the callers and the traps. The session had to read the code for that, which is most of what it would have read to make the change.
+- **The review paid off most.** A HIGH agent that got the commits and no opinion found two of four issues incomplete, and after the first correction again. Its cases became [one test over all options of all commands](specs/cli.md#checks).
+- **Nobody else can use the checkout meanwhile.** The session wrote its other changes as scripts outside of it and applied them afterwards, because a build or a check would have mixed both. Nothing enforces that, only the instructions do.
