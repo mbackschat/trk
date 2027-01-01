@@ -10,11 +10,12 @@ pub enum View {
     Milestones,
     Order,
     Board,
+    Figures,
     Sprint,
 }
 
 impl View {
-    pub const TABS: [Self; 7] = [Self::You, Self::Agents, Self::Work, Self::Milestones, Self::Order, Self::Board, Self::Sprint];
+    pub const TABS: [Self; 8] = [Self::You, Self::Agents, Self::Work, Self::Milestones, Self::Order, Self::Board, Self::Figures, Self::Sprint];
 }
 
 /// Where the person is. A key can mean something in one place and nothing in another.
@@ -323,10 +324,11 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::View(View::Milestones), "4", "the milestones with their issues", false, (KeyCode::Char('4'), NONE)),
     key!(PAGES, Act::View(View::Order), "5", "what agents take next, to put it in order", false, (KeyCode::Char('5'), NONE)),
     key!(PAGES, Act::View(View::Board), "6", "the work in columns", false, (KeyCode::Char('6'), NONE)),
-    key!(PAGES, Act::View(View::Sprint), "7", "the sprints, if there are any", false, (KeyCode::Char('7'), NONE)),
+    key!(PAGES, Act::View(View::Figures), "7", "how the project develops, in figures", false, (KeyCode::Char('7'), NONE)),
+    key!(PAGES, Act::View(View::Sprint), "8", "the sprints, if there are any", false, (KeyCode::Char('8'), NONE)),
     // Not in the footer, because the line above it names it.
     key!(PAGES, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
-    key!(PAGES, Act::Fields, "f", "choose what to show", false, (KeyCode::Char('f'), NONE)),
+    key!(PAGES, Act::Fields, "f", "choose what to show", true, (KeyCode::Char('f'), NONE)),
     key!(PAGES, Act::Only, "v", "view only its milestone", true, (KeyCode::Char('v'), NONE)),
     key!(PAGES, Act::Edit, "e", "edit its text", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),

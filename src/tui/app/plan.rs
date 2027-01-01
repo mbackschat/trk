@@ -205,6 +205,10 @@ impl App {
                         return vec![Effect::Copy(text)];
                     }
                     Means::Field(field) => return self.values(*field),
+                    Means::Period(place) => {
+                        (self.period, self.dialog) = (*place, None);
+                        return Vec::new();
+                    }
                     Means::Value(field, value) => return self.show_only(*field, value.as_slice()),
                     Means::Later => return self.next_question(issues, What::Later),
                     Means::Same => {

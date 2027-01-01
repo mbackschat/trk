@@ -289,6 +289,20 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     page
 }
 
+/// The issues that a figure counts.
+pub fn figure(shown: &Shown, title: &str, issues: &[u64], theme: Theme, link: Option<usize>, width: usize) -> Page {
+    let mut page = Page { title: vec![Span::styled("Figure", theme.heading())], name: title.to_owned(), ..Page::default() };
+    page.say(title, theme.title(), width);
+    page.say(&if issues.len() == 1 { "1 issue".into() } else { format!("{} issues", issues.len()) }, theme.quiet(), width);
+    page.lines.push(Line::default());
+    for (index, number) in issues.iter().enumerate() {
+        let Some(known) = shown.issues.iter().find(|known| known.number == *number) else { continue };
+        let (stage, text) = (Stage::of_state(&shown.tracker, &known.state), format!("{}  {}", shown.tracker.name(*number), clean(&known.title)));
+        page.link((0, stage, &text), (shown.tracker.state_name(&known.state), theme.stage(stage)), index, link, theme, width);
+    }
+    page
+}
+
 pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<usize>, width: usize) -> Page {
     let mut page = Page { title: vec![Span::styled("Milestone", theme.place())], ..Page::default() };
     page.name = format!("{}  {}", progress.milestone.name(), clean(&progress.milestone.title));

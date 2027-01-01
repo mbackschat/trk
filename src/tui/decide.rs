@@ -90,6 +90,8 @@ pub enum Pick {
     /// By what the lists are narrowed down, and then to which value.
     Field,
     Value(Field),
+    /// The time that the figures are about.
+    Period,
     /// A field of a new issue.
     New(Part),
     /// What becomes of a milestone.
@@ -140,6 +142,7 @@ pub enum Means {
     Field(Field),
     /// None is all.
     Value(Field, Option<String>),
+    Period(usize),
     Copy(String),
 }
 
@@ -205,6 +208,7 @@ impl Pick {
         match self {
             Self::State => format!("Where does {name} go?"),
             Self::Same => format!("Which issue is the same as {name}?"),
+            Self::Period => "Which time?".into(),
             Self::Priority => format!("How urgent is {name}?"),
             Self::Milestone => format!("Where does {name} belong?"),
             Self::Sprint => format!("In which sprint is {name}?"),
@@ -466,7 +470,7 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         Means::Sprint(wanted) => (Matter::Sprint, bound(json!({"sprint": sprint_name(*wanted)}), json!({"sprint": sprint_name(sprint)}))),
         Means::Owner(now) if *now == issue.assignee => (Matter::Owner, nothing),
         Means::Owner(now) => (Matter::Owner, bound(json!({"assignee": owner(now)}), json!({"assignee": owner(&issue.assignee)}))),
-        Means::Later | Means::Same | Means::Closed(_) | Means::Archived | Means::Field(_) | Means::Value(..) | Means::Copy(_) => {
+        Means::Later | Means::Same | Means::Closed(_) | Means::Archived | Means::Field(_) | Means::Value(..) | Means::Period(_) | Means::Copy(_) => {
             return None;
         }
     })

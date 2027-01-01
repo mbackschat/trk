@@ -3,7 +3,7 @@ use crate::{
     rules::{self, Issue, SCHEDULED, Time, Tracker},
     tracker::Collected,
     tui::keys::View,
-    work::{By, Page, Progress, Row, Section},
+    work::{By, Figures, Page, Progress, Row, Section},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +45,7 @@ pub struct Shown {
     pub rank: BTreeMap<u64, usize>,
     /// The words of the search in small letters, without its options.
     pub words: Vec<String>,
+    pub figures: Figures,
     /// Who looks at it.
     pub member: String,
     /// Why nothing could be searched with it.
@@ -52,6 +53,9 @@ pub struct Shown {
     /// What can be written there.
     pub options: crate::tui::complete::Known,
 }
+
+/// The figures are about issues and no list of them.
+static NO_ROWS: Page = Page { sections: Vec::new() };
 
 impl Shown {
     /// What the title of the window says, for somebody who looks at another one.
@@ -83,6 +87,7 @@ impl Shown {
             View::Order => order,
             View::Sprint => sprints,
             View::Milestones => return None,
+            View::Figures => &NO_ROWS,
         })
     }
 
@@ -94,6 +99,7 @@ impl Shown {
             View::Work | View::Board => &self.work,
             View::Order => &self.order,
             View::Sprint => &self.sprints,
+            View::Figures => &NO_ROWS,
             View::Milestones => return None,
         })
     }

@@ -5,7 +5,9 @@ use crate::{
     tui::{
         complete,
         decide::{Check, Choice, Dialog, Means, Pick, Ticks},
+        figures,
     },
+    work::PERIODS,
 };
 
 /// What issues can be chosen by.
@@ -144,6 +146,14 @@ impl App {
         };
         let choices = Field::ALL.into_iter().filter(|field| !field.known(shown).is_empty()).map(line).collect();
         self.dialog = Some(Dialog::choose(Pick::Field, choices));
+        self.asked_about.clear();
+        Vec::new()
+    }
+
+    /// Which time the figures are about.
+    pub(super) fn periods(&mut self) -> Vec<Effect> {
+        let choices = (0..PERIODS.len()).map(|place| Choice { words: figures::time(place), means: Means::Period(place) }).collect();
+        self.dialog = Some(Dialog::Choose { what: Pick::Period, choices, narrow: tui_input::Input::default(), row: self.period });
         self.asked_about.clear();
         Vec::new()
     }

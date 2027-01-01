@@ -10,7 +10,7 @@ use ratatui::{
     buffer::{Buffer, Cell},
     style::{Color, Modifier},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{fmt::Write, fs, path::Path};
 use trk::{
     rules::Time,
@@ -101,6 +101,66 @@ fn picture_of_the_screen() {
     );
 }
 
+/// The figures of six weeks. What is finished falls behind at first and then catches up.
+#[test]
+#[ignore = "writes a picture for the guide, on request only"]
+fn picture_of_the_figures() {
+    const DAY: u64 = 86_400;
+    const HOUR: u64 = 3_600;
+    let (world, claude) = World::new("sqlite");
+    let (anna, ben) = (world.joins(&claude, "anna", ""), world.joins(&claude, "ben", ""));
+    anna.ok(&["milestone", "Refunds abroad", "--due", "2099-02-26"]);
+    anna.ok(&["milestone", "Search for customers"]);
+    let titles = ["Round half cents", "Show the currency on receipts", "Export refunds as CSV", "Send a receipt by mail", "Refund several orders at once"];
+    let (made, finished) = (64_u64, 47_u64);
+    let all: Vec<Value> = (1..=made)
+        .map(|n| {
+            let priority = ["high", "medium", "medium", "low", "none"][n as usize % 5];
+            let title = if n > finished { titles[n as usize % 5] } else { "Part of the work" };
+            let text = if n > 59 { "See src/refunds/receipt.rs" } else { "" };
+            json!({"ref": format!("i{n}"), "title": title, "state": "todo", "priority": priority, "description": text, "milestone": if n % 4 == 0 { "M2" } else { "M1" }})
+        })
+        .collect();
+    for (at, issues) in all.chunks(32).enumerate() {
+        let plan = anna.folder.join("plan.json");
+        fs::write(&plan, json!({"request": format!("r{at}"), "issues": issues}).to_string()).unwrap();
+        anna.ok(&["create-many", plan.to_str().unwrap()]);
+    }
+    for (desk, name, rest) in [(&anna, "anna", 1), (&ben, "ben", 0)] {
+        let own: Vec<String> = (1..=finished).filter(|n| u64::from(n % 3 == 0) != rest).map(|n| n.to_string()).collect();
+        let own: Vec<&str> = own.iter().map(String::as_str).collect();
+        desk.ok(&[&["set"][..], &own, &["--state", "done", "--assignee", name]].concat());
+    }
+    anna.ok(&["set", "48", "49", "50", "51", "--state", "backlog"]);
+    anna.ok(&["set", "55", "56", "57", "--blocked-by", "54"]);
+    anna.ok(&["set", "59", "60", "--blocked-by", "58"]);
+    claude.ok(&["next", "54"]);
+    claude.ok(&["ask", "54", "Up or down?", "--blocking"]);
+    claude.ok(&["next", "61"]);
+    claude.ok(&["next", "62"]);
+    claude.ok(&["finish", "62", "One row for each refund"]);
+    let begun = |n: u64| (made - n) * 15 * HOUR + 2 * HOUR;
+    let ended = |n: u64| (finished - n).pow(2) * 22 * DAY / finished.pow(2) + (n % 5) * 7 * HOUR;
+    let aged_one = |path: &str, mut record: Value| {
+        let Some(n) = path.strip_prefix("issues/").and_then(|n| n.parse().ok()) else { return record };
+        let end = if n <= finished { ended(n).min(begun(n) - HOUR) } else { begun(n) * 2 / 3 };
+        for (name, value) in record.as_object_mut().unwrap() {
+            let back = if name == "created" { begun(n) } else { end };
+            *value = older(value.take(), back);
+        }
+        record
+    };
+    aged(&world, aged_one, |desk, now| {
+        let mut app = App::of("here".into());
+        app.update(Message::Fetched(Ok(String::new())));
+        app.update(loaded(desk, now, Vec::new()));
+        super::screen::deciding::press(&mut app, "7");
+        let mut terminal = Terminal::new(TestBackend::new(SIZE.0, 41)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
+        keep("stats.svg", terminal.backend().buffer(), "Created and finished");
+    });
+}
+
 fn keep(name: &str, buffer: &Buffer, says: &str) {
     let picture = svg(buffer);
     assert!(picture.contains(says) && picture.len() < 40_000, "{} bytes", picture.len());
@@ -187,6 +247,23 @@ fn look(cell: &Cell) -> Look {
 }
 
 /// Characters of one look. Lines are drawn, because the fonts of a browser leave gaps between them.
+/// Few fonts have the dots of a curve, and those that step in have another width. Here each row of dots is a dashed line.
+fn dots(words: &str, left: f32, top: f32) -> String {
+    let mut path = String::new();
+    for (down, sides) in [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]].into_iter().enumerate() {
+        let row: Vec<bool> = words.chars().flat_map(|sign| sides.map(|dot| u32::from(sign).wrapping_sub(0x2800) & dot != 0)).collect();
+        let at = |index: usize| left + 1.0 + index as f32 * CELL.0 / 2.0;
+        let mut index = 0;
+        for dots in row.chunk_by(|one, other| one == other) {
+            if dots[0] {
+                write!(path, "M{:.1} {:.1}H{:.1}", at(index), top + 2.4 + down as f32 * CELL.1 / 4.0, at(index + dots.len()) - 2.2).unwrap();
+            }
+            index += dots.len();
+        }
+    }
+    path
+}
+
 fn run(out: &mut String, screen: &Buffer, row: u16, columns: std::ops::Range<u16>, look: Look) {
     let left = |column: u16| EDGE.0 + f32::from(column) * CELL.0;
     let (top, end) = (EDGE.1 + f32::from(row) * CELL.1, columns.end);
@@ -229,6 +306,11 @@ fn run(out: &mut String, screen: &Buffer, row: u16, columns: std::ops::Range<u16
             to += 1;
         }
         let words: String = (from..to).map(symbol).collect();
+        if words.starts_with(|c| ('\u{2801}'..='\u{28ff}').contains(&c)) {
+            writeln!(out, "<path d=\"{}\" stroke=\"{}\" stroke-width=\"1.9\" stroke-dasharray=\"1.9 2.3\"/>", dots(&words, left(from), top), look.ink).unwrap();
+            from = to;
+            continue;
+        }
         let words = words.trim_end().replace('&', "&amp;").replace('<', "&lt;");
         let length = f32::from(to - from) * CELL.0;
         let bold = if look.bold { " font-weight=\"bold\"" } else { "" };

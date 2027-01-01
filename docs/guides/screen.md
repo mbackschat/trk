@@ -2,7 +2,7 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `7` or `Tab` go to a tab, `?` shows all keys, and `q` leaves. Or use the mouse: whatever you see can be clicked.
+New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `8` or `Tab` go to a tab, `?` shows all keys, and `q` leaves. Or use the mouse: whatever you see can be clicked.
 
 ## Practice
 
@@ -70,6 +70,10 @@ What the signs in front of the issues mean: `○` can be taken, `◐` is being w
 2. **`2` Agents.** Who has said nothing for long? Such an issue is marked. If the session is dead, `x` frees it. Notes and points that were stored stay in it.
 3. **`4` Milestones.** What comes next, in the order in which agents get it? What holds a milestone up is below its name. What belongs to none yet stands at the end.
 4. **Wait five seconds, or press `S`.** Until then `u` takes the last decision back. The line at the bottom says how many are not sent and when they are stored.
+
+Once a week, look at **`7` Stats** too: is more created than finished, when is the milestone ready at this speed, and what has been lying around for long? `Enter` on a number lists its issues, and `f` chooses another period.
+
+![The tab Stats of trk tui. A curve for the finished issues rises towards the one for the created issues. Around it stand bars for each week, state and priority, two milestones with a forecast, the oldest work and a calendar of the activity.](../media/stats.svg)
 
 Leave it open beside your agents. What they do in this checkout appears within a second, and the terminal rings when something new waits for you.
 

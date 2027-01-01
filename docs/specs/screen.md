@@ -12,7 +12,8 @@
 | **4 Milestones** | The schedule, as [`trk milestone --steps`](issues.md#milestones) gives it: the open milestones in order, each with its progress, its date, what waits for a person or for work elsewhere, and its next 20 issues with what they wait for. An opened one lists all that is open by its steps. Below them stand the open issues without a milestone, and then the closed milestones. |
 | **5 Order** | What agents can be given, by priority and in the [order by hand](issues.md#an-order-by-hand) within each. It says which order agents follow, and here `K` and `J` move an issue. |
 | **6 Board** | The issues of 3 in columns of at least 24 characters, as many as fit beside each other. Where there is room, the states without issues have one too. A long title takes a second line. The arrows reach the others, and a line above the columns names those on each side with their numbers. |
-| **7 Sprint** | The open issues by [sprint](sprints.md). Only if the project has any. |
+| **7 Stats** | How the project develops, [in figures](#the-figures): created and finished as curves, the milestones with a forecast, the oldest work, what blocks most, states, people and activity. Each number opens the issues that it counts. |
+| **8 Sprint** | The open issues by [sprint](sprints.md). Only if the project has any. |
 
 - **A tab has one list and no modes** ([why](#how-the-screen-is-designed)). `/` narrows all tabs in their place until `Esc`, and a highlighted bar below the tabs says so as long as it lasts. From 100 × 24 characters on, a line below it names state, label, priority, milestone, assignee and sorting, each with what holds now, and a click opens its list there. A narrower window has the same under `f`. The lists follow while somebody types, and `Esc` before `Enter` brings back what was there. What fits in Backlog is shown too, unlike in `trk ls`, because these lists have Backlog in sight. A sorting stands in the same line: it orders each section of every tab except 5, whose order is that of the agents.
 - **Rows that can be compared:** Each begins with the [sign](#signs-and-colors) of how far the issue is. Beside the number stands the priority: an exclamation mark for urgent, an arrow up for high and one down for low. On the right, each in a column of its own, are the labels, how much is done with a circle that fills (of the parts, or else of the points once somebody is at it) with open questions, how many others it `blocks`, the date, and where the issue stands. A date that is over is highlighted, one within two weeks is said in days. A state is not repeated below its own heading.
@@ -25,7 +26,7 @@
 - **What a search has found** is underlined in titles and texts. A row whose title does not contain it says `in the text`.
 - **The title of the window** names the tracker and how much waits for you, for whoever looks at another tab of the terminal. Afterwards it is as before, or empty where the terminal cannot keep it, so that it shows its own.
 - **The issue:** What an agent has handed over, or why it stopped, comes first. Then the text, the points with who has confirmed them, the commits that name the issue, what can start once it is done, progress, questions, and relations in both directions. `Tab` chooses an issue named there, `Enter` opens it and `Esc` goes back one step.
-- **Keys:** `1` to `7` open a tab, `Ctrl-D` turns a page and `Ctrl-U` turns it back, like the keys for it. One table defines all keys for behavior, footer and the help under `?`. The footer takes a second line before it leaves one out, from 20 lines of height on, and on an opened issue it names `Tab` and `Enter` only if another issue is named there. Messages take their keys from it too, and a test compares it with what this page and the [guide](../guides/screen.md) say. Other pages link to the guide instead of naming keys.
+- **Keys:** `1` to `8` open a tab, `Ctrl-D` turns a page and `Ctrl-U` turns it back, like the keys for it. One table defines all keys for behavior, footer and the help under `?`. The footer takes a second line before it leaves one out, from 20 lines of height on, and on an opened issue it names `Tab` and `Enter` only if another issue is named there. Messages take their keys from it too, and a test compares it with what this page and the [guide](../guides/screen.md) say. Other pages link to the guide instead of naming keys.
 - **`Tab` goes on, `Shift-Tab` back,** wherever there is something to go to: the views, the issues named on a page, the choices and points of a dialog, the fields of a new issue. In the search it completes. In any other text, in the help and before a yes there is only one thing, so it does nothing, and it never becomes part of a text.
 - **For people:** An agent is refused with the commands to use instead. So is a pipe.
 - **Dialogs, menus and the help** open in a box over the screen, which turns dim behind it. The issue that is decided about stays as it is. The upper edge names how the box is closed, the lower one its other keys. A menu of the search opens below its name. In a window lower than 20 lines a box has no frame, so that its text has all lines.
@@ -38,7 +39,30 @@
 - **Signal:** When a question, stopped work, a review or an arrival comes to wait, the bell of the terminal rings once and the last line names it. What arrives within ten seconds after that is one more signal together. It rings for work that is assigned to you, that you lead or that your agent has done, and for work of nobody. What you have caused yourself gives none, nor does what was already there when the screen was opened. `trk tui --silent` keeps only the line.
 - **Leaving:** After quitting, an error, a signal, `Ctrl-Z` or a visit to the editor the terminal is as before. If the window closes, the program ends, and a Git that was only reading is ended with it. What is being stored is not broken off.
 
-**Left out on purpose:** starting or steering agents, because whoever does the work claims it. Settings, states and rules, which change rarely and have commands. Documents, which an editor shows better, charts, and access from the network.
+**Left out on purpose:** starting or steering agents, because whoever does the work claims it. Settings, states and rules, which change rarely and have commands. Documents, which an editor shows better, and access from the network.
+
+### The figures
+
+One page in areas, which stand in up to three columns and scroll with the chosen row. An area without data takes no room.
+
+| Area | Says |
+| --- | --- |
+| Created and finished | Both as curves that add up from the first day of the period, and how many were created, finished and dropped |
+| Finished each week | A bar for each of the last 8 weeks of the period |
+| Milestones | Each open one with its progress, its date and a forecast, or why there is none |
+| Open issues | How many were open at the end of each day |
+| In the same state for longest, most others wait for | The issues themselves, with how long or how many |
+| By state, by priority | A bar for each, of what is open |
+| People | What each one has in progress and has finished in the period |
+| Time for an issue | The medians of [`trk stats`](budgets.md#figures) and how many issues they rest on |
+| Activity | How many changes each day had, in the last 26 weeks |
+| Files that several open issues touch | Files that an issue names or that work on it has changed, so that nobody works on them side by side by accident |
+
+- **Period:** the last 14, 30 or 90 days or everything, chosen with `f` or a click. It opens with 30 days, like `trk stats`. Days and weeks are those of UTC, so that everybody sees the same numbers.
+- **Nothing is counted without its issues:** `Enter` or a click on a number lists them, and `Esc` leads back. All issues count, also while a search hides some, and the line with the period says so.
+- **Forecast:** the days that the open issues of a milestone need at the speed of its last four weeks, or since its first issue was created if that is less time ago. It says what it rests on, and with fewer than three finished ones it says that it is too early. It is a calculation and no promise, because issues differ in size.
+
+For agents the same is in `trk stats` and `trk milestone`, in fewer tokens. The screen computes it from the local copy, without a process or a call of Git.
 
 ## Signs and colors
 
@@ -196,6 +220,7 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-40 | Milestones are created, corrected, ordered, closed, reopened and archived in their tab. What is missing is asked for in its field, open issues stop a closure at once, and a change of somebody else is announced before it is replaced. One key shows one milestone in every tab. |
 | UI-41 | Each stage of an issue has a sign of its own, and without colors nothing is missing in any tab at 60 × 15, 80 × 24, 130 × 40 and 180 × 50. The first tab begins with how the project stands. A box stands over a dim screen and leaves the issue readable that is decided about. |
 | UI-42 | Tabs, rows, keys, menus, choices and cards are used with the mouse alone, with the rules and questions of their keys. A click beside a box closes it and decides nothing. The wheel scrolls what is under the pointer. One key and one variable leave the mouse to the terminal, which has it back after quitting. What is copied is chosen, and the clipboard of each system is reached. |
+| UI-44 | The figures of a period are those of the issues and of `trk stats`. Each number opens the issues that it counts, and `Esc` leads back to it. A forecast and a usual time name how many issues they rest on, and there is no forecast from fewer than three. All areas can be reached with the keys in every size, and one without data is left out. |
 | UI-43 | A long list says which row is chosen, and a page that has been scrolled what it is about and how much has been read. All lines of a chosen row or card are highlighted. What a search has found is underlined, and a row that has it only in its text says so. Tables keep their columns and words, and finished parts are dim. The title of the window says how much waits and is given back. |
 | UI-24 | The open issues without a milestone stand below the milestones, in each open state of the project, with Backlog. They are opened and planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. |

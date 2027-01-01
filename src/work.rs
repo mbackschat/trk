@@ -2,6 +2,7 @@
 //!
 //! It adds nothing to what the rules say, so a screen and a command cannot differ (UI-01). It holds no words for a screen and knows no terminal, command or storage.
 
+mod figures;
 mod text;
 
 use crate::{
@@ -9,6 +10,7 @@ use crate::{
     storage::Result,
     usage::Tokens,
 };
+pub use figures::{Day, ENOUGH, Figures, PERIODS, Period, Person, Speed, WEEKS, monday};
 pub use rules::Quiet;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};

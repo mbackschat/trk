@@ -31,7 +31,7 @@ impl Board {
         effects
     }
 
-    fn seen(&mut self) -> String {
+    pub(super) fn seen(&mut self) -> String {
         lines(&drawn(self, SIZE, false)).join("\n")
     }
 }

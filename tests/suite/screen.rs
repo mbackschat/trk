@@ -1,5 +1,6 @@
 //! What a screen gets to show, `docs/specs/screen.md`. The commands are the oracle: both ask the same rules, and nobody may notice a difference.
 
+mod figures;
 mod finding;
 mod keys;
 mod look;
@@ -296,6 +297,7 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         found: None,
         rank: BTreeMap::new(),
         words: Vec::new(),
+        figures: desk.figures(),
         member: "anna".into(),
         wrong: None,
         loose: desk.loose().unwrap(),

@@ -176,6 +176,15 @@ pub fn together(issues: &[&Issue]) -> BTreeMap<Vec<u64>, Vec<String>> {
     groups
 }
 
+/// The files that an issue names or that work on it has changed, by their path in the project.
+pub fn files_of(issue: &Issue) -> BTreeSet<String> {
+    let texts = std::iter::once(&issue.description).chain(issue.criteria.iter().map(|criterion| &criterion.text));
+    let named = texts.flat_map(|text| references(text)).filter(|name| name.contains('/')).map(|name| name.split('#').next().unwrap_or_default().to_owned());
+    // An address begins with the name of a computer.
+    let is_file = |name: &String| name.split('/').next().is_some_and(|first| !first.trim_start_matches('.').contains('.'));
+    named.filter(is_file).chain(issue.touched()).collect()
+}
+
 /// Files, addresses and names such as LB-42 in a text.
 pub(super) fn references(text: &str) -> BTreeSet<String> {
     let words = text.split(|c: char| !(c.is_alphanumeric() || "_./#-".contains(c))).map(|word| word.trim_matches(|c| "./#-".contains(c)));

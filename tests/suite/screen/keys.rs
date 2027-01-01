@@ -119,7 +119,7 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
 fn ui_08_tab_goes_round_the_views() {
     let mut app = trk::tui::App::default();
     use trk::tui::View::*;
-    for (key, views) in [("\t", [Agents, Work, Milestones, Order, Board, You]), ("⇤", [Board, Order, Milestones, Work, Agents, You])] {
+    for (key, views) in [("\t", [Agents, Work, Milestones, Order, Board, Figures, You]), ("⇤", [Figures, Board, Order, Milestones, Work, Agents, You])] {
         for view in views {
             deciding::press(&mut app, key);
             assert_eq!(app.view, view, "{key:?}");
@@ -394,8 +394,8 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
             for width in [100, 120, 240] {
                 let shown = foot(&mut app, (width, 30));
                 assert_eq!(shown.len(), if width == 240 { 1 } else { 2 }, "{width} {shown:?}");
-                // The two of a milestone stand there on one or in its tab (UI-40).
-                for key in at(place).filter(|key| key.foot && !matches!(key.act, trk::tui::Act::Only | trk::tui::Act::NewMilestone)) {
+                // The two of a milestone stand there on one or in its tab (UI-40), and the list of times with the figures.
+                for key in at(place).filter(|key| key.foot && !matches!(key.act, trk::tui::Act::Only | trk::tui::Act::NewMilestone | trk::tui::Act::Fields)) {
                     assert!(shown.join(" ").contains(&format!(" {} {}", key.sign, key.words)), "{} at {width}: {shown:?}", key.sign);
                 }
             }
@@ -459,7 +459,8 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("4", &[View(Milestones)]),
         ("5", &[View(Order)]),
         ("6", &[View(Board)]),
-        ("7", &[View(Sprint)]),
+        ("7", &[View(Figures)]),
+        ("8", &[View(Sprint)]),
         ("Space", &[Mark, Confirm]),
         ("Enter", &[Open, Enter]),
         ("Alt-Enter", &[NewLine]),

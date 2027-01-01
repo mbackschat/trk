@@ -8,6 +8,7 @@ mod cells;
 mod complete;
 mod decide;
 mod draw;
+mod figures;
 mod keys;
 pub(crate) mod page;
 mod row;
@@ -26,6 +27,7 @@ use crossterm::{
 };
 pub use decide::{Dialog, Order, What};
 pub use draw::{Stage, Theme, draw, pie};
+pub use figures::{Area, Entry, areas};
 pub use keys::{Act, KEYS, PLACES, Place, Plan, View, act, at, sign};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use signal_hook::{

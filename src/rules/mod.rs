@@ -99,7 +99,7 @@ pub use settings::{Settings, set_settings};
 pub use sprints::{Amount, Capacity, Sprint, SprintEdit, SprintReport, Sprints, edit_sprints, sprint_days, sprint_report};
 pub use states::{Arrivals, StateEdit, StateInfo, actor_word, begins, category_word, edit_state, stage};
 pub use stats::{Stats, Tokens, stats};
-pub use steps::{Loose, Order, SCHEDULED, Step, WAITS, by_state, by_turn, loose, order, together};
+pub use steps::{Loose, Order, SCHEDULED, Step, WAITS, by_state, by_turn, files_of, loose, order, together};
 pub use templates::{Asked, Form, Origin, Template, define_template};
 pub use undo::{Moment, Undone, undo};
 pub use visits::{Visit, entered, undecided, visits};

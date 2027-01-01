@@ -190,6 +190,8 @@ pub enum Item {
     Milestone(u64),
     /// The way to what was closed earlier.
     Earlier,
+    /// What a figure counts, by its place among all of them.
+    Figure(usize),
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -306,6 +308,8 @@ pub struct App {
     held: Option<mouse::Held>,
     /// The chosen row has come from the mouse and stands where it is.
     pub by_mouse: bool,
+    /// Which time the figures are about, by its place among those to choose from.
+    pub period: usize,
     pub without_mouse: bool,
     /// How far the page beside the list is scrolled, and which one.
     beside: (Option<Item>, usize),
@@ -371,6 +375,7 @@ impl Default for App {
             pointer: None,
             held: None,
             by_mouse: false,
+            period: 1,
             without_mouse: false,
             beside: (None, 0),
         }
@@ -698,7 +703,7 @@ impl App {
             Act::Mouse => return self.switch_mouse(),
             Act::Fields => {
                 self.opened.clear();
-                return self.fields();
+                return if self.view == View::Figures { self.periods() } else { self.fields() };
             }
             Act::Filter => {
                 self.opened.clear();
@@ -753,7 +758,7 @@ impl App {
             Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some(format!("{} edits a milestone", sign(Act::Edit))),
-                Some(Item::Earlier) | None => {}
+                Some(Item::Earlier | Item::Figure(_)) | None => {}
             },
             Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),
             Act::Open => {

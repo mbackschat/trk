@@ -191,6 +191,7 @@ impl Commands {
                 found: None,
                 rank: chosen.iter().enumerate().filter(|_| is_sorted).map(|(place, number)| (*number, place)).collect(),
                 words,
+                figures: desk.figures(),
                 member: s.context.member.clone(),
                 milestones,
                 loose: desk.loose()?,

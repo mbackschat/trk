@@ -491,7 +491,7 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
         }
         // The line of tabs always says where one is, and that there are others.
         let tabs = text.lines().next().unwrap();
-        assert!(tabs.contains("[3 Work") && (size.0 > 50 || tabs.contains('‹')), "{text}");
+        assert!(tabs.contains("[3 Work") && (size.0 > 50 || tabs.contains(['‹', '›'])), "{text}");
         // All rows end their columns at the same place.
         if size.0 == 99 {
             let end = |word: &str| text.lines().find_map(|line| line.find(word).map(|at| line[..at].chars().count() + word.chars().count())).unwrap();

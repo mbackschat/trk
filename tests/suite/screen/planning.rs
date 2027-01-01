@@ -68,12 +68,12 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     }
     anna.ok(&["batch", "Whole", "3", "4", "--state", "todo"]);
     let mut screen = opened(&anna, (120, 40));
-    assert!(!screen.text().contains("7 Sprint"), "a tab that this project cannot use");
+    assert!(!screen.text().contains("8 Sprint"), "a tab that this project cannot use");
     screen.press("3Ht");
     screen.shows("there are no sprints. Plan them with trk sprint --start");
     screen.press("\u{1b}");
     screen.until("the list", |text| !text.contains("there are no sprints"));
-    screen.press("7");
+    screen.press("8");
     screen.until("how to begin", |text| text.contains("[3 Work") && text.contains("there are no sprints"));
     screen.press("q");
     assert!(screen.ends().success());
@@ -83,8 +83,8 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     let pushes = || store.query_row("SELECT count(*) FROM commands", [], |row| row.get::<_, i64>(0)).unwrap();
     let before = pushes();
     let mut screen = opened(&anna, (120, 40));
-    screen.press("7H");
-    screen.until("by sprint", |text| text.contains("[7 Sprint]") && text.contains("no sprint"));
+    screen.press("8H");
+    screen.until("by sprint", |text| text.contains("[8 Sprint]") && text.contains("no sprint"));
     // One, and both parts of the batch.
     screen.press(" j  t");
     screen.until("the choice", |text| text.contains("In which sprint is PAY-1, PAY-3, PAY-4?") && text.contains(", current  Refunds"));

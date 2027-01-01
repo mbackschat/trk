@@ -185,6 +185,7 @@ pub(super) fn title(view: View, theme: Theme) -> Vec<Span<'static>> {
         View::Agents => "Being worked on",
         View::Work | View::Board => "Open issues",
         View::Milestones => "What comes next",
+        View::Figures => "Stats",
         View::Order => "What agents take next",
         View::Sprint => "By sprint",
     };

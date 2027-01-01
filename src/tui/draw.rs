@@ -1,6 +1,8 @@
 //! Draws the state.
 
 mod boxes;
+mod chart;
+mod figures;
 mod help;
 mod lists;
 mod look;
@@ -8,6 +10,7 @@ mod look;
 use super::{
     app::{App, Field, Item, Over, Shown, Spot},
     decide::{self, Dialog, Pick, Ticks},
+    figures::{behind as figures_behind, time},
     keys::{self, Act, Place, View},
     page::{self, Page},
 };
@@ -60,11 +63,13 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         searching.clear();
     }
     let boxed = area.width >= WIDE;
-    let menus = if boxed && area.height >= TALL { fields(app, theme, area.width.into()) } else { Vec::new() };
+    let has_bar = boxed && area.height >= TALL;
+    let counts = app.view == View::Figures && app.opened.is_empty();
+    let menus = if has_bar && !counts { fields(app, theme, area.width.into()) } else { Vec::new() };
     let [head, search, bar, upper, body, lower, foot] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(searching.len().min(usize::from(area.height) / 3) as u16),
-        Constraint::Length(u16::from(!menus.is_empty())),
+        Constraint::Length(u16::from(!menus.is_empty() || has_bar && counts)),
         Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
@@ -83,6 +88,16 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
             // The words at its end.
             app.spot(Rect { x: search.right().saturating_sub(search.width / 4), width: search.width / 4, ..search }, Spot::Key(Act::Clear));
         }
+    }
+    if counts {
+        let spans = [
+            Span::styled(" Time: ", theme.quiet()),
+            Span::styled(time(app.period), theme.heading()),
+            Span::styled(" ▾", theme.accent()),
+            Span::styled(if app.filter.is_empty() { "" } else { "   counts all issues, also those that the search hides" }, theme.quiet()),
+        ];
+        app.spot(Rect { width: bar.width.min(36), ..bar }, Spot::Key(Act::Fields));
+        frame.render_widget(Paragraph::new(Line::from(spans.to_vec())), bar);
     }
     let mut x = bar.x;
     for (field, spans) in &menus {
@@ -165,7 +180,7 @@ fn dim(frame: &mut Frame, except: &[Rect]) {
 /// The menu of the search that is open, and for which field. None inside if it is the one with all fields.
 fn choosing(app: &App) -> Option<Option<Field>> {
     match app.dialog.as_ref().filter(|_| app.over.is_none())? {
-        Dialog::Choose { what: Pick::Field, .. } => Some(None),
+        Dialog::Choose { what: Pick::Field | Pick::Period, .. } => Some(None),
         Dialog::Choose { what: Pick::Value(field), .. } | Dialog::Check { what: Ticks::Shown(field), .. } => Some(Some(*field)),
         _ => None,
     }
@@ -296,6 +311,10 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         board(frame, app, shown, theme, area, boxed);
         return (None, None);
     }
+    if opened.is_none() && app.view == View::Figures {
+        figures::figures(frame, app, shown, theme, area, boxed);
+        return (None, None);
+    }
     // The project comes first, but not before what somebody has come for.
     let has_room = area.height >= if boxed { 14 } else { 10 };
     let area = if app.view == View::You && shown.found.is_none() && has_room && (boxed || opened.is_none()) {
@@ -306,7 +325,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     } else {
         area
     };
-    let (left, right) = if boxed {
+    let (left, right) = if boxed && app.view != View::Figures {
         let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Min(1)]).areas(area);
         (Some(left), Some(right))
     } else if opened.is_some() {
@@ -470,7 +489,8 @@ fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
     }
     if app.filter.is_empty() {
         let (key, menu) = (keys::sign(Act::Filter), keys::sign(Act::Fields));
-        let words = if width < NARROW { format!("{key} types, {menu} chooses") } else { format!("press {key} to type, {menu} to choose what to show") };
+        let what = if app.view == View::Figures && app.opened.is_empty() { "the time" } else { "what to show" };
+        let words = if width < NARROW { format!("{key} types, {menu} chooses") } else { format!("press {key} to type, {menu} to choose {what}") };
         return vec![Line::from(vec![label, Span::styled(words, theme.quiet())])];
     }
     // Over the whole width, because a short list that hides something must not look complete.
@@ -510,7 +530,7 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
             _ if shown.found.is_some() => Some(shown.count(view).0),
             View::You | View::Agents | View::Work => Some(shown.count(view).0),
             View::Milestones => Some(shown.schedule().count()),
-            View::Order | View::Board | View::Sprint => None,
+            View::Order | View::Board | View::Figures | View::Sprint => None,
         }
     };
     // From all that is worth knowing to the least that says where one is.
@@ -547,21 +567,25 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
         }
         (Line::from(spans), places)
     };
-    (0..SMALL).map(line).find(|(line, _)| line.width() <= width).unwrap_or_else(|| strip(app, theme, width))
+    (0..SMALL).map(line).find(|(line, _)| line.width() <= width).unwrap_or_else(|| strip(app, theme, width, count(View::You)))
 }
 
-/// The chosen tab with as many of its neighbors as have room. The arrows say that there are others.
-fn strip(app: &App, theme: Theme, width: usize) -> Tabs {
+/// The chosen tab with as many of its neighbors as have room, first those before it, because what waits for somebody is the first of all. The
+/// arrows say that there are others.
+fn strip(app: &App, theme: Theme, width: usize, waiting: Option<usize>) -> Tabs {
     let tabs: Vec<View> = app.tabs().collect();
-    let words = |view: View| format!(" {} {} ", view as usize + 1, if view == View::You { "You" } else { name(view) });
+    let words = |view: View| match waiting {
+        Some(waiting) if view == View::You => format!(" 1 You {waiting} "),
+        _ => format!(" {} {} ", view as usize + 1, if view == View::You { "You" } else { name(view) }),
+    };
     let here = tabs.iter().position(|view| *view == app.view).unwrap_or_default();
     let (mut from, mut to) = (here, here + 1);
-    let fits = |from: usize, to: usize| tabs[from..to].iter().map(|view| Span::raw(words(*view)).width()).sum::<usize>() + 2 <= width;
+    let fits = |from: usize, to: usize| tabs[from..to].iter().map(|view| Span::raw(words(*view)).width()).sum::<usize>() + 3 <= width;
     loop {
-        if to < tabs.len() && fits(from, to + 1) {
-            to += 1;
-        } else if from > 0 && fits(from - 1, to) {
+        if from > 0 && fits(from - 1, to) {
             from -= 1;
+        } else if to < tabs.len() && fits(from, to + 1) {
+            to += 1;
         } else {
             break;
         }
@@ -575,6 +599,7 @@ fn strip(app: &App, theme: Theme, width: usize) -> Tabs {
         spans.push(if at == here { Span::styled(format!("[{}]", words.trim()), theme.tab()) } else { Span::raw(words) });
     }
     spans.push(Span::styled(if to < tabs.len() { "›" } else { " " }, theme.title()));
+    spans.extend((app.fetching || app.shown.is_none()).then(|| Span::styled("…", theme.quiet())));
     (Line::from(spans), places)
 }
 
@@ -586,6 +611,7 @@ fn name(view: View) -> &'static str {
         View::Milestones => "Milestones",
         View::Order => "Order",
         View::Board => "Board",
+        View::Figures => "Stats",
         View::Sprint => "Sprint",
     }
 }
@@ -621,17 +647,21 @@ fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Ac
     (lines, spots)
 }
 
-/// How many lines the footer has. The same for a list and an opened issue, so that nothing jumps between them.
+/// How many lines the footer has. The same for a list and an opened issue, so that nothing jumps between them. The list of times stands there
+/// only with the figures, where others have no place.
 fn feet(theme: Theme, area: Rect) -> usize {
     const ROOMY: u16 = 20;
     let most = if area.height < ROOMY { 1 } else { 2 };
-    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |_| true).0.len()).max().unwrap_or(1)
+    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |act| act != Act::Fields).0.len()).max().unwrap_or(1)
 }
 
 fn footer(app: &App, theme: Theme, width: usize, height: usize, has_keys: bool) -> Signs {
     // On a milestone the keys of an issue give way to its own.
     let on_milestone = matches!(app.subject(), Some(Item::Milestone(_)));
+    let on_figure = matches!(app.subject(), Some(Item::Figure(_)));
     let promised = |act| match act {
+        Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Edit if on_figure => false,
+        Act::Fields => app.view == View::Figures && app.opened.is_empty(),
         Act::Accept | Act::SendBack | Act::Answer => !on_milestone,
         Act::Only => on_milestone,
         Act::NextLink | Act::Open => app.place() != Place::Issue || !app.links().is_empty(),
@@ -788,6 +818,9 @@ fn subject(app: &App, shown: &Shown, theme: Theme, link: Option<usize>, width: u
     match app.subject() {
         None => Page::default(),
         Some(Item::Earlier) => Page::of(Line::styled(format!("{} lists all closed issues", keys::sign(Act::Open)), theme.quiet())),
+        Some(Item::Figure(place)) => {
+            figures_behind(shown, app.period, place).map_or_else(Page::default, |(title, issues)| page::figure(shown, &title, &issues, theme, link, width))
+        }
         Some(Item::Milestone(number)) => match shown.milestones.iter().find(|progress| progress.milestone.number == number) {
             Some(progress) => page::milestone(shown, progress, theme, link, width),
             None => Page::default(),

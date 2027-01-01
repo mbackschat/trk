@@ -3,6 +3,7 @@ use super::{App, Effect, Item, Shown};
 use crate::{
     tui::{
         decide::Dialog,
+        figures,
         keys::{Act, View, sign},
     },
     work::{By, Page, Progress, Row},
@@ -33,6 +34,10 @@ impl App {
     pub fn items(&self) -> Vec<(Item, usize)> {
         let issue = |row: &Row| Item::Issue(row.issue.number);
         let items: Vec<_> = match self.page() {
+            _ if self.view == View::Figures => {
+                let areas = self.shown.as_ref().map(|shown| figures::areas(shown, self.period)).unwrap_or_default();
+                areas.iter().flat_map(|area| &area.entries).filter_map(|entry| entry.item).collect()
+            }
             Some(_) => {
                 let earlier = self.shown.as_ref().and_then(|shown| shown.earlier(self.view)).map(|_| Item::Earlier);
                 self.rows().into_iter().map(issue).chain(earlier).collect()
@@ -115,6 +120,9 @@ impl App {
             Some(Item::Issue(number)) => {
                 let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
                 detail.iter().flat_map(|detail| &detail.relations).filter(|one| one.issue.is_some()).map(|one| one.number).collect()
+            }
+            Some(Item::Figure(place)) => {
+                self.shown.as_ref().and_then(|shown| figures::behind(shown, self.period, place)).map(|(_, issues)| issues).unwrap_or_default()
             }
             Some(Item::Earlier) | None => Vec::new(),
         }
