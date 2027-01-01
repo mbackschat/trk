@@ -6,8 +6,18 @@ use std::{collections::BTreeSet, fs};
 pub const TEXT: &str = include_str!("agent-instructions.md");
 
 /// The first 12 digits of each text that an earlier version printed. Whoever changes the text adds the digest of the one before.
-const EARLIER: [&str; 9] =
-    ["3e1aa639c48e", "ed763a5d911b", "a704689f86fe", "c5d5c459c1e3", "eeaba424dd64", "8b60cdef75eb", "ac0406d217bb", "1df04aed57c4", "a6c743db1159"];
+const EARLIER: [&str; 10] = [
+    "3e1aa639c48e",
+    "ed763a5d911b",
+    "a704689f86fe",
+    "c5d5c459c1e3",
+    "eeaba424dd64",
+    "8b60cdef75eb",
+    "ac0406d217bb",
+    "1df04aed57c4",
+    "a6c743db1159",
+    "b6610605450e",
+];
 
 fn digest(text: &str) -> String {
     Sha256::digest(text.trim_end()).iter().take(6).map(|byte| format!("{byte:02x}")).collect()
@@ -60,6 +70,6 @@ mod tests {
     /// If this fails, add the digest that is expected here to EARLIER, and then put the new one here.
     #[test]
     fn ai_03_an_earlier_text_stays_known() {
-        assert_eq!(digest(TEXT), "b6610605450e");
+        assert_eq!(digest(TEXT), "fdb0b6d08c15");
     }
 }

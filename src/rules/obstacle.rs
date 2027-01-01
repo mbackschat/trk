@@ -36,6 +36,20 @@ impl Obstacle {
         }
     }
 
+    /// What an issue would be that was not created. It has no number, so there is no command for it (CL-82).
+    pub(super) fn of_new(&self, tracker: &Tracker) -> String {
+        let names = |numbers: &[u64]| numbers.iter().map(|n| tracker.name(*n)).collect::<Vec<_>>().join(", ");
+        match self {
+            Self::PartOf(batch) => format!("part of batch {}", tracker.name(*batch)),
+            Self::NotPlanned(state) => format!("in {}", tracker.state_name(state)),
+            Self::Assigned(other) => format!("assigned to {other}"),
+            Self::Blocked(by) | Self::PartBlocked { by, .. } => format!("blocked by {}", names(by)),
+            Self::HasParts(_) => "only the parent of its sub-issues".into(),
+            Self::Held { member, .. } => format!("held by {member}"),
+            Self::Question(_) => "waiting for an answer".into(),
+        }
+    }
+
     /// The words of the commands. Longer lists than `limit` are only counted.
     pub fn text(&self, tracker: &Tracker, number: u64, limit: usize) -> String {
         let name = tracker.name(number);

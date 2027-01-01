@@ -21,7 +21,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         "new batch draft",
         &[
             ("Texts", "title description description-file criterion"),
-            ("State and people", "state priority assignee lead label"),
+            ("State and people", "state claim priority assignee lead label"),
             ("Planning", "estimate due every milestone project sprint before after within"),
             ("Other issues", "parent children blocks blocked-by relates"),
             ("Links and files", "link attach"),

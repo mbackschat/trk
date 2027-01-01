@@ -207,7 +207,7 @@ pub fn claim_all(view: &dyn View, context: &Context, claims: &[(u64, String)], q
     })
 }
 
-fn take(work: &mut Work, number: u64, run: &str, deadline: Option<Time>, scope: &LabelScope) -> super::Rule<()> {
+pub(super) fn take(work: &mut Work, number: u64, run: &str, deadline: Option<Time>, scope: &LabelScope) -> super::Rule<()> {
     check_deadline(deadline)?;
     let context = work.context;
     work.tracker.members.insert(context.member.clone());

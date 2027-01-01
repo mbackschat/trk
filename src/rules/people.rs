@@ -134,62 +134,104 @@ pub fn create(view: &dyn View, context: &Context, new: &New) -> Result<Decision<
 /// A lost reply can only be retried if the first creation is known or none of the stored issues can conceal it.
 pub fn create_from_attempt(view: &dyn View, context: &Context, new: &New, repeated: bool) -> Result<Decision<Issue>> {
     decide(view, context, |work| {
-        if !super::new_id(&new.id) {
-            return refuse("a new issue needs a canonical, non-nil UUID");
-        }
-        if let Some(number) = work.with_id(&new.id)? {
-            return Ok(work.issue(number)?.clone());
-        }
-        if repeated && !view.identities_complete(&work.tracker)? {
-            let (cause, remedy) = super::uncertain_identity(view, &work.tracker)?;
-            return refuse(format!("{cause} may be the result of this command. {remedy} before trying again"));
-        }
-        // Before the new issue exists: a wrong number may be the one it is going to get.
-        let edit = &new.edit;
-        for other in
-            [&new.children, &edit.blocked_by, &edit.blocks, &edit.relates].into_iter().flatten().chain(edit.parent.iter().flatten()).chain(&edit.duplicate_of)
-        {
-            work.issue(*other)?;
-        }
-        for (_, other) in &edit.names {
-            work.issue(*other)?;
-        }
-        let mut edit = edit.clone();
-        let place = edit.place.take();
-        let filled = super::templates::fill_one(work, &mut edit)?;
-        let issue = Issue { id: new.id.clone(), title: title(&new.title)?, state: work.tracker.first_state(context), batch: new.batch, ..Issue::default() };
-        let number = work.add(issue)?;
-        if let Some(source) = new.from {
-            super::discussion::became(work, source, number)?;
-        }
-        for child in &new.children {
-            if new.batch && !work.issue(*child)?.is_open() {
-                return refuse(format!("{} is closed, so it cannot join a batch. Leave it out", work.name(*child)));
-            }
-            if let Some(batch) = work.batch_of(*child)? {
-                return refuse(format!("{0} is already in batch {1}. Take it out with trk set {0} --parent none", work.name(*child), work.name(batch)));
-            }
-            work.issue(*child)?.move_under(Some(number));
-        }
-        apply(work, number, &edit)?;
-        if !new.children.is_empty() {
-            work.check(number)?;
-        }
-        inherit(work, number, &edit)?;
-        // Last, because the priority can come from the parent.
-        if let Some(place) = &place {
-            super::places::put(work, number, place)?;
-        }
-        if new.batch {
-            gather(work, number, &edit, &new.children)?;
-        }
-        super::templates::complete(work, number, filled)?;
-        super::states::arrive(work, number, None)?;
-        if let Some(every) = &new.every {
-            super::repeats::begin(work, number, every, None)?;
-        }
+        let number = match known(work, new)? {
+            Some(number) => number,
+            None => add(work, view, context, new, repeated)?,
+        };
         Ok(work.issue(number)?.clone())
     })
+}
+
+/// Creates an issue that its creator begins at once, or nothing. The run has the ID of the issue, so a repetition finds both (CL-82).
+pub fn create_and_claim(view: &dyn View, context: &Context, new: &New, repeated: bool, queue: Option<&super::Queue>) -> Result<Decision<Issue>> {
+    decide(view, context, |work| {
+        if let Some(number) = known(work, new)? {
+            return Ok(work.issue(number)?.clone());
+        }
+        let begins = work.tracker.first_state(context);
+        let number = add(work, view, context, new, repeated)?;
+        let state = work.issue(number)?.state.clone();
+        // Whoever names another state does not get round the person who decides first.
+        if let Some(queue) = [begins, state.clone()].iter().find(|state| work.tracker.is_queue(state)) {
+            let name = work.tracker.state_name(queue);
+            return refuse(format!("nothing was created. Your issues begin in {name}, where a person decides first. Create it without --claim"));
+        }
+        if new.edit.state.is_none() && state == state::BACKLOG {
+            work.move_to(number, state::TODO)?;
+        }
+        let outside = match queue {
+            Some(queue) if queue.scope.resolve(&work.tracker)?.outside(work, number)?.is_some() => Some(format!("outside the queue \"{}\"", queue.name)),
+            _ => None,
+        };
+        let why = match outside {
+            None => super::agent::obstacle(work, number)?.map(|found| found.of_new(&work.tracker)),
+            outside => outside,
+        };
+        if let Some(why) = why {
+            return refuse(format!("nothing was created. It would be {why}, so it cannot be claimed. Create it without --claim"));
+        }
+        super::agent::take(work, number, &new.id, None, &super::LabelScope::default())?;
+        Ok(work.issue(number)?.clone())
+    })
+}
+
+fn known(work: &mut Work, new: &New) -> Rule<Option<u64>> {
+    if !super::new_id(&new.id) {
+        return refuse("a new issue needs a canonical, non-nil UUID");
+    }
+    work.with_id(&new.id)
+}
+
+fn add(work: &mut Work, view: &dyn View, context: &Context, new: &New, repeated: bool) -> Rule<u64> {
+    if repeated && !view.identities_complete(&work.tracker)? {
+        let (cause, remedy) = super::uncertain_identity(view, &work.tracker)?;
+        return refuse(format!("{cause} may be the result of this command. {remedy} before trying again"));
+    }
+    // Before the new issue exists: a wrong number may be the one it is going to get.
+    let edit = &new.edit;
+    for other in
+        [&new.children, &edit.blocked_by, &edit.blocks, &edit.relates].into_iter().flatten().chain(edit.parent.iter().flatten()).chain(&edit.duplicate_of)
+    {
+        work.issue(*other)?;
+    }
+    for (_, other) in &edit.names {
+        work.issue(*other)?;
+    }
+    let mut edit = edit.clone();
+    let place = edit.place.take();
+    let filled = super::templates::fill_one(work, &mut edit)?;
+    let issue = Issue { id: new.id.clone(), title: title(&new.title)?, state: work.tracker.first_state(context), batch: new.batch, ..Issue::default() };
+    let number = work.add(issue)?;
+    if let Some(source) = new.from {
+        super::discussion::became(work, source, number)?;
+    }
+    for child in &new.children {
+        if new.batch && !work.issue(*child)?.is_open() {
+            return refuse(format!("{} is closed, so it cannot join a batch. Leave it out", work.name(*child)));
+        }
+        if let Some(batch) = work.batch_of(*child)? {
+            return refuse(format!("{0} is already in batch {1}. Take it out with trk set {0} --parent none", work.name(*child), work.name(batch)));
+        }
+        work.issue(*child)?.move_under(Some(number));
+    }
+    apply(work, number, &edit)?;
+    if !new.children.is_empty() {
+        work.check(number)?;
+    }
+    inherit(work, number, &edit)?;
+    // Last, because the priority can come from the parent.
+    if let Some(place) = &place {
+        super::places::put(work, number, place)?;
+    }
+    if new.batch {
+        gather(work, number, &edit, &new.children)?;
+    }
+    super::templates::complete(work, number, filled)?;
+    super::states::arrive(work, number, None)?;
+    if let Some(every) = &new.every {
+        super::repeats::begin(work, number, every, None)?;
+    }
+    Ok(number)
 }
 
 pub(super) fn inherit(work: &mut Work, number: u64, edit: &Edit) -> Rule<()> {

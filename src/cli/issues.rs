@@ -254,6 +254,9 @@ pub struct Create {
     /// Save it only for yourself, on this computer. See trk draft
     #[arg(long, conflicts_with_all = ["children", "from_comment", "every"])]
     pub(super) draft: bool,
+    /// Begin it at once: plan and claim it in the same push. Creates nothing if it cannot be claimed
+    #[arg(long, conflicts_with_all = ["draft", "children"])]
+    claim: bool,
     #[command(flatten)]
     pub(super) fields: Fields,
 }
@@ -1572,8 +1575,9 @@ impl Create {
         let more = !(self.fields.attach.is_empty() && self.fields.blocks.is_empty() && self.children.is_empty())
             || self.from_comment.is_some()
             || self.every.is_some()
+            || self.claim
             || placed;
-        let without = if more { ". --attach, --blocks, --children, --from-comment, --every, --before and --after are not in it" } else { "" };
+        let without = if more { ". --attach, --blocks, --children, --from-comment, --every, --claim, --before and --after are not in it" } else { "" };
         (without, plain.row(member).ok())
     }
 
@@ -1770,8 +1774,22 @@ fn publish(s: &mut Session, args: Create) -> Result<String, Exit> {
     for child in &children {
         before.extend(s.known(*child)?.and_then(|issue| Some((*child, issue.parent?))));
     }
-    let (issue, attempt) = store_new(s, New { title: args.title, edit, from, every: args.every, children: children.clone(), ..New::default() })?;
-    let mut text = created(s, &issue)?;
+    // A template or a file brings texts that the agent has not seen.
+    let unseen = edit.template.is_some() || !edit.files.add.is_empty();
+    let new = New { title: args.title, edit, from, every: args.every, children: children.clone(), ..New::default() };
+    let (issue, attempt) = store_new(s, new, args.claim)?;
+    let mut shown = Vec::new();
+    let claimed = issue.run().is_some_and(|run| args.claim && run.id == attempt.id);
+    let mut held = claimed.then(|| Held { run: attempt.id.clone(), issue: issue.number, session: project::session(), seen: BTreeMap::new() });
+    if let Some(held) = &held {
+        s.pending.hold(held)?;
+        forget_ended(s, &held.run)?;
+    }
+    let mut text = if claimed && unseen {
+        claim_reply(s, &Claimed { issue: issue.clone(), children: Vec::new() }, &mut shown)?.0
+    } else {
+        created(s, &issue)? + &if claimed { common(s, &s.tracker()?, &issue, &mut shown)? } else { String::new() }
+    };
     text += &within.map(|within| in_order(s, std::slice::from_ref(&issue), within)).transpose()?.unwrap_or_default();
     if !children.is_empty() {
         let names = |numbers: &[u64]| numbers.iter().map(|n| s.issue_name(*n)).collect::<Vec<_>>().join(", ");
@@ -1785,7 +1803,7 @@ fn publish(s: &mut Session, args: Create) -> Result<String, Exit> {
     text += &sub_issues(s, &made);
     text += &resembles(s, &issue)?;
     // AI-02. Only an agent forgets it all the time, and only what is planned can be claimed before somebody has noticed.
-    let planned = s.tracker()?.state(&issue.state).is_some_and(|state| state.category == Category::Unstarted);
+    let planned = claimed || s.tracker()?.state(&issue.state).is_some_and(|state| state.category == Category::Unstarted);
     if planned && s.context.agent.is_some() && issue.criteria.is_empty() && children.is_empty() && made.is_empty() {
         let id = issue.number;
         text += &format!("No \"done when\" point yet. Say what can be checked, without this conversation: trk set {id} --criterion \"...\"\n");
@@ -1796,7 +1814,16 @@ fn publish(s: &mut Session, args: Create) -> Result<String, Exit> {
     {
         text += &format!("not in the queue \"{}\"\n", queue.name);
     }
-    let reply = s.present(&text, Vec::new(), Some(attempt))?;
+    let reply = match &mut held {
+        None => s.present(&text, shown, Some(attempt))?,
+        Some(held) => {
+            if s.deliver(&text, &shown)? {
+                s.seen(held, BTreeMap::from([(issue.number, issue.comments.len())]))?;
+                attempt.done();
+            }
+            String::new()
+        }
+    };
     s.advise("new", 1, "3 issues one by one. Create the rest with one call and one push: trk create-many - (trk guide plans)");
     Ok(reply)
 }
@@ -1826,7 +1853,7 @@ pub(super) fn sub_issues(s: &Session, made: &[Issue]) -> String {
 pub fn batch(args: Batch) -> Result<String, Exit> {
     let mut s = Session::open()?;
     let (edit, children) = (args.fields.read(&s)?, s.numbers(&args.ids)?);
-    let (issue, attempt) = store_new(&mut s, New { title: args.title, edit, children, batch: true, ..New::default() })?;
+    let (issue, attempt) = store_new(&mut s, New { title: args.title, edit, children, batch: true, ..New::default() }, false)?;
     let size = s.children(issue.number)?.iter().filter(|i| i.is_open()).count();
     let mut out = format!("{}batch of {size}", new_line(&s, &issue, !issue.labels.is_empty())?);
     if size > LARGE_BATCH {
@@ -1873,13 +1900,20 @@ pub fn new_line(s: &Session, issue: &Issue, changed: bool) -> Result<String, Exi
     Ok(show::line(&tracker, issue) + "\n" + &super::labels::confirmation(&tracker, issue, changed))
 }
 
-fn store_new(s: &mut Session, mut new: New) -> Result<(Issue, Attempt), Exit> {
-    let attempt = s.attempt(&intent::create(&new, &s.context.by()))?;
+fn store_new(s: &mut Session, mut new: New, claim: bool) -> Result<(Issue, Attempt), Exit> {
+    let by = s.context.by();
+    let attempt = s.attempt(&if claim { intent::create_and_claim(&new, &by, project::session().as_deref()) } else { intent::create(&new, &by) })?;
+    let queue = if claim { s.queue(false)? } else { None };
     new.id.clone_from(&attempt.id);
     let key = s.entry.key.clone();
     let result = s.confirm(
         &uuid::Uuid::new_v4().to_string(),
-        |copy, context| rules::create_from_attempt(copy, context, &new, attempt.repeated),
+        |copy, context| {
+            if claim {
+                return rules::create_and_claim(copy, context, &new, attempt.repeated, queue.as_ref());
+            }
+            rules::create_from_attempt(copy, context, &new, attempt.repeated)
+        },
         |i| format!("{key}-{} created", i.number),
     );
     let (issue, attempt) = attempt.settle(result)?;

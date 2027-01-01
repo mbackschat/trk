@@ -98,8 +98,8 @@ pub fn undo(numbers: &[u64], only: Option<Moment>, by: &str) -> AttemptKey {
     AttemptKey::v1(by, only.map_or_else(|| json!(["undo", numbers]), |only| json!(["undo", numbers, only])), None)
 }
 
-pub fn create(new: &New, by: &str) -> AttemptKey {
-    let New { id: _, title, children, batch, from, every, edit } = new;
+/// What a new issue gets, apart from its title and sub-issues.
+fn wishes(New { id: _, title: _, children: _, batch: _, from, every, edit }: &New) -> (Value, String) {
     let (mut changes, old) = fields(edit);
     if let Some(source) = from {
         changes["from_comment"] = json!(source);
@@ -107,6 +107,17 @@ pub fn create(new: &New, by: &str) -> AttemptKey {
     if let Some(every) = every {
         changes["every"] = json!(every);
     }
+    (changes, old)
+}
+
+/// The claim belongs to one session, so the same words of another one are another wish.
+pub fn create_and_claim(new: &New, by: &str, session: Option<&str>) -> AttemptKey {
+    AttemptKey::v1(by, json!(["new-claim", new.title, wishes(new).0, session]), None)
+}
+
+pub fn create(new: &New, by: &str) -> AttemptKey {
+    let (changes, old) = wishes(new);
+    let New { title, children, batch, .. } = new;
     let command = if *batch { "batch" } else { "new" };
     let legacy = format!("New {{ id: \"\", title: {title:?}, children: {children:?}, batch: {batch}, edit: {old} }} {by}");
     AttemptKey::v1(by, json!([command, title, children, changes]), Some(&legacy))

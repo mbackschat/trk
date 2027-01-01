@@ -73,7 +73,7 @@ All planned work is in `trk` under the key `TRK`. Use the installed `trk` for is
 For this project also:
 
 - `trk milestone` lists the milestones, `trk milestone 2` shows one with its proof. Create planned issues only for the current milestone.
-- Turn each request of the owner into an issue, or a "done when" point of one, before you work on it, several in one call. A session can end at any time, and the owner sees what became of it.
+- Turn each request of the owner into an issue, or a "done when" point of one, before you work on it, several in one call, and one that you begin at once with `trk new "title" --claim`. A session can end at any time, and the owner sees what became of it.
 - Give every open check or known fault an issue or a "done when" point as soon as it is found. This needs no approval: `trk new "title" --state todo …`.
 - Finished work waits in Review for the owner, who accepts it with `trk set ID --state done`. If the owner has asked for work without waiting, do that yourself once every point is met and checked, for several issues with their evidence in one [`trk set-many`](docs/specs/edits.md#different-edits-in-one-request).
 - After `trk stuck`, continue with other work. `trk ls --state needs-attention` lists what waits for the owner.

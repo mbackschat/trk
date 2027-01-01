@@ -3208,3 +3208,69 @@ fn bu_48_one_call_creates_an_issue_with_all_its_points_and_prerequisites() {
     desk.ok(&["set", "2", "--criterion", "Test covers both", "--criterion", "Documented"]);
     assert!(desk.ok(&["show", "2"]).contains("[ ]3 Test covers both  [ ]4 Documented"));
 }
+
+/// Whoever is asked for work now needed `trk new` and `trk next`, two calls and two pushes (evaluation of 0.2.0, 2027-01-01).
+#[test]
+fn cl_82_bu_81_an_issue_is_created_and_claimed_in_one_change() {
+    let (_world, desk) = World::new("sqlite");
+    desk.at(desk.folder.clone(), desk.home.clone()).person().ok(&["points", "--add", "Tests pass"]);
+    let (_, reply) = desk.run(&["new", "Refund", "--claim", "--description", "Discounts", "--criterion", "EUR", "--criterion", "USD"]);
+    // What the agent has just written is not repeated, and what it cannot know is said.
+    assert!(reply.starts_with("PAY-1 In Progress anna  Refund\n") && reply.contains("2 \"done when\" points") && reply.contains("P1 Tests pass"), "{reply}");
+    assert!(!reply.contains("EUR") && !reply.contains("Discounts") && reply.len() <= 130, "{} {reply}", reply.len());
+    let issue: Value = serde_json::from_str(&desk.ok(&["show", "1", "--json", "state,runs,history"])).unwrap();
+    assert_eq!((issue["state"].as_str(), issue["runs"].as_array().map(Vec::len)), (Some("In Progress"), Some(1)), "{issue}");
+    assert_eq!(desk.ok(&["finish", "1", "Done", "--met", "1,2,P1"]).lines().next(), Some("PAY-1 Review"));
+    // The same with --state todo, which the instructions have shown until now.
+    assert!(desk.ok(&["new", "Export", "--state", "todo", "--claim", "--criterion", "CSV"]).starts_with("PAY-2 In Progress"));
+    assert!(desk.ok(&["new", "No point", "--claim"]).contains("No \"done when\" point yet"));
+    // What a template brings has to be read before it can be confirmed.
+    std::fs::write(desk.folder.join("bug.json"), r#"{"issue":{"description":"Say what happens","criteria":["A test fails without the fix"]}}"#).unwrap();
+    desk.at(desk.folder.clone(), desk.home.clone()).person().ok(&["template", "bug", "--define", "bug.json"]);
+    let reply = desk.ok(&["new", "Crash", "--claim", "--template", "bug"]);
+    assert!(reply.contains("In Progress") && reply.contains("Say what happens") && reply.contains("[ ]1 A test fails without the fix"), "{reply}");
+    desk.ok(&["doctor"]);
+}
+
+#[test]
+fn cl_82_what_cannot_be_claimed_is_not_created_either() {
+    let (_world, desk) = World::new("sqlite");
+    let person = desk.at(desk.folder.clone(), desk.home.clone()).person();
+    person.ok(&["settings", "--add-member", "ben"]);
+    desk.ok(&["new", "First", "--state", "todo"]);
+    for (options, reason) in
+        [(&["--blocked-by", "1"][..], "blocked by PAY-1"), (&["--assignee", "ben"], "assigned to ben"), (&["--state", "backlog"], "in Backlog")]
+    {
+        let words: Vec<&str> = ["new", "Second", "--claim"].iter().chain(options).copied().collect();
+        // No advice with the number of an issue that does not exist.
+        let (code, reply) = desk.run(&words);
+        assert!(code == 1 && reply.contains(reason) && reply.contains("nothing was created") && !reply.contains("PAY-2"), "{reply}");
+    }
+    desk.fails(2, &["new", "Second", "--claim", "--draft"], &["--draft"]);
+    desk.fails(2, &["new", "Second", "--claim", "--children", "1"], &["--children"]);
+    // Where somebody decides first what agents find, no option goes round that.
+    person.ok(&["state", "Triage", "--category", "backlog", "--next", "person", "--first-for", "agents"]);
+    for state in [&[][..], &["--state", "todo"]] {
+        let words: Vec<&str> = ["new", "Second", "--claim"].iter().chain(state).copied().collect();
+        desk.fails(1, &words, &["nothing was created", "Triage", "without --claim"]);
+    }
+    assert_eq!(serde_json::from_str::<Value>(&desk.ok(&["ls", "--all", "--json", "number"])).unwrap(), serde_json::json!([{"number": 1}]));
+    assert!(person.ok(&["new", "By hand", "--claim"]).starts_with("PAY-2 In Progress"));
+}
+
+#[test]
+fn cl_82_a_lost_reply_neither_creates_nor_claims_twice() {
+    let (_world, desk) = World::new("sqlite");
+    let words = ["new", "Refund", "--claim", "--criterion", "EUR"];
+    // Nobody reads the reply, so the command does not know that it has arrived.
+    for _ in 0..2 {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        desk.command(&words).stdout(writer).status().unwrap();
+    }
+    assert!(desk.ok(&words).starts_with("PAY-1 In Progress anna  Refund"));
+    let rows: Value = serde_json::from_str(&desk.ok(&["ls", "--all", "--json", "number,runs"])).unwrap();
+    assert_eq!((rows.as_array().unwrap().len(), rows[0]["runs"].as_array().unwrap().len()), (1, 1), "{rows}");
+    // Once it has arrived, the same words are a new wish.
+    assert!(desk.ok(&words).starts_with("PAY-2 In Progress"));
+}

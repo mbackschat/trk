@@ -81,8 +81,8 @@ pub use overlap::{Overlap, Unmerged, begun, overlaps};
 pub(crate) use overlay::Overlay;
 pub use overview::{Availability, Impact, availability, impact};
 pub use people::{
-    Description, Edit, New, Points, answer, close, comment, create, create_from_attempt, edit, edit_all, find, ready, ready_matching, release,
-    set_finish_state, state_key, waiting, without_effect,
+    Description, Edit, New, Points, answer, close, comment, create, create_and_claim, create_from_attempt, edit, edit_all, find, ready, ready_matching,
+    release, set_finish_state, state_key, waiting, without_effect,
 };
 pub use people::{PRIORITIES, priority};
 pub use places::{Move, Place, Places, Side, Within, placed};
