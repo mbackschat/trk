@@ -9,7 +9,7 @@ use crate::{
     project,
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Shared, Standing},
-    tui::{self, Delivery, Evidence, Known, Order, Shown, Source, Theme, Undoable},
+    tui::{self, Delivery, Evidence, Known, Order, Sections, Shown, Source, Theme, Undoable},
     work::{Commit, Desk, Detail, Split},
 };
 use std::{collections::BTreeSet, time::Duration};
@@ -194,6 +194,8 @@ impl Commands {
                 sprints: desk.issues(Issue::is_open, Split::Sprint)?,
                 fits: desk.issues(fits, Split::State)?,
                 found: None,
+                by: Sections::default(),
+                sectioned: None,
                 rank: chosen.iter().enumerate().filter(|_| is_sorted).map(|(place, number)| (*number, place)).collect(),
                 words,
                 figures: desk.figures(),
@@ -214,6 +216,9 @@ impl Commands {
                         open: issue.is_open(),
                         state: issue.state.clone(),
                         parent: issue.parent,
+                        milestone: issue.milestone,
+                        labels: issue.labels.clone(),
+                        assignee: issue.assignee.clone(),
                     })
                     .collect(),
                 collected,

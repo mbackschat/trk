@@ -36,6 +36,12 @@ pub enum By {
     State(String),
     Sprint(Option<u64>),
     Priority(u8),
+    /// None is what belongs to none.
+    Milestone(Option<u64>),
+    /// By its key.
+    Label(Option<String>),
+    Assignee(Option<String>),
+    Parent(Option<u64>),
     /// Closed a short time ago.
     Closed,
 }

@@ -67,7 +67,7 @@
 <path d="M1026.2 154.0V173.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 173.0V192.0" stroke="#56d4dd" fill="none"/>
 <path d="M262.8 175.4H285.8M250.2 180.1H260.6M225.0 184.9H248.0M208.2 189.6H222.8" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M405.6 175.4H500.0M393.0 180.1H500.0M363.6 184.9H500.0M355.2 189.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M405.6 175.4H500.0M393.0 180.1H500.0M376.2 184.9H500.0M355.2 189.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 173.0V192.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 173.0V192.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="187.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -137,7 +137,7 @@
 <path d="M1026.2 306.0V325.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 325.0V344.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="339.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">33</text>
-<path d="M279.6 332.1H302.6M330.0 332.1H353.0M376.2 332.1H382.4M422.4 332.1H424.4M220.8 336.9H235.4M258.6 336.9H403.4M409.8 336.9H428.6M174.6 341.6H432.8" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M279.6 332.1H302.6M330.0 332.1H357.2M372.0 332.1H382.4M422.4 332.1H424.4M220.8 336.9H235.4M258.6 336.9H403.4M409.8 336.9H428.6M174.6 341.6H432.8" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M443.4 341.6H458.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 325.0V344.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 325.0V344.0" stroke="#3d444d" fill="none"/>
@@ -351,7 +351,7 @@
 <path d="M509.6 771.5Q513.8 771.5 513.8 762.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 762.0V781.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="776.0" fill="#7d8590" textLength="411.6" lengthAdjust="spacingAndGlyphs">Wed · · · · · · · · · · · · · · · · · · · · · · ·</text>
-<text x="963.2" y="776.0" fill="#56d4dd" textLength="42.0" lengthAdjust="spacingAndGlyphs">░ ▒ ▓</text>
+<text x="963.2" y="776.0" fill="#56d4dd" textLength="42.0" lengthAdjust="spacingAndGlyphs">░ ▒ █</text>
 <path d="M1026.2 762.0V781.0" stroke="#3d444d" fill="none"/>
 <text x="22.4" y="795.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">n</text>
 <text x="39.2" y="795.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">new issue</text>

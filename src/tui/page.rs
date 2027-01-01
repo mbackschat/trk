@@ -290,8 +290,9 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
 }
 
 /// The issues that a figure counts.
-pub fn figure(shown: &Shown, title: &str, issues: &[u64], theme: Theme, link: Option<usize>, width: usize) -> Page {
-    let mut page = Page { title: vec![Span::styled("Figure", theme.heading())], name: title.to_owned(), ..Page::default() };
+/// Several issues under a name: what a figure counts, or a folded section.
+pub fn several(shown: &Shown, kind: &str, title: &str, issues: &[u64], theme: Theme, link: Option<usize>, width: usize) -> Page {
+    let mut page = Page { title: vec![Span::styled(kind.to_owned(), theme.heading())], name: title.to_owned(), ..Page::default() };
     page.say(title, theme.title(), width);
     page.say(&if issues.len() == 1 { "1 issue".into() } else { format!("{} issues", issues.len()) }, theme.quiet(), width);
     page.lines.push(Line::default());

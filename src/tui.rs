@@ -15,7 +15,7 @@ mod row;
 mod table;
 mod worker;
 
-pub use app::{App, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Shown, Spot, Tone, Undoable};
+pub use app::{App, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, values, with};
 use crossterm::{

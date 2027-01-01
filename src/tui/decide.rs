@@ -1,7 +1,7 @@
 //! What a person decides with a few keys, as entries of one request (`docs/specs/edits.md`), and the words for it. What is allowed is said by the
 //! rules: before in [`Row::can`](crate::work::Row), and in the end when it is stored.
 use super::{
-    app::{Field, KeyLine, Part},
+    app::{Field, KeyLine, Part, Sections},
     keys::{Act, sign},
 };
 use crate::{
@@ -98,6 +98,8 @@ pub enum Pick {
     Value(Field),
     /// The time that the figures are about.
     Period,
+    /// What the list of the work is sectioned by.
+    Sections,
     /// A field of a new issue.
     New(Part),
     /// What becomes of a milestone.
@@ -149,6 +151,7 @@ pub enum Means {
     /// None is all.
     Value(Field, Option<String>),
     Period(usize),
+    Sections(Sections),
     Copy(String),
 }
 
@@ -215,6 +218,7 @@ impl Pick {
             Self::State => format!("Where does {name} go?"),
             Self::Same => format!("Which issue is the same as {name}?"),
             Self::Period => "Which time?".into(),
+            Self::Sections => "List the work by".into(),
             Self::Priority => format!("How urgent is {name}?"),
             Self::Milestone => format!("Where does {name} belong?"),
             Self::Sprint => format!("In which sprint is {name}?"),
@@ -477,7 +481,15 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         Means::Sprint(wanted) => (Matter::Sprint, bound(json!({"sprint": sprint_name(*wanted)}), json!({"sprint": sprint_name(sprint)}))),
         Means::Owner(now) if *now == issue.assignee => (Matter::Owner, nothing),
         Means::Owner(now) => (Matter::Owner, bound(json!({"assignee": owner(now)}), json!({"assignee": owner(&issue.assignee)}))),
-        Means::Later | Means::Same | Means::Closed(_) | Means::Archived | Means::Field(_) | Means::Value(..) | Means::Period(_) | Means::Copy(_) => {
+        Means::Later
+        | Means::Same
+        | Means::Closed(_)
+        | Means::Archived
+        | Means::Field(_)
+        | Means::Value(..)
+        | Means::Period(_)
+        | Means::Sections(_)
+        | Means::Copy(_) => {
             return None;
         }
     })

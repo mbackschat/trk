@@ -89,6 +89,10 @@ pub enum Act {
     TakeBack,
     SendNow,
     Hold,
+    /// What the list of the work is sectioned by.
+    Sections,
+    Fold,
+    FoldAll,
     Commands,
     Confirm,
     Enter,
@@ -339,6 +343,9 @@ pub const KEYS: &[Binding] = &[
     // Not in the footer, because the line above it names it.
     key!(PAGES, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
     key!(PAGES, Act::Fields, "f", "choose what to show", true, (KeyCode::Char('f'), NONE)),
+    key!(LISTS, Act::Sections, "g", "list the work by milestone, label, assignee or parent", false, (KeyCode::Char('g'), NONE)),
+    key!(LISTS, Act::Fold, "z", "fold this section, or open it", false, (KeyCode::Char('z'), NONE)),
+    key!(LISTS, Act::FoldAll, "Z", "fold all sections, or open them", false, (KeyCode::Char('Z'), KeyModifiers::SHIFT), (KeyCode::Char('Z'), NONE)),
     key!(PAGES, Act::Only, "v", "view only its milestone", true, (KeyCode::Char('v'), NONE)),
     key!(PAGES, Act::Edit, "e", "edit its text", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),

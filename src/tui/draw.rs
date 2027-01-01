@@ -21,7 +21,7 @@ use crate::{
 };
 use boxes::{asked, field};
 
-use lists::{board, glance, list};
+use lists::{board, glance, list, section};
 pub use lists::{due, held, standing};
 pub use look::{Stage, Theme, pie};
 use look::{padded, pane, pulse};
@@ -105,7 +105,14 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         app.spot(Rect { x, width: width.saturating_sub(1), ..bar }, Spot::Menu(*field));
         x += width;
     }
-    frame.render_widget(Paragraph::new(menus.iter().flat_map(|(_, spans)| spans.clone()).collect::<Line>()), bar);
+    // It chooses nothing and stands only where there are sections.
+    let section = if menus.is_empty() || app.view != View::Work { Vec::new() } else { menu("List by", app.by.name().to_lowercase(), Style::new(), theme) };
+    let wide = section.iter().map(Span::width).sum::<usize>() as u16;
+    let section = if x + wide > bar.right() { Vec::new() } else { section };
+    if !section.is_empty() {
+        app.spot(Rect { x, width: wide - 1, ..bar }, Spot::Key(Act::Sections));
+    }
+    frame.render_widget(Paragraph::new(menus.iter().flat_map(|(_, spans)| spans.clone()).chain(section.clone()).collect::<Line>()), bar);
     (app.height, app.width) = (body.height.into(), usize::from(area.width).saturating_sub(if boxed { 4 } else { 0 }));
     if !boxed {
         frame.render_widget(Paragraph::new("─".repeat(area.width.into())).style(theme.quiet()), lower);
@@ -122,7 +129,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         dim(frame, &[bar, search, foot]);
         // Below the name that it belongs to, as a menu opens everywhere.
         let before = menus.iter().take_while(|(one, _)| Some(*one) != field).flat_map(|(_, spans)| spans).map(Span::width).sum::<usize>();
-        let before = if field.is_some_and(|field| menus.iter().any(|(one, _)| *one == field)) { before as u16 } else { 0 };
+        let is_section = matches!(app.dialog, Some(Dialog::Choose { what: Pick::Sections, .. })) && !section.is_empty();
+        let before = if is_section || field.is_some_and(|field| menus.iter().any(|(one, _)| *one == field)) { before as u16 } else { 0 };
         popover(frame, app, theme, middle, Stands::Below(before), floats);
     } else if boxed {
         let (left, right) = behind(frame, app, theme, middle, boxed, false);
@@ -186,7 +194,7 @@ fn dim(frame: &mut Frame, except: &[Rect]) {
 /// The menu of the search that is open, and for which field. None inside if it is the one with all fields.
 fn choosing(app: &App) -> Option<Option<Field>> {
     match app.dialog.as_ref().filter(|_| app.over.is_none())? {
-        Dialog::Choose { what: Pick::Field | Pick::Period, .. } => Some(None),
+        Dialog::Choose { what: Pick::Field | Pick::Period | Pick::Sections, .. } => Some(None),
         Dialog::Choose { what: Pick::Value(field), .. } | Dialog::Check { what: Ticks::Shown(field), .. } => Some(Some(*field)),
         _ => None,
     }
@@ -322,7 +330,11 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     let area = if app.view == View::You && shown.found.is_none() && has_room && (boxed || opened.is_none()) {
         let [line, rest] = Layout::vertical([Constraint::Length(if boxed { 3 } else { 1 }), Constraint::Min(1)]).areas(area);
         let inside = if boxed { pane(frame, theme, line, vec![Span::styled("Project", theme.heading())], false, true) } else { line };
-        frame.render_widget(Paragraph::new(pulse(shown, theme, inside.width.into())), inside);
+        let (words, places) = pulse(shown, theme, inside.width.into());
+        frame.render_widget(Paragraph::new(words), inside);
+        for (from, width, spot) in places {
+            app.spot(Rect { x: inside.x + from, width, height: 1, ..inside }, spot);
+        }
         rest
     } else {
         area
@@ -338,7 +350,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     if let Some(mut left) = left {
         let edges = if boxed { 2 } else { 1 };
         // One for the air beside the lines of its frame, which the sign of the chosen row has on the other side.
-        let lines = list(app, shown, theme, usize::from(left.width).saturating_sub(if boxed { 3 } else { 0 }));
+        let (lines, heads) = list(app, shown, theme, usize::from(left.width).saturating_sub(if boxed { 3 } else { 0 }));
         // What the list leaves free shows what the others do and have done.
         let glance = if app.view == View::You && shown.found.is_none() { glance(shown, theme, usize::from(left.width).saturating_sub(4)) } else { Vec::new() };
         let mut free = usize::from(left.height).saturating_sub(lines.len().max(1) + edges);
@@ -359,10 +371,10 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
             }
         }
         left = places[0];
-        let inside = pane(frame, theme, left, look::title(app.view, theme), opened.is_none() && active, boxed);
+        let inside = pane(frame, theme, left, look::title(app, theme), opened.is_none() && active, boxed);
         let style = if opened.is_some() { theme.quiet() } else { Style::new() };
         app.spot(left, Spot::List);
-        let (hidden, place) = window(frame, app, lines, (app.row(), 0), inside, style);
+        let (hidden, place) = window(frame, app, lines, (app.row(), 0), &heads, inside, style);
         more(frame, theme, (inside.right() - 1, left.y), hidden, &place);
     }
     if let Some(right) = right {
@@ -444,16 +456,14 @@ fn fields(app: &App, theme: Theme, width: usize) -> Vec<(Field, Vec<Span<'static
     let Some(shown) = &app.shown else { return Vec::new() };
     let filter = typed(app).map_or(app.filter.as_str(), Input::value);
     let mut room = width;
-    let menu = |field: Field| {
+    let one = |field: Field| {
         let now = field.now(shown, filter)?;
         let (value, style) = match now.as_str() {
             "" if field == Field::Sort => ("as it is".into(), theme.quiet()),
             "" => ("all".into(), Style::new()),
             _ => (page::fit(&page::clean(&now), VALUE), theme.heading()),
         };
-        let spans =
-            vec![Span::styled(format!(" {}: ", field.name()), theme.quiet()), Span::styled(value, style), Span::styled(" ▾ ", theme.accent()), Span::raw(" ")];
-        Some((field, spans))
+        Some((field, menu(field.name(), value, style, theme)))
     };
     let fits = |spans: &[Span]| {
         let used = spans.iter().map(Span::width).sum::<usize>();
@@ -462,7 +472,11 @@ fn fields(app: &App, theme: Theme, width: usize) -> Vec<(Field, Vec<Span<'static
         fits
     };
     let mut fits = fits;
-    Field::ALL.into_iter().filter_map(menu).take_while(|(_, spans)| fits(spans)).collect()
+    Field::ALL.into_iter().filter_map(one).take_while(|(_, spans)| fits(spans)).collect()
+}
+
+fn menu(name: &str, value: String, style: Style, theme: Theme) -> Vec<Span<'static>> {
+    vec![Span::styled(format!(" {name}: "), theme.quiet()), Span::styled(value, style), Span::styled(" ▾ ", theme.accent()), Span::raw(" ")]
 }
 
 /// The search has one place, the line below the tabs: its name and key, what is typed, and what it has found (UI-25). Nobody finds a key that
@@ -784,6 +798,7 @@ fn window(
     app: &App,
     lines: Vec<(Option<usize>, Line<'static>)>,
     (row, list): (usize, usize),
+    heads: &[lists::Head],
     area: Rect,
     style: Style,
 ) -> ((bool, bool), String) {
@@ -799,11 +814,14 @@ fn window(
     // Its name is in the first line, and that one is always in sight.
     *top = after.min(first.saturating_sub(margin)).min(lines.len().saturating_sub(height));
     let (from, all) = (*top, lines.len());
-    for (y, (at, line)) in (area.y..area.bottom()).zip(lines.into_iter().skip(from)) {
+    for (y, (index, (at, line))) in (area.y..area.bottom()).zip(lines.into_iter().enumerate().skip(from)) {
         let place = Rect { y, height: 1, ..area };
         frame.render_widget(Paragraph::new(line).style(style), place);
         if let Some(row) = at {
             app.spot(place, Spot::Row(row));
+        }
+        if let Some((_, by, whole)) = heads.iter().find(|(line, ..)| *line == index) {
+            app.spot(Rect { width: if *whole { place.width } else { 2 }, ..place }, Spot::Fold(by.clone()));
         }
     }
     ((from > 0, from + height < all), place)
@@ -841,8 +859,11 @@ fn subject(app: &App, shown: &Shown, theme: Theme, link: Option<usize>, width: u
     match app.subject() {
         None => Page::default(),
         Some(Item::Earlier) => Page::of(Line::styled(format!("{} lists all closed issues", keys::sign(Act::Open)), theme.quiet())),
-        Some(Item::Figure(place)) => {
-            figures_behind(shown, app.period, place).map_or_else(Page::default, |(title, issues)| page::figure(shown, &title, &issues, theme, link, width))
+        Some(Item::Figure(place)) => figures_behind(shown, app.period, place)
+            .map_or_else(Page::default, |(title, issues)| page::several(shown, "Figure", &title, &issues, theme, link, width)),
+        Some(item @ Item::Folded(_)) => {
+            let Some((by, issues)) = app.within(item) else { return Page::default() };
+            page::several(shown, "Folded", &section(shown, &by).map(|name| page::clean(&name)).unwrap_or_default(), &issues, theme, link, width)
         }
         Some(Item::Milestone(number)) => match shown.milestones.iter().find(|progress| progress.milestone.number == number) {
             Some(progress) => page::milestone(shown, progress, theme, link, width),

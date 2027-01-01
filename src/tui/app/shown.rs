@@ -1,4 +1,5 @@
 //! What the screen has read, and the lists of the tabs made from it.
+use super::Sections;
 use crate::{
     rules::{self, Issue, SCHEDULED, Time, Tracker},
     tracker::Collected,
@@ -41,6 +42,9 @@ pub struct Shown {
     pub fits: Page,
     /// What each tab shows of that while a search is active. Empty until it has been read.
     pub found: Option<Box<Found>>,
+    /// What the list of the work is sectioned by, and that list if it is not by state.
+    pub by: Sections,
+    pub sectioned: Option<Page>,
     /// The place of each issue if the search asks for an order, and otherwise nothing.
     pub rank: BTreeMap<u64, usize>,
     /// The words of the search in small letters, without its options.
@@ -83,7 +87,8 @@ impl Shown {
         Some(match view {
             View::You => decisions,
             View::Agents => claims,
-            View::Work | View::Board => work,
+            View::Work => self.sectioned.as_ref().unwrap_or(work),
+            View::Board => work,
             View::Order => order,
             View::Sprint => sprints,
             View::Milestones => return None,
@@ -112,7 +117,10 @@ impl Shown {
     /// How many rows a tab has, and how many without the search.
     pub fn count(&self, view: View) -> (usize, usize) {
         let rows = |page: &Page| page.sections.iter().filter(|section| section.by != By::Closed).map(|section| section.rows.len()).sum();
-        let now = self.list(view).map_or_else(|| self.schedule().map(|(_, rows)| rows.len()).sum::<usize>() + self.loose().len(), rows);
+        // An issue with two labels stands in two sections, and is still one. The board never has sections of its own.
+        let now = self
+            .list(if view == View::Work { View::Board } else { view })
+            .map_or_else(|| self.schedule().map(|(_, rows)| rows.len()).sum::<usize>() + self.loose().len(), rows);
         let all = self.whole(view).map_or_else(
             || {
                 let open = self.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
@@ -160,6 +168,7 @@ impl Shown {
                 loose: some(&self.loose),
             })
         });
+        self.gather();
     }
 
     /// How many closed issues are not in sight, if the list of the work leads to them.
@@ -211,4 +220,8 @@ pub struct Known {
     pub open: bool,
     pub state: String,
     pub parent: Option<u64>,
+    pub milestone: Option<u64>,
+    /// By their keys.
+    pub labels: BTreeSet<String>,
+    pub assignee: Option<String>,
 }

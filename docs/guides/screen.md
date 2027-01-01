@@ -52,6 +52,9 @@ To remove it, run the command that `trk init` has printed as its last line.
 | Show only some work | Click a name in the line below the search, such as `State: all ▾`, and then what you want to see. A click beside the list takes it. |
 | Read on | Turn the wheel over the list or over the issue beside it |
 | Move a card of the board | Drag it to another column |
+| Say what agents do next | In tab 5 drag an issue to its place. A line shows where it will stand. |
+| Fold a section of a list, or open it | Click its name |
+| See what a number in the line of the project counts | Click it |
 | Select several issues | `Ctrl`-click, or `Alt`-click if your terminal opens its own menu |
 | Select text | Hold `Shift` and drag, in Terminal of macOS `Fn`, in iTerm `Option`. Or press `M`, and the mouse is that of the terminal until you press it again. `TRK_MOUSE=off trk tui` begins like that. |
 
@@ -98,6 +101,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |
 | Write down an idea | `n`, the title and `Enter`. It waits in Backlog. `Tab` goes to the other fields: for now or later, priority, why, points, labels, milestone, date. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
 | See only the work of one team | `f`, `label`, `Enter`, and then the label. It holds in every tab until `Esc`, and the highlighted line says so. A view that is kept in the project: `/` and `--view payments`. |
+| See how far each milestone, label or person is | `3` `g`, then what to list the work by. `Z` folds all sections to one line each, `z` only the one you are in, and `Enter` opens it. |
 | Say what agents do next | `5`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
 | Move work on a board | `6`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
 | Give chosen issues to an agent | `y` and `Enter` copy `trk next 3 8`. Paste it into the session. The same menu has their numbers and links. |

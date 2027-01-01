@@ -53,6 +53,7 @@ impl App {
     pub fn does(&self, binding: &Binding) -> &'static str {
         let on_milestone = matches!(self.subject(), Some(Item::Milestone(_)));
         match (binding.act, &self.dialog) {
+            (Act::Open, None) if matches!(self.subject(), Some(Item::Folded(_))) => "open the section",
             (Act::Sort, None) if on_milestone => "close it",
             (Act::Edit, None) if on_milestone => "edit it",
             (Act::Fields, None) if self.view == View::Figures && self.opened.is_empty() => "choose the time",
@@ -79,6 +80,7 @@ impl App {
                 Pick::State => "move it there, letters search",
                 Pick::Priority | Pick::Milestone | Pick::Sprint | Pick::Owner => "set it, letters search",
                 Pick::Value(_) | Pick::Period => "show it, letters search",
+                Pick::Sections => "take it, letters search",
                 Pick::Copy => "copy it, letters search",
                 Pick::Same | Pick::Field | Pick::New(_) | Pick::End => binding.words,
             },

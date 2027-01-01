@@ -224,7 +224,7 @@ fn ui_24_the_issues_without_a_milestone_stand_with_the_milestones() {
     let list = screen.shows("No milestone");
     let list: String = list.lines().map(|line| left(line).to_owned() + "\n").collect();
     let below = list.split("No milestone").nth(1).unwrap();
-    assert!(["PAY-2", "PAY-3", "PAY-4", "3 open"].iter().all(|name| below.contains(name)) && !below.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
+    assert!(["PAY-2", "PAY-3", "PAY-4", "· 3"].iter().all(|name| below.contains(name)) && !below.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
     // An entry before it is opened and left again without going anywhere else (TRK-295).
     screen.press("jj\r");
     screen.until("the issue", |text| text.contains("Esc back"));

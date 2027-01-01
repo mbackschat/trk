@@ -426,8 +426,8 @@ fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
     assert!(end.contains("↑ 16 of 16") && end.contains("this is the end"), "{end}");
     deciding::press(&mut board.app, "Hj");
     assert!(text(&mut board).contains("held until S"));
-    deciding::press(&mut board.app, "z");
-    assert!(text(&mut board).contains("z does nothing here. ? shows all keys"));
+    deciding::press(&mut board.app, "W");
+    assert!(text(&mut board).contains("W does nothing here. ? shows all keys"));
     // Whoever writes is not disturbed.
     deciding::press(&mut board.app, "nz");
     assert_eq!(board.app.message, None);
@@ -499,6 +499,9 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("J", &[Lower]),
         ("n", &[New]),
         ("N", &[NewMilestone]),
+        ("g", &[Sections]),
+        ("z", &[Fold]),
+        ("Z", &[FoldAll]),
         ("v", &[Only]),
         ("y", &[Copy]),
         ("d", &[Document]),
@@ -565,7 +568,7 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     };
     // What it says once r is not the key for accepting, and about a key that nobody knows.
     assert_eq!(stale("Press `r`", &[("r", &[trk::tui::Act::Accept])]), ["r is not the key for Accept any more"]);
-    assert_eq!(stale("Press `z`", PROMISED), ["nothing is promised about z"]);
+    assert_eq!(stale("Press `W`", PROMISED), ["nothing is promised about W"]);
     let mut wrong = Vec::new();
     let mut named = std::collections::BTreeSet::new();
     for file in ["docs/guides/screen.md", "docs/specs/screen.md"] {

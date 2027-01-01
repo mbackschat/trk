@@ -13,6 +13,15 @@ use std::collections::BTreeSet;
 /// The issues of each section, as they stand on the screen.
 type Lists = Vec<Vec<u64>>;
 
+/// Where issues go. Several go as one block.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Move {
+    Up,
+    Down,
+    /// Directly before this one, or after it.
+    To(u64, bool),
+}
+
 impl App {
     /// Moves what is chosen by one place. While an earlier move is still being kept, this one waits for it, because it begins where that ends.
     pub(super) fn shift(&mut self, up: bool) -> Vec<Effect> {
@@ -21,16 +30,39 @@ impl App {
             self.message = Some(Said::no(format!("{order} shows the order, and {} and {} move an issue there", sign(Act::Raise), sign(Act::Lower))));
             return Vec::new();
         }
+        let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
+        self.put(numbers, if up { Move::Up } else { Move::Down })
+    }
+
+    pub(super) fn put(&mut self, numbers: Vec<u64>, to: Move) -> Vec<Effect> {
         if !self.filter.is_empty() {
-            self.message = Some(Said::no(format!("an order needs the whole list. {} ends the search", sign(Act::Clear))));
+            self.message = Some(Said::no(needs_all()));
             return Vec::new();
         }
-        let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
         if numbers.is_empty() {
             return Vec::new();
         }
-        self.moves.push((numbers, up));
+        self.moves.push((numbers, to));
         self.reorder()
+    }
+
+    /// Where a held issue would go if it was let go on this row, in words, or why it cannot go there.
+    pub(super) fn would_stand(&self, held: u64, target: u64, after: bool) -> Result<(Vec<u64>, Move, String), String> {
+        let Some(shown) = &self.shown else { return Err(String::new()) };
+        // One of the selected ones takes the others along.
+        let numbers: Vec<u64> = if self.selected.contains(&held) { self.selected.iter().copied().collect() } else { vec![held] };
+        let name = |numbers: &[u64]| crate::tui::draw::names(&shown.tracker, numbers);
+        if !self.filter.is_empty() {
+            return Err(needs_all());
+        }
+        if numbers.contains(&target) {
+            return Err("this is one of those that you hold".into());
+        }
+        if step(&mut lists(shown), &numbers, Move::To(target, after)).is_err() {
+            return Err(apart(&name(&[numbers.as_slice(), &[target]].concat())));
+        }
+        let words = format!("let go: {} {} {}", name(&numbers), if after { "after" } else { "before" }, name(&[target]));
+        Ok((numbers, Move::To(target, after), words))
     }
 
     /// Makes decisions of all moves that wait. Each moved issue has one, which names the issue above it, in the order of the list. So the whole
@@ -54,24 +86,18 @@ impl App {
         let mut lists = lists(shown);
         let mut moved: BTreeSet<u64> = own.iter().filter_map(|one| one.decision.issue).collect();
         let mut why = None;
-        for (numbers, up) in &moves {
+        for (numbers, to) in &moves {
             if others.iter().any(|one| one.decision.issue.is_some_and(|number| numbers.contains(&number))) {
                 why = Some(format!("{} also has a new place in the other order. {} stores that first", name(numbers), sign(Act::SendNow)));
                 continue;
             }
-            match step(&mut lists, numbers, *up) {
+            match step(&mut lists, numbers, *to) {
                 Ok(true) => moved.extend(numbers),
                 Ok(false) => {
-                    let end = if *up { "first" } else { "last" };
+                    let end = if *to == Move::Up { "first" } else { "last" };
                     why = Some(format!("{} is the {end} of its priority already. {} changes the priority", name(numbers), sign(Act::Plan(Plan::Priority))));
                 }
-                Err(()) => {
-                    why = Some(format!(
-                        "{} have different priorities, so they have no order among each other. {} changes that",
-                        name(numbers),
-                        sign(Act::Plan(Plan::Priority))
-                    ))
-                }
+                Err(()) => why = Some(apart(&name(numbers))),
             }
         }
         let decided = decisions(&lists, &moved, within, &base(shown, within));
@@ -120,7 +146,8 @@ impl App {
     pub(super) fn arrange(&mut self) {
         // While somebody types, the last search that was answered stays in sight.
         let typing = self.searches();
-        let (within, Some(shown)) = (Within::Priority, &mut self.shown) else { return };
+        let (within, by, Some(shown)) = (Within::Priority, self.by, &mut self.shown) else { return };
+        shown.by = by;
         for section in &mut shown.order.sections {
             section.rows.sort_by_key(|row| rules::placed(&row.issue, within));
             for one in shown.collected.iter().filter(|one| !matches!(one.standing, Standing::Refused(_)) && decide::moved(&one.decision) == Some(within)) {
@@ -153,21 +180,30 @@ fn base(shown: &Shown, within: Within) -> Lists {
     shown.order.sections.iter().map(list).collect()
 }
 
-/// Several go as one block around their next neighbor. False at the end of the list, and an error if they are in different ones.
-fn step(lists: &mut Lists, numbers: &[u64], up: bool) -> Result<bool, ()> {
+fn needs_all() -> String {
+    format!("an order needs the whole list. {} ends the search", sign(Act::Clear))
+}
+
+fn apart(names: &str) -> String {
+    format!("{names} have different priorities, so they have no order among each other. {} changes that", sign(Act::Plan(Plan::Priority)))
+}
+
+/// Several go as one block. False at the end of the list, and an error if they are in different ones.
+fn step(lists: &mut Lists, numbers: &[u64], to: Move) -> Result<bool, ()> {
     let list = lists.iter_mut().find(|list| numbers.iter().all(|number| list.contains(number))).ok_or(())?;
     let is_own = |number: &u64| numbers.contains(number);
-    let neighbor = if up {
-        let first = list.iter().position(is_own).ok_or(())?;
-        list[..first].last().copied()
-    } else {
-        let last = list.iter().rposition(is_own).ok_or(())?;
-        list.get(last + 1).copied()
+    let (neighbor, after) = match to {
+        Move::Up => (list[..list.iter().position(is_own).ok_or(())?].last().copied(), false),
+        Move::Down => (list.get(list.iter().rposition(is_own).ok_or(())? + 1).copied(), true),
+        Move::To(target, after) => (Some(target), after),
     };
     let Some(neighbor) = neighbor else { return Ok(false) };
+    if !list.contains(&neighbor) {
+        return Err(());
+    }
     let block: Vec<u64> = list.iter().copied().filter(is_own).collect();
     list.retain(|number| !is_own(number));
-    let at = list.iter().position(|number| *number == neighbor).ok_or(())? + usize::from(!up);
+    let at = list.iter().position(|number| *number == neighbor).ok_or(())? + usize::from(after);
     list.splice(at..at, block);
     Ok(true)
 }

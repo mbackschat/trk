@@ -1,0 +1,262 @@
+//! What belongs together in a list, and sections that are folded to one line (UI-48).
+use super::{App, Effect, Item, Known, Shown, said::Said, sign};
+use crate::{
+    rules::Issue,
+    tui::{
+        decide::{Choice, Dialog, Means, Pick},
+        draw::Stage,
+        keys::{Act, View},
+    },
+    work::{By, Page, Row, Section},
+};
+
+/// What the list of the work is sectioned by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sections {
+    #[default]
+    State,
+    Milestone,
+    Label,
+    Assignee,
+    Parent,
+}
+
+impl Sections {
+    pub const ALL: [Self; 5] = [Self::State, Self::Milestone, Self::Label, Self::Assignee, Self::Parent];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::State => "State",
+            Self::Milestone => "Milestone",
+            Self::Label => "Label",
+            Self::Assignee => "Assignee",
+            Self::Parent => "Parent",
+        }
+    }
+
+    /// Several for an issue with several labels, which is looked for under each of them.
+    fn of(self, issue: &Issue) -> Vec<By> {
+        match self {
+            Self::State => vec![By::State(issue.state.clone())],
+            Self::Milestone => vec![By::Milestone(issue.milestone)],
+            Self::Label if issue.labels.is_empty() => vec![By::Label(None)],
+            Self::Label => issue.labels.iter().map(|key| By::Label(Some(key.clone()))).collect(),
+            Self::Assignee => vec![By::Assignee(issue.assignee.clone())],
+            Self::Parent => vec![By::Parent(issue.parent)],
+        }
+    }
+}
+
+impl Shown {
+    /// The list of the work in the sections that were chosen. What was closed a short time ago stays at its end.
+    pub(super) fn gather(&mut self) {
+        self.sectioned = None;
+        if self.by == Sections::State {
+            return;
+        }
+        let page = self.found.as_ref().map_or(&self.work, |found| &found.work);
+        let (closed, others): (Vec<&Section>, Vec<&Section>) = page.sections.iter().partition(|section| section.by == By::Closed);
+        let mut sections: Vec<Section> = Vec::new();
+        for row in others.into_iter().flat_map(|section| &section.rows) {
+            for by in self.by.of(&row.issue) {
+                match sections.iter_mut().find(|section| section.by == by) {
+                    Some(section) => section.rows.push(row.clone()),
+                    None => sections.push(Section { by, rows: vec![row.clone()] }),
+                }
+            }
+        }
+        for section in sections.iter_mut().filter(|_| self.found.is_some()) {
+            section.rows.sort_by_key(|row| self.rank.get(&row.issue.number));
+        }
+        // What belongs to none comes last.
+        sections.sort_by_cached_key(|section| match &section.by {
+            By::Milestone(Some(number)) => (false, self.tracker.milestones.iter().position(|one| one.number == *number).unwrap_or(usize::MAX), String::new()),
+            By::Label(Some(key)) => (false, 0, self.tracker.label_name(key).to_lowercase()),
+            By::Assignee(Some(name)) => (false, 0, name.to_lowercase()),
+            By::Parent(Some(number)) => (false, usize::try_from(*number).unwrap_or(usize::MAX), String::new()),
+            _ => (true, 0, String::new()),
+        });
+        sections.extend(closed.into_iter().cloned());
+        self.sectioned = Some(Page { sections });
+    }
+
+    /// How much of a section is done, and how much there is without what was dropped. None for a section of which that would say nothing.
+    pub fn progress(&self, by: &By) -> Option<(usize, usize)> {
+        if let By::Milestone(Some(number)) = by {
+            return self.milestones.iter().find(|one| one.milestone.number == *number).map(|one| (one.done, one.all));
+        }
+        let belongs: Box<dyn Fn(&&Known) -> bool> = match by {
+            By::Milestone(place) => Box::new(move |issue| issue.milestone == *place),
+            By::Label(None) => Box::new(|issue| issue.labels.is_empty()),
+            By::Label(Some(key)) => Box::new(move |issue| issue.labels.contains(key)),
+            By::Assignee(name) => Box::new(move |issue| issue.assignee == *name),
+            By::Parent(parent) => Box::new(move |issue| issue.parent == *parent),
+            _ => return None,
+        };
+        let done = self.issues.iter().filter(&belongs).filter(|issue| Stage::of_state(&self.tracker, &issue.state) == Stage::Done).count();
+        Some((done, done + self.issues.iter().filter(&belongs).filter(|issue| issue.open).count()))
+    }
+}
+
+/// A part of the present list: what its rows have in common, and these.
+type Band<'a> = (Option<By>, Vec<&'a Row>);
+
+impl App {
+    /// All parts of the present list, also folded ones with their rows.
+    pub(super) fn sections(&self) -> Vec<Band<'_>> {
+        let Some(shown) = &self.shown else { return Vec::new() };
+        match self.page() {
+            Some(page) => {
+                page.sections.iter().map(|section| (Some(section.by.clone()).filter(|by| *by != By::Nothing), section.rows.iter().collect())).collect()
+            }
+            None => {
+                let milestones = shown.schedule().map(|(progress, rows)| (Some(By::Milestone(Some(progress.milestone.number))), rows.iter().collect()));
+                let loose: Option<Band> = (!shown.loose().is_empty()).then(|| (Some(By::Milestone(None)), shown.loose().iter().collect()));
+                milestones.chain(loose).collect()
+            }
+        }
+    }
+
+    /// Each tab has its own, so that none changes another one.
+    pub fn is_folded(&self, by: &By) -> bool {
+        self.folds.iter().any(|(view, one, folded)| *folded && *view == self.view && one == by)
+    }
+
+    /// What a folded section is called among the rows. A milestone has a row of its own anyway.
+    pub(super) fn folded(&self, by: &By) -> Option<Item> {
+        match by {
+            By::Milestone(Some(number)) if self.view == View::Milestones => Some(Item::Milestone(*number)),
+            _ => self.folds.iter().position(|(view, one, _)| *view == self.view && one == by).map(Item::Folded),
+        }
+    }
+
+    pub(super) fn section_of(&self, item: Item) -> Option<&By> {
+        let Item::Folded(place) = item else { return None };
+        self.folds.get(place).map(|(_, by, _)| by)
+    }
+
+    /// The issues of a folded section.
+    pub fn within(&self, item: Item) -> Option<(By, Vec<u64>)> {
+        let by = self.section_of(item)?;
+        let (_, rows) = self.sections().into_iter().find(|(one, _)| one.as_ref() == Some(by))?;
+        Some((by.clone(), rows.iter().map(|row| row.issue.number).collect()))
+    }
+
+    /// The section that the chosen row is in, if that has any rows.
+    fn section_here(&self) -> Option<By> {
+        let chosen = self.row();
+        let mut from = 0;
+        for (by, rows) in self.sections() {
+            let own = self.rows_of(by.as_ref(), &rows).len();
+            if (from..from + own).contains(&chosen) {
+                return by.filter(|_| !rows.is_empty());
+            }
+            from += own;
+        }
+        None
+    }
+
+    /// The rows of a part as they are in sight.
+    pub(super) fn rows_of(&self, by: Option<&By>, rows: &[&Row]) -> Vec<Item> {
+        let head = by.and_then(|by| self.folded(by)).filter(|item| matches!(item, Item::Milestone(_)));
+        match by.filter(|by| !rows.is_empty() && self.is_folded(by)) {
+            Some(by) => self.folded(by).into_iter().collect(),
+            None => head.into_iter().chain(rows.iter().map(|row| Item::Issue(row.issue.number))).collect(),
+        }
+    }
+
+    /// Folds a section, or opens it. What was chosen in it goes with it.
+    pub(super) fn fold(&mut self, by: &By) -> Vec<Effect> {
+        self.set_folded(by, !self.is_folded(by));
+        self.stay_with(by)
+    }
+
+    fn set_folded(&mut self, by: &By, now: bool) {
+        match self.folds.iter_mut().find(|(view, one, _)| *view == self.view && one == by) {
+            Some((.., folded)) => *folded = now,
+            None => self.folds.push((self.view, by.clone(), now)),
+        }
+    }
+
+    /// Chooses the first row of a section, which is the section itself if it is folded.
+    fn stay_with(&mut self, by: &By) -> Vec<Effect> {
+        let mut from = 0;
+        for (one, rows) in self.sections() {
+            if one.as_ref() == Some(by) {
+                break;
+            }
+            from += self.rows_of(one.as_ref(), &rows).len();
+        }
+        self.chosen[self.view as usize] = self.items().get(from).copied();
+        self.look()
+    }
+
+    /// The same with a key, for the chosen row.
+    pub(super) fn fold_here(&mut self) -> Vec<Effect> {
+        match self.section_here() {
+            Some(by) => self.fold(&by),
+            None => {
+                self.message = Some(Said::no("there are no issues here to fold".into()));
+                Vec::new()
+            }
+        }
+    }
+
+    /// Folds all sections if one is open, for a look at how far each of them is, and otherwise opens all.
+    pub(super) fn fold_all(&mut self) -> Vec<Effect> {
+        let here = self.section_here();
+        let all: Vec<By> = self.sections().into_iter().filter(|(_, rows)| !rows.is_empty()).filter_map(|(by, _)| by).collect();
+        let Some(first) = all.first().cloned() else { return self.fold_here() };
+        let is_open = all.iter().any(|by| !self.is_folded(by));
+        all.iter().for_each(|by| self.set_folded(by, is_open));
+        self.stay_with(&here.unwrap_or(first))
+    }
+
+    /// An issue that has just arrived is not hidden.
+    pub(super) fn unfold_for(&mut self, number: u64) {
+        let by = self.sections().into_iter().find(|(_, rows)| rows.iter().any(|row| row.issue.number == number)).and_then(|(by, _)| by);
+        if let Some(by) = by.filter(|by| self.is_folded(by)) {
+            self.set_folded(&by, false);
+        }
+    }
+
+    pub(super) fn choose_sections(&mut self) -> Vec<Effect> {
+        if self.view != View::Work {
+            self.message = Some(Said::no(format!("only the list of {} can be sectioned in another way", sign(Act::View(View::Work)))));
+            return Vec::new();
+        }
+        let choices = Sections::ALL.into_iter().map(|section| Choice { words: section.name().into(), means: Means::Sections(section) }).collect();
+        let row = Sections::ALL.iter().position(|section| *section == self.by).unwrap_or_default();
+        self.dialog = Some(Dialog::Choose { what: Pick::Sections, choices, narrow: tui_input::Input::default(), row });
+        self.asked_about.clear();
+        Vec::new()
+    }
+
+    pub(super) fn list_by(&mut self, by: Sections) -> Vec<Effect> {
+        (self.by, self.dialog) = (by, None);
+        if let Some(shown) = &mut self.shown {
+            shown.by = by;
+            shown.gather();
+        }
+        // The chosen issue stays chosen, and is in sight wherever it stands now.
+        if let Some(Item::Issue(number)) = self.subject() {
+            self.unfold_for(number);
+        }
+        self.tops.borrow_mut().retain(|(view, _), _| *view != self.view as usize);
+        self.look()
+    }
+
+    /// From a number in the line of the project to what it counts.
+    pub(super) fn show_found(&mut self, filter: String) -> Vec<Effect> {
+        self.view = View::Work;
+        self.selected.clear();
+        self.narrow(filter)
+    }
+
+    pub(super) fn show_milestone(&mut self, number: u64) -> Vec<Effect> {
+        self.view = View::Milestones;
+        self.selected.clear();
+        self.chosen[self.view as usize] = Some((Item::Milestone(number), 0));
+        self.look()
+    }
+}

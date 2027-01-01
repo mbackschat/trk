@@ -9,6 +9,7 @@ mod mouse;
 mod planning;
 mod reading;
 mod rows;
+mod sections;
 mod stored;
 mod typing;
 
@@ -295,6 +296,8 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
         fits: Page { sections: Vec::new() },
         found: None,
+        by: trk::tui::Sections::default(),
+        sectioned: None,
         rank: BTreeMap::new(),
         words: Vec::new(),
         figures: desk.figures(),
@@ -314,6 +317,9 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
                 open: issue.is_open(),
                 state: issue.state.clone(),
                 parent: issue.parent,
+                milestone: issue.milestone,
+                labels: issue.labels.clone(),
+                assignee: issue.assignee.clone(),
             })
             .collect(),
         drafts: BTreeMap::new(),

@@ -20,6 +20,7 @@ pub(super) struct Look {
     selected: BTreeSet<u64>,
     filter: String,
     hold: bool,
+    sections: (super::Sections, Vec<(View, crate::work::By, bool)>),
     works: (bool, bool, bool, Option<u64>),
 }
 
@@ -34,6 +35,7 @@ impl App {
             selected: self.selected.clone(),
             filter: self.filter.clone(),
             hold: self.hold,
+            sections: (self.by, self.folds.clone()),
             works: (self.fetching, self.sending, self.wanted, self.running),
         }
     }
@@ -85,6 +87,7 @@ impl App {
             Act::Right => "this is the last column",
             _ => match self.subject() {
                 Some(Item::Figure(_)) => "this counts issues. Open it first, that key is for one of them",
+                Some(Item::Folded(_)) => "this section is folded, and that key is for one of its issues. Open it first",
                 Some(Item::Earlier) => "this leads to the closed issues, and that key is for one of them",
                 Some(Item::Issue(_)) if self.about().is_none() => "this issue is still being read. Press the key again",
                 _ => "there is nothing to do",

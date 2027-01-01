@@ -1,9 +1,10 @@
 //! The mouse. Everything that is drawn says what it is, and a click or the wheel does what the key for it does, by the same rules (UI-42).
-use super::{App, Effect, Field, Item, Opened, Part, said::Said};
+use super::{App, Effect, Field, Item, Opened, Part, order::Move, said::Said};
 use crate::tui::{
     decide::{Dialog, Means, Pick, Ticks},
     keys::{self, Act, View},
 };
+use crate::work::By;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
@@ -26,6 +27,11 @@ pub enum Spot {
     Link(usize),
     /// An issue at the first tab that is only looked at there.
     Open(u64),
+    /// The name of a section, which folds and opens it.
+    Fold(By),
+    /// The words of a search, or a milestone: what a number in the line of the project counts.
+    Finds(String),
+    Goal(u64),
     /// Everything around a box.
     Behind,
     Inside,
@@ -40,6 +46,8 @@ pub enum Spot {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Held {
     row: usize,
+    /// What stands there, because the list can change meanwhile.
+    item: Option<(Item, usize)>,
     /// It was the chosen one already, so letting go opens it.
     again: bool,
 }
@@ -64,8 +72,20 @@ impl App {
     /// What is under the pointer and can be clicked, if that is worth a sign. A row shows it well enough when it is chosen.
     pub fn pointed_at(&self) -> Option<Rect> {
         let (place, spot) = self.at(self.pointer?).into_iter().next()?;
-        let speaks =
-            matches!(spot, Spot::Tab(_) | Spot::Key(_) | Spot::Menu(_) | Spot::Link(_) | Spot::Open(_) | Spot::Choice(_) | Spot::Point(_) | Spot::Part(_));
+        let speaks = matches!(
+            spot,
+            Spot::Tab(_)
+                | Spot::Key(_)
+                | Spot::Menu(_)
+                | Spot::Link(_)
+                | Spot::Open(_)
+                | Spot::Fold(_)
+                | Spot::Finds(_)
+                | Spot::Goal(_)
+                | Spot::Choice(_)
+                | Spot::Point(_)
+                | Spot::Part(_)
+        );
         speaks.then_some(place)
     }
 
@@ -88,7 +108,13 @@ impl App {
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(at, event.modifiers),
             MouseEventKind::Drag(MouseButton::Left) => {
-                self.message = self.over_column(at).map(|(words, _)| Said::told(words)).or(self.message.take_if(|_| self.held.is_none()));
+                if self.held.is_some() {
+                    (self.message, self.landing) = match self.over_row(at) {
+                        Some((place, Ok((.., words)))) => (Some(Said::told(words)), Some(place)),
+                        Some((_, Err(why))) => (Some(Said::no(why)), None),
+                        None => (self.over_column(at).map(|(words, _)| Said::told(words)), None),
+                    };
+                }
                 Vec::new()
             }
             MouseEventKind::Up(MouseButton::Left) => self.let_go(at),
@@ -110,7 +136,7 @@ impl App {
     fn begun(&mut self) {
         (self.message, self.arrived, self.gone, self.leaving) = (None, None, None, None);
         (self.unused, self.due, self.left) = (false, None, None);
-        self.replaces = false;
+        (self.replaces, self.landing) = (false, None);
     }
 
     fn click(&mut self, at: Position, with: KeyModifiers) -> Vec<Effect> {
@@ -133,7 +159,7 @@ impl App {
                 if with.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
                     self.mark_here();
                 } else {
-                    self.held = Some(Held { row, again });
+                    self.held = Some(Held { row, item: self.items().get(row).copied(), again });
                 }
                 return effects;
             }
@@ -143,6 +169,9 @@ impl App {
                 }
             }
             Spot::Open(number) => return self.open_page(number),
+            Spot::Fold(by) => return self.fold(&by),
+            Spot::Finds(filter) => return self.show_found(filter),
+            Spot::Goal(number) => return self.show_milestone(number),
             Spot::Behind => return self.leave_box(),
             Spot::Choice(row) => return self.take_choice(row),
             Spot::Point(place) => {
@@ -213,14 +242,38 @@ impl App {
             return None;
         }
         let tracker = &self.shown.as_ref()?.tracker;
-        let (Item::Issue(number), _) = self.items().get(held.row).copied()? else { return None };
+        let (Item::Issue(number), _) = held.item? else { return None };
         let goal = state.as_ref().map_or("Done", |key| tracker.state_name(key));
         Some((format!("let go: {} → {goal}", tracker.name(number)), state))
     }
 
+    /// The row under a held issue of the order, if it is another one, and what letting go would do there. From above it goes after that one, and
+    /// from below before it, so that it can reach both ends.
+    #[allow(clippy::type_complexity)]
+    fn over_row(&self, at: Position) -> Option<((usize, bool), Result<(Vec<u64>, Move, String), String>)> {
+        let held = self.held.as_ref().filter(|_| self.view == View::Order && self.dialog.is_none())?;
+        let (_, Spot::Row(row)) = self.at(at).into_iter().find(|(_, spot)| matches!(spot, Spot::Row(_)))? else { return None };
+        let items = self.items();
+        let from = items.iter().position(|item| Some(*item) == held.item)?;
+        let (Item::Issue(own), (Item::Issue(target), _)) = (held.item?.0, items.get(row).copied()?) else { return None };
+        (row != from).then(|| ((row, row > from), self.would_stand(own, target, row > from)))
+    }
+
     fn let_go(&mut self, at: Position) -> Vec<Effect> {
-        let column = self.over_column(at);
+        let (column, place) = (self.over_column(at), self.over_row(at));
+        self.landing = None;
         let Some(held) = self.held.take() else { return Vec::new() };
+        match place {
+            Some((_, Ok((numbers, to, _)))) => {
+                self.message = None;
+                return self.put(numbers, to);
+            }
+            Some((_, Err(why))) => {
+                self.message = Some(Said::no(why));
+                return Vec::new();
+            }
+            None => {}
+        }
         if let Some((_, state)) = column {
             self.message = None;
             return self.drop_on(state);

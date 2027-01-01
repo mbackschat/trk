@@ -19,7 +19,7 @@ use crate::{
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::Style,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -121,7 +121,7 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         if matches!(column.by, By::State(_) | By::Closed) {
             app.spot(*area, Spot::Column(first[place], column.rows.len(), key(&column.by)));
         }
-        let (hidden, place) = window(frame, app, lines, (row, place + 1), body, Style::new());
+        let (hidden, place) = window(frame, app, lines, (row, place + 1), &[], body, Style::new());
         // A narrow column needs its edge for its name.
         let place = if area.width < SMALL { "" } else { &place };
         self::more(frame, theme, (area.right() - u16::from(boxed), area.y), hidden, place);
@@ -211,10 +211,21 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
 }
 
 /// What the rows below it have in common.
-fn section(shown: &Shown, by: &By) -> Option<String> {
+pub(super) fn section(shown: &Shown, by: &By) -> Option<String> {
     Some(match by {
         By::Nothing => return None,
         By::Closed => "Closed in the last seven days".into(),
+        By::Milestone(None) => "No milestone".into(),
+        By::Milestone(Some(number)) => {
+            shown.tracker.milestones.iter().find(|one| one.number == *number).map(|one| format!("{}  {}", one.name(), one.title)).unwrap_or_default()
+        }
+        By::Label(key) => key.as_ref().map_or("No label", |key| shown.tracker.label_name(key)).into(),
+        By::Assignee(name) => name.as_deref().unwrap_or("No assignee").into(),
+        By::Parent(None) => "No parent".into(),
+        By::Parent(Some(number)) => {
+            let title = shown.issues.iter().find(|one| one.number == *number).map(|one| one.title.as_str()).unwrap_or_default();
+            format!("{}  {title}", shown.tracker.name(*number))
+        }
         By::State(key) => shown.tracker.state_name(key).to_owned(),
         By::Sprint(None) => "no sprint".into(),
         By::Sprint(Some(number)) => decide::sprint(shown.tracker.sprints().iter().find(|sprint| sprint.number == *number)?, shown.now),
@@ -230,6 +241,7 @@ fn heading(shown: &Shown, by: &By, count: usize, theme: Theme) -> Vec<Span<'stat
     let stage = match by {
         By::State(key) => Stage::of_state(&shown.tracker, key),
         By::Closed => Stage::Done,
+        By::Milestone(_) | By::Label(_) => return vec![Span::styled(words, theme.place().patch(theme.title()))],
         _ => return vec![Span::styled(words, theme.heading())],
     };
     vec![Span::styled(format!("{} {words}", stage.sign()), theme.stage(stage).patch(theme.title()))]
@@ -237,20 +249,54 @@ fn heading(shown: &Shown, by: &By, count: usize, theme: Theme) -> Vec<Span<'stat
 
 type Ends = (Vec<Span<'static>>, Vec<Span<'static>>);
 
-/// Each line with the row it belongs to.
-pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usize>, Line<'static>)> {
+/// What a section says at its end: that it is folded, and how much of it is done.
+fn end_of_section(shown: &Shown, by: &By, folded: bool, theme: Theme) -> Vec<Span<'static>> {
+    let mut right = Vec::new();
+    if folded {
+        right.push(Span::styled("folded", theme.quiet()));
+    }
+    if let Some((done, all)) = shown.progress(by) {
+        right.push(Span::raw(format!("{}{done}/{all} ", if folded { "  " } else { "" })));
+        right.extend(bar(done, all, 10, theme));
+    }
+    right
+}
+
+const OPENED: &str = "▾ ";
+const FOLDED: &str = "▸ ";
+
+/// Where the name of a section stands: in which line, and whether the whole line folds it or only the sign.
+pub(super) type Head = (usize, By, bool);
+
+/// The list of a tab, each line with the row it belongs to.
+pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> (Vec<(Option<usize>, Line<'static>)>, Vec<Head>) {
+    let mut heads = Vec::new();
+    let mut lines = lines(app, shown, theme, width, &mut heads);
+    // A line under the row that the held one would stand below. Nothing moves for it, so what is under the pointer stays there.
+    if let Some((row, after)) = app.landing {
+        let of = |line: &(Option<usize>, Line)| line.0 == Some(row);
+        let at = if after { lines.iter().rposition(of) } else { lines.iter().position(of).and_then(|at| at.checked_sub(1)) };
+        if let Some((_, line)) = at.and_then(|at| lines.get_mut(at)) {
+            line.push_span(" ".repeat(width.saturating_sub(line.width())));
+            line.spans.iter_mut().for_each(|span| span.style = theme.heading().add_modifier(Modifier::UNDERLINED));
+        }
+    }
+    (lines, heads)
+}
+
+fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<Head>) -> Vec<(Option<usize>, Line<'static>)> {
     let mut lines = Vec::new();
     let chosen = app.row();
     // The keys are for the opened issue then, and only one place is shown reversed.
     let here = if app.opened.is_empty() { theme.chosen() } else { theme.title() };
     let row = std::cell::Cell::new(0);
-    let add = |lines: &mut Vec<_>, one: Option<&Row>, texts: Vec<Ends>| {
+    let add = |lines: &mut Vec<_>, one: Option<&Row>, mark: &'static str, texts: Vec<Ends>| {
         for (index, (mut left, right)) in texts.into_iter().enumerate() {
             let is_here = row.get() == chosen;
             let sign = match one {
                 _ if index > 0 => "  ".into(),
                 None if is_here => "> ".into(),
-                None => "  ".into(),
+                None => mark.into(),
                 Some(one) => sign(app, is_here, one),
             };
             left.insert(0, Span::raw(sign));
@@ -279,7 +325,30 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
         let all = shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose()).map(|row| (row, &By::Nothing));
         let columns = Columns::of(shown, all, width.saturating_sub(4));
         for (progress, rows) in shown.schedule() {
-            add(&mut lines, None, milestone(shown, progress, theme));
+            let by = By::Milestone(Some(progress.milestone.number));
+            let is_folded = app.is_folded(&by) && !rows.is_empty();
+            let mut words = milestone(shown, progress, theme);
+            if is_folded {
+                words[0].0.push(Span::styled(format!("  {} open, folded", progress.open.len()), theme.quiet()));
+            }
+            if !rows.is_empty() {
+                heads.push((lines.len(), by, false));
+            }
+            add(
+                &mut lines,
+                None,
+                if rows.is_empty() {
+                    "  "
+                } else if is_folded {
+                    FOLDED
+                } else {
+                    OPENED
+                },
+                words,
+            );
+            if is_folded {
+                continue;
+            }
             for one in rows {
                 lines.push(first(one, &By::Nothing, &columns, 2));
                 below(&mut lines, one);
@@ -288,10 +357,17 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
                 lines.push((None, Line::styled(format!("    {} more: open the milestone", progress.open.len() - rows.len()), theme.quiet())));
             }
         }
+        let (by, is_folded) = (By::Milestone(None), app.is_folded(&By::Milestone(None)));
         if !shown.loose().is_empty() {
-            lines.push((None, Line::styled(page::two("  No milestone", &format!("{} open", shown.loose().len()), width), theme.heading())));
+            heads.push((lines.len(), by.clone(), true));
+            let (name, right) = (heading(shown, &by, shown.loose().len(), theme), end_of_section(shown, &by, is_folded, theme));
+            if is_folded {
+                add(&mut lines, None, FOLDED, vec![(name, right)]);
+            } else {
+                lines.push((None, head(OPENED, name, right, theme, width)));
+            }
         }
-        for one in shown.loose() {
+        for one in shown.loose().iter().filter(|_| !is_folded) {
             lines.push(first(one, &By::Nothing, &columns, 2));
             below(&mut lines, one);
         }
@@ -313,7 +389,7 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
                 lines.push((None, Line::styled("Closed milestones", theme.heading())));
             }
             let words = format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title));
-            add(&mut lines, None, vec![quiet_ends(words, format!("{}/{}", progress.done, progress.all), theme)]);
+            add(&mut lines, None, "  ", vec![quiet_ends(words, format!("{}/{}", progress.done, progress.all), theme)]);
         }
         return lines;
     };
@@ -324,7 +400,14 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
     let columns = Columns::of(shown, page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by))), width.saturating_sub(2));
     for section in &page.sections {
         if section.by != By::Nothing {
-            lines.push((None, Line::from(page::cut(heading(shown, &section.by, section.rows.len(), theme), width))));
+            let is_folded = app.is_folded(&section.by) && !section.rows.is_empty();
+            let (name, right) = (heading(shown, &section.by, section.rows.len(), theme), end_of_section(shown, &section.by, is_folded, theme));
+            heads.push((lines.len(), section.by.clone(), true));
+            if is_folded {
+                add(&mut lines, None, FOLDED, vec![(name, right)]);
+                continue;
+            }
+            lines.push((None, head(OPENED, name, right, theme, width)));
         }
         for (one, depth) in section.rows.iter().zip(row::depths(&section.rows)) {
             let mut texts = match app.view {
@@ -337,13 +420,19 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
                 }
             };
             texts.extend(kept(app, shown, one, theme));
-            add(&mut lines, Some(one), texts);
+            add(&mut lines, Some(one), "", texts);
         }
     }
     if let Some(earlier) = shown.earlier(app.view) {
-        add(&mut lines, None, vec![quiet_ends(format!("{earlier} closed earlier"), format!("{} lists all", keys::sign(Act::Open)), theme)]);
+        add(&mut lines, None, "  ", vec![quiet_ends(format!("{earlier} closed earlier"), format!("{} lists all", keys::sign(Act::Open)), theme)]);
     }
     lines
+}
+
+/// The line above the rows of a section.
+fn head(mark: &'static str, mut name: Vec<Span<'static>>, right: Vec<Span<'static>>, theme: Theme, width: usize) -> Line<'static> {
+    name.insert(0, Span::styled(mark, theme.accent()));
+    Line::from(page::ends(name, right, width))
 }
 
 fn quiet_ends(left: String, right: String, theme: Theme) -> Ends {

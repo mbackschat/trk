@@ -6,7 +6,11 @@
 use super::lists::SMALL;
 use crate::{
     rules::{Action, Actor, Category, Issue, Obstacle, Reason, Tracker},
-    tui::{app::Shown, keys::View, page},
+    tui::{
+        app::{App, Sections, Shown, Spot},
+        keys::View,
+        page,
+    },
     work::Row,
 };
 use ratatui::{
@@ -179,8 +183,8 @@ pub(super) fn padded(area: Rect, boxed: bool) -> Rect {
     if boxed { area.inner(Margin::new(1, 0)) } else { area }
 }
 
-pub(super) fn title(view: View, theme: Theme) -> Vec<Span<'static>> {
-    let words = match view {
+pub(super) fn title(app: &App, theme: Theme) -> Vec<Span<'static>> {
+    let words = match app.view {
         View::You => "Waits for you",
         View::Agents => "Being worked on",
         View::Work | View::Board => "Open issues",
@@ -189,11 +193,16 @@ pub(super) fn title(view: View, theme: Theme) -> Vec<Span<'static>> {
         View::Order => "What agents take next",
         View::Sprint => "By sprint",
     };
-    vec![Span::styled(words, theme.heading())]
+    let section = Some(app.by).filter(|section| app.view == View::Work && *section != Sections::State);
+    let by = section.map(|section| format!(" by {}", section.name().to_lowercase())).unwrap_or_default();
+    vec![Span::styled(format!("{words}{by}"), theme.heading())]
 }
 
+/// Where a number stands, and what it counts.
+type Place = (u16, u16, Spot);
+
 /// The whole project in one line. What matters least to the person goes first where there is no room.
-pub(super) fn pulse(shown: &Shown, theme: Theme, width: usize) -> Line<'static> {
+pub(super) fn pulse(shown: &Shown, theme: Theme, width: usize) -> (Line<'static>, Vec<Place>) {
     const MILESTONE: usize = 16;
     let (tracker, count) = (&shown.tracker, |view: View| shown.count(view).1);
     let is_done = |key: &str| Stage::of_state(tracker, key) == Stage::Done;
@@ -213,10 +222,12 @@ pub(super) fn pulse(shown: &Shown, theme: Theme, width: usize) -> Line<'static> 
     spans.push(Span::styled(format!(" {done}/{all}"), theme.title()));
     spans.push(Span::raw(" done"));
     let wide = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>();
-    for (count, stage, words) in [
-        (count(View::You), Stage::Person, if count(View::You) == 1 { "waits for you" } else { "wait for you" }),
-        (count(View::Agents), Stage::Worked, "in progress"),
-        (ready, Stage::Ready, "ready"),
+    let names = tracker.states.iter().filter(|state| is_done(&state.key)).map(|state| tracker.state_name(&state.key).to_owned()).collect::<Vec<_>>();
+    let mut places = vec![(1, wide(&spans) as u16 - 1, Spot::Finds(crate::tui::with("", &["--state"], &names)))];
+    for (count, stage, words, spot) in [
+        (count(View::You), Stage::Person, if count(View::You) == 1 { "waits for you" } else { "wait for you" }, Spot::Tab(View::You)),
+        (count(View::Agents), Stage::Worked, "in progress", Spot::Tab(View::Agents)),
+        (ready, Stage::Ready, "ready", Spot::Finds("--ready".into())),
     ] {
         let style = if count == 0 { theme.quiet() } else { theme.stage(stage) };
         let part = [
@@ -225,8 +236,9 @@ pub(super) fn pulse(shown: &Shown, theme: Theme, width: usize) -> Line<'static> 
             Span::styled(format!(" {words}"), style),
         ];
         if wide(&spans) + wide(&part) > width {
-            return Line::from(spans);
+            return (Line::from(spans), places);
         }
+        places.push((wide(&spans) as u16 + 3, wide(&part) as u16 - 3, spot));
         spans.extend(part);
     }
     let room = width.saturating_sub(wide(&spans) + 3);
@@ -237,7 +249,9 @@ pub(super) fn pulse(shown: &Shown, theme: Theme, width: usize) -> Line<'static> 
         let counted = format!(" {}/{}{due}", next.done, next.all);
         let words = format!("{}  {}", next.milestone.name(), page::clean(&next.milestone.title));
         let title = page::fit(&words, room.saturating_sub(Span::raw(counted.as_str()).width()).max(next.milestone.name().len() + 1));
-        spans.extend(page::cut(vec![Span::raw("   "), Span::styled(title, theme.place()), Span::raw(counted)], room + 3));
+        let part = page::cut(vec![Span::raw("   "), Span::styled(title, theme.place()), Span::raw(counted)], room + 3);
+        places.push((wide(&spans) as u16 + 3, wide(&part) as u16 - 3, Spot::Goal(next.milestone.number)));
+        spans.extend(part);
     }
-    Line::from(spans)
+    (Line::from(spans), places)
 }

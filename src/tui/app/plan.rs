@@ -209,6 +209,7 @@ impl App {
                         (self.period, self.dialog) = (*place, None);
                         return Vec::new();
                     }
+                    Means::Sections(by) => return self.list_by(*by),
                     Means::Value(field, value) => return self.show_only(*field, value.as_slice()),
                     Means::Later => return self.next_question(issues, What::Later),
                     Means::Same => {

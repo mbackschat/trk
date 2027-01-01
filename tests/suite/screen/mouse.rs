@@ -13,18 +13,18 @@ fn event(kind: MouseEventKind, (column, row): (u16, u16)) -> Message {
 }
 
 impl Board {
-    fn at(&mut self, words: &str) -> (u16, u16) {
+    pub(super) fn at(&mut self, words: &str) -> (u16, u16) {
         find(&drawn(self, SIZE, false), words)
     }
 
-    fn does(&mut self, kind: MouseEventKind, at: (u16, u16)) -> Vec<Effect> {
+    pub(super) fn does(&mut self, kind: MouseEventKind, at: (u16, u16)) -> Vec<Effect> {
         let effects = self.app.update(event(kind, at));
         self.keep(&effects);
         effects
     }
 
     /// Presses the button and lets it go on the first letter of these words.
-    fn click(&mut self, words: &str) -> Vec<Effect> {
+    pub(super) fn click(&mut self, words: &str) -> Vec<Effect> {
         let at = self.at(words);
         let mut effects = self.does(MouseEventKind::Down(MouseButton::Left), at);
         effects.extend(self.does(MouseEventKind::Up(MouseButton::Left), at));

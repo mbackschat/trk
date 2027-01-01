@@ -95,13 +95,17 @@ impl Columns {
             (self.due, &cells.due, late),
             (self.standing, &cells.standing, if cells.is_next { standing.patch(theme.title()) } else { standing }),
         ];
-        let right: Vec<Span> = columns
+        let mut right: Vec<Span> = columns
             .into_iter()
             .filter(|(width, ..)| *width > 0)
             .map(|(width, text, style)| Span::styled(format!("  {}{}", " ".repeat(width.saturating_sub(wide(text))), fit(text, width)), style))
             // A title may use the columns that its row leaves empty.
             .skip_while(|span| span.content.trim().is_empty())
             .collect();
+        // That holds for the space before a short word too.
+        if let Some(first) = right.first_mut() {
+            first.content = format!("  {}", first.content.trim_start()).into();
+        }
         let name = shown.tracker.name(row.issue.number);
         let mut line = if self.sign == 0 { Vec::new() } else { vec![Span::styled(format!("{} ", cells.stage.sign()), standing)] };
         line.push(Span::raw(format!("{name}{}", " ".repeat(self.name.saturating_sub(wide(&name))))));

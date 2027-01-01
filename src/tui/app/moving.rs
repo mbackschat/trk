@@ -1,12 +1,12 @@
 //! Which row, card or link is chosen, and how the choice moves.
-use super::{App, Effect, Item, Shown, said::Said};
+use super::{App, Effect, Item, said::Said};
 use crate::{
     tui::{
         decide::Dialog,
         figures,
         keys::{Act, View, sign},
     },
-    work::{By, Page, Progress, Row},
+    work::{By, Page, Row},
 };
 use std::collections::BTreeMap;
 
@@ -24,31 +24,20 @@ impl App {
 
     /// The issues of the present list, from the first row to the last.
     pub(super) fn rows(&self) -> Vec<&Row> {
-        match self.page() {
-            Some(page) => page.sections.iter().flat_map(|section| &section.rows).collect(),
-            None => self.shown.iter().flat_map(|shown| shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose())).collect(),
-        }
+        self.sections().into_iter().filter(|(by, _)| !by.as_ref().is_some_and(|by| self.is_folded(by))).flat_map(|(_, rows)| rows).collect()
     }
 
     /// What the rows are about, each with how many before it are about the same.
     pub fn items(&self) -> Vec<(Item, usize)> {
-        let issue = |row: &Row| Item::Issue(row.issue.number);
-        let items: Vec<_> = match self.page() {
-            _ if self.view == View::Figures => {
-                let areas = self.shown.as_ref().map(|shown| figures::areas(shown, self.period)).unwrap_or_default();
+        let rows = self.sections().into_iter().flat_map(|(by, rows)| self.rows_of(by.as_ref(), &rows));
+        let items: Vec<_> = match (&self.shown, self.view) {
+            (None, _) => Vec::new(),
+            (Some(shown), View::Figures) => {
+                let areas = figures::areas(shown, self.period);
                 areas.iter().flat_map(|area| &area.entries).filter_map(|entry| entry.item).collect()
             }
-            Some(_) => {
-                let earlier = self.shown.as_ref().and_then(|shown| shown.earlier(self.view)).map(|_| Item::Earlier);
-                self.rows().into_iter().map(issue).chain(earlier).collect()
-            }
-            None => {
-                let part = |(progress, rows): (&Progress, &[Row])| {
-                    std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
-                };
-                let closed = |shown: &Shown| shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number)).collect::<Vec<_>>();
-                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose().iter().map(issue)).chain(closed(shown))).collect()
-            }
+            (Some(shown), View::Milestones) => rows.chain(shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number))).collect(),
+            (Some(shown), view) => rows.chain(shown.earlier(view).map(|_| Item::Earlier)).collect(),
         };
         let mut counted = BTreeMap::new();
         let mut before = |item: &Item| {
@@ -79,6 +68,7 @@ impl App {
         let here = self.view;
         for view in View::TABS {
             self.view = view;
+            self.unfold_for(number);
             if self.items().contains(&(Item::Issue(number), 0)) {
                 self.chosen[view as usize] = Some((Item::Issue(number), 0));
             }
@@ -124,6 +114,7 @@ impl App {
             Some(Item::Figure(place)) => {
                 self.shown.as_ref().and_then(|shown| figures::behind(shown, self.period, place)).map(|(_, issues)| issues).unwrap_or_default()
             }
+            Some(item @ Item::Folded(_)) => self.within(item).map(|(_, issues)| issues).unwrap_or_default(),
             Some(Item::Earlier) | None => Vec::new(),
         }
     }

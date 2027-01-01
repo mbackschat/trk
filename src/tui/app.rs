@@ -13,7 +13,7 @@ use super::{
 use crate::{
     rules::{Issue, Moment, Time},
     tracker::{Collected, Decided, Standing},
-    work::Detail,
+    work::{By, Detail},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 use ratatui::layout::{Position, Rect};
@@ -34,6 +34,7 @@ mod offer;
 mod order;
 mod plan;
 mod said;
+mod sections;
 
 pub use filter::Field;
 pub use form::Part;
@@ -41,6 +42,7 @@ pub use milestones::About;
 pub use mouse::Spot;
 pub use offer::KeyLine;
 pub use said::{Said, Tone};
+pub use sections::Sections;
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -191,6 +193,8 @@ pub enum Item {
     Earlier,
     /// What a figure counts, by its place among all of them.
     Figure(usize),
+    /// A folded section, by its place among those that were ever folded, which stays the same.
+    Folded(usize),
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -256,7 +260,7 @@ pub struct App {
     running: Option<u64>,
     storing: VecDeque<Storing>,
     /// Issues that were moved up or down while an earlier decision was still being kept.
-    moves: Vec<(Vec<u64>, bool)>,
+    moves: Vec<(Vec<u64>, order::Move)>,
     /// Decisions that were made with one key, by their numbers, so that they are also taken back with one.
     together: Vec<Vec<u64>>,
     /// How many texts are on their way into that file.
@@ -312,6 +316,11 @@ pub struct App {
     pub by_mouse: bool,
     /// Which time the figures are about, by its place among those to choose from.
     pub period: usize,
+    /// What the list of the work is listed by, and which sections of which tab were folded, and are now.
+    pub by: Sections,
+    folds: Vec<(View, By, bool)>,
+    /// Where a held issue would stand: the row, and whether after it.
+    pub landing: Option<(usize, bool)>,
     pub without_mouse: bool,
     /// How far the page beside the list is scrolled, and which one.
     beside: (Option<Item>, usize),
@@ -379,6 +388,9 @@ impl Default for App {
             held: None,
             by_mouse: false,
             period: 1,
+            by: Sections::default(),
+            folds: Vec::new(),
+            landing: None,
             without_mouse: false,
             beside: (None, 0),
         }
@@ -706,6 +718,9 @@ impl App {
             Act::Plan(what) => return self.plan(what),
             Act::Raise => return self.shift(true),
             Act::Lower => return self.shift(false),
+            Act::Sections => return self.choose_sections(),
+            Act::Fold => return self.fold_here(),
+            Act::FoldAll => return self.fold_all(),
             Act::New => return self.begin_new(),
             Act::NewMilestone => return self.begin_milestone(),
             Act::Only => return self.only_milestone(),
@@ -771,8 +786,9 @@ impl App {
             Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some(Said::no(format!("{} edits a milestone", sign(Act::Edit)))),
-                Some(Item::Earlier | Item::Figure(_)) | None => {}
+                Some(Item::Earlier | Item::Figure(_) | Item::Folded(_)) | None => {}
             },
+            Act::Open if matches!(self.subject(), Some(Item::Folded(_))) => return self.fold_here(),
             Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),
             Act::Open => {
                 let subject = match self.opened.last() {
@@ -796,7 +812,6 @@ impl App {
         Vec::new()
     }
 
-    /// Shows in every tab only what these words and options of `trk ls` choose.
     /// Whether somebody is typing a search.
     pub fn searches(&self) -> bool {
         matches!(self.dialog, Some(Dialog::Write { what: What::Filter, wrong: None, .. }))
@@ -814,6 +829,7 @@ impl App {
         vec![self.load(false)]
     }
 
+    /// Shows in every tab only what these words and options of `trk ls` choose.
     fn narrow(&mut self, filter: String) -> Vec<Effect> {
         if let Some(shown) = &mut self.shown {
             shown.sift(&filter);
