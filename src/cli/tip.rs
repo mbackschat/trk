@@ -45,7 +45,7 @@ fn advice<'a>(typed: &str, options: &'a [(Name, String)]) -> Option<&'a str> {
     let misspelled = options.iter().filter_map(|(name, shown)| {
         let (apart, length) = (distance(whole, &name.whole), whole.len().max(name.whole.len()));
         // `--nomilestone` is no mistake in `--milestone`, nor `--set-blocks` one in `--not-blocks`.
-        let refuses = whole.strip_suffix(name.whole.as_str()).is_some_and(|verb| verb == "un" || AWAY.contains(&verb));
+        let refuses = whole.strip_suffix(name.whole.as_str()).is_some_and(|verb| ["un", "de", "de-"].contains(&verb) || AWAY.contains(&verb));
         let most = if typed.adds == name.adds { (length / 5).max(1) } else { 1 };
         let is_open = typed.adds == name.adds || typed.adds.is_none() || name.adds.is_none();
         (length > 3 && apart <= most && is_open && !refuses).then_some((apart, shown))
@@ -63,11 +63,17 @@ fn advice<'a>(typed: &str, options: &'a [(Name, String)]) -> Option<&'a str> {
     let shortened = shortest.filter(|(short, _)| begun().all(|(name, _)| name.whole.starts_with(&short.whole))).map(|(_, shown)| shown);
     let extended = options.iter().filter(|(name, _)| {
         let more = whole.strip_prefix(name.whole.as_str()).and_then(|rest| rest.strip_prefix('-'));
-        // `trk next --not` takes issues, so `--not-take-over` does not mean it.
-        !AWAY.contains(&name.whole.as_str()) && more.is_some_and(|rest| !rest.split('-').any(|word| AWAY.contains(&word)))
+        // `trk next --not` takes issues, so `--not-take-over` does not mean it. `trk draft --discard` takes nothing, so it is complete as it is.
+        let is_start = name.takes_value && !AWAY.contains(&name.whole.as_str());
+        is_start && more.is_some_and(|rest| !rest.split('-').any(|word| AWAY.contains(&word)))
     });
+    // `--ureact` is as near to `--react` as to `--unreact`, and a guess could be the opposite.
+    let misspelled: Vec<_> = misspelled.collect();
+    let least = misspelled.iter().map(|(apart, _)| *apart).min();
+    let mut equal = misspelled.iter().filter(|(apart, _)| Some(*apart) == least).map(|(_, shown)| *shown);
+    let nearest = equal.next().filter(|first| equal.all(|other| other == *first));
     shortened
-        .or_else(|| misspelled.min_by_key(|(apart, _)| *apart).map(|(_, shown)| shown))
+        .or(nearest)
         .or_else(|| same.min_by_key(|(rank, _)| *rank).map(|(_, shown)| shown))
         .or_else(|| attached.map(|(_, shown)| shown).next())
         .or_else(|| extended.max_by_key(|(name, _)| name.whole.len()).map(|(_, shown)| shown))
@@ -79,9 +85,11 @@ fn options(command: &clap::Command) -> Vec<(Name, String)> {
     let names = command.get_arguments().filter(|option| !option.is_hide_set()).filter_map(|option| {
         let shown = option.get_long()?.to_owned();
         let all = option.get_all_aliases().unwrap_or_default().into_iter().map(str::to_owned).chain([shown.clone()]);
-        Some(all.map(|name| (Name::of(&name, |_| true), shown.clone())).collect::<Vec<_>>())
+        let takes_value = option.get_action().takes_values();
+        Some(all.map(|name| (Name { takes_value, ..Name::of(&name, |_| true) }, shown.clone())).collect::<Vec<_>>())
     });
-    names.flatten().collect()
+    // The parser adds it later.
+    names.flatten().chain([(Name::of("help", |_| true), "help".into())]).collect()
 }
 
 struct Name {
@@ -89,6 +97,7 @@ struct Name {
     /// Unknown if no word of the name says so.
     adds: Option<bool>,
     thing: String,
+    takes_value: bool,
 }
 
 impl Name {
@@ -102,7 +111,7 @@ impl Name {
         });
         let split = split.or_else(|| Some((false, whole.strip_prefix("un")?.to_owned())));
         let (adds, thing) = split.map_or_else(|| (None, whole.clone()), |(adds, thing)| (Some(adds), thing));
-        Self { whole, adds, thing }
+        Self { whole, adds, thing, takes_value: false }
     }
 }
 
@@ -155,5 +164,30 @@ mod tests {
             }
         }
         assert!(asked > 1000, "{asked}");
+    }
+
+    #[test]
+    fn cl_76_a_slip_of_one_letter_leads_to_the_option_itself_and_never_to_its_opposite() {
+        let mut lost = Vec::new();
+        for command in Arguments::command().get_subcommands() {
+            let options = options(command);
+            for (name, shown) in options.iter().filter(|(name, _)| name.whole.len() > 3) {
+                let (whole, last) = (&name.whole, name.whole.len());
+                let dropped = (0..last).map(|i| format!("{}{}", &whole[..i], &whole[i + 1..]));
+                let swapped = (1..last).map(|i| format!("{}{}{}{}", &whole[..i - 1], &whole[i..=i], &whole[i - 1..i], &whole[i + 1..]));
+                for typed in dropped.chain(swapped).filter(|typed| options.iter().all(|(known, _)| known.whole != *typed)) {
+                    match advice(&typed, &options) {
+                        Some(found) if found == shown => {}
+                        Some(found) => {
+                            let takes_away = |name: &str| Name::of(name, |_| true).adds == Some(false);
+                            assert_eq!(takes_away(found), takes_away(shown), "{} --{typed}: {found}, not {shown}", command.get_name());
+                        }
+                        None => lost.push(format!("{} --{typed}", command.get_name())),
+                    }
+                }
+            }
+        }
+        // Where two options are equally near.
+        assert!(lost.len() < 40, "{} {lost:?}", lost.len());
     }
 }
