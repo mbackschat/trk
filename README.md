@@ -60,9 +60,9 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 An agent needs only a few commands. Every reply says what was stored or how to go on, as in the picture at the top:
 
 ```sh
-trk next                                                                # claims an issue and shows all it needs
-trk ask 1 "Is the ISO code enough?"                                     # asks you and goes on
-trk finish 1 "Receipts show the ISO code, tested with EUR" --met 1,2    # hands it over with its evidence
+trk next                                                                # claims an issue
+trk ask 1 "Is the ISO code enough?"                                     # asks you, goes on
+trk finish 1 "Receipts show the ISO code, tested with EUR" --met 1,2    # hands it over
 ```
 
 In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) shows which issues the session works on. Any other agent works the same way without the strip: [set it up once](#let-your-agent-set-it-up).
@@ -158,7 +158,7 @@ trk tui
 To have more to look at, `trk init --practice ~/trk-practice` makes a [tracker with issues, a question and finished work](docs/specs/trackers.md#a-tracker-to-practice-in) in a folder of its own, and says how to remove it.
 
 <details>
-<summary>The same handover with two points, as in the recording above and in the <a href="docs/walkthrough.md#finish">full tour</a></summary>
+<summary>The same handover with two points, as in the <a href="docs/walkthrough.md#finish">full tour</a></summary>
 
 <!-- mdrun:include docs/walkthrough.md region=refund-handover checksum=e94929b14442de5d -->
 
