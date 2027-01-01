@@ -119,7 +119,19 @@ impl Desk {
         command.env("XDG_DATA_HOME", self.home.join("data")).env("XDG_CONFIG_HOME", self.home.join("config"));
         command.env("TRK_MEMBER", self.member).env("TRK_AGENT", self.agent).env_remove("TRK_TRACKER").env_remove("TRK_TOKEN");
         // A test unsets TRK_AGENT to simulate a person. None of the host's fallback identities may leak in.
-        for name in ["TRK_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED"] {
+        for name in [
+            "TRK_SESSION",
+            "CLAUDE_CODE_SESSION_ID",
+            "CLAUDECODE",
+            "CODEX_THREAD_ID",
+            "CODEX_SANDBOX",
+            "CODEX_SANDBOX_NETWORK_DISABLED",
+            "AI_AGENT",
+            "GEMINI_CLI",
+            "CURSOR_AGENT",
+            "OPENCODE",
+            "COPILOT_CLI",
+        ] {
             command.env_remove(name);
         }
         command
@@ -2435,6 +2447,36 @@ fn cl_07_a_repeated_command_does_no_harm_after_the_tracker_has_moved() {
     fs::copy(ben.folder.join(".trk/config.toml"), anna.folder.join(".trk/config.toml")).unwrap();
     anna.fails(1, &["release", "1"], &["the tracker has moved", "trk show PAY-1", "repeat"]);
     ben.ok(&["finish", "1", "done"]);
+}
+
+/// An agent that is taken for a person could decide what only a person may.
+#[test]
+fn cl_79_an_agent_that_names_itself_is_no_person() {
+    let (_world, anna) = World::new("sqlite");
+    anna.ok(&["new", "a"]);
+    let cases: &[(&[(&str, &str)], &str)] = &[
+        (&[("CLAUDECODE", "1"), ("AI_AGENT", "claude-code_2-1-358_agent")], "anna (claude)"),
+        (&[("CODEX_THREAD_ID", "t1")], "anna (codex)"),
+        (&[("GEMINI_CLI", "1")], "anna (gemini)"),
+        (&[("CURSOR_AGENT", "1")], "anna (cursor)"),
+        (&[("OPENCODE", "1")], "anna (opencode)"),
+        (&[("COPILOT_CLI", "1")], "anna (copilot)"),
+        (&[("AI_AGENT", "amp")], "anna (amp)"),
+        (&[("AI_AGENT", "my-tool_1.2")], "anna (my-tool)"),
+        (&[("AI_AGENT", "0")], "anna"),
+        (&[], "anna"),
+        // Whoever sets TRK_AGENT decides, also that it is a person.
+        (&[("TRK_AGENT", "aider"), ("GEMINI_CLI", "1")], "anna (aider)"),
+        (&[("TRK_AGENT", ""), ("GEMINI_CLI", "1")], "anna"),
+    ];
+    for (i, (variables, _)) in cases.iter().enumerate() {
+        let mut command = anna.command(&["comment", "1", &format!("case {i}")]);
+        assert!(command.env_remove("TRK_AGENT").envs(variables.iter().copied()).output().unwrap().status.success());
+    }
+    let said: Value = serde_json::from_str(&anna.ok(&["show", "1", "--json", "comments"])).unwrap();
+    for (comment, (variables, by)) in said["comments"].as_array().unwrap().iter().zip(cases) {
+        assert_eq!(comment["by"], *by, "{variables:?}");
+    }
 }
 
 /// CL-10 for the sandboxes of Codex and Claude Code, tried with `codex sandbox` on 2026-12-27: by default not even `trk ls` can run there.

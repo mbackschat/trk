@@ -165,6 +165,25 @@ trk set 21 --snooze 7d
 
 For ten different decisions, send one `trk set-many` with `state`, `duplicate_of`, `snooze` and `comment` instead of ten commands. What you always decide the same way goes into `.trk/triage.toml`, see `trk triage --help` and the [rules for incoming work](specs/triage.md). All rules of the queue are in [States of a project](specs/states.md).
 
+## Codex
+
+The sandbox of Codex CLI protects `.git`, your home folder and the network, and `trk` needs all three. A person allows it once for each computer, and restarts Codex:
+
+```sh
+mkdir -p ~/.codex/rules
+cat > ~/.codex/rules/trk.rules <<END
+host_executable(name = "trk", paths = ["$(command -v trk)"])
+prefix_rule(pattern = ["trk"], decision = "allow")
+prefix_rule(pattern = ["trk", ["serve", "init", "move", "compact"]], decision = "prompt")
+END
+```
+
+Then Codex runs `trk` outside its sandbox without asking, except for the four commands that open a port or decide where the issues live. Only the program at this path may do that, not another one with its name. Nothing else changes for Codex.
+
+- **Its instructions** are in `AGENTS.md`. Its [documentation](https://learn.chatgpt.com/docs/agent-configuration/agents-md) names no way to include another file, so the lines of `trk guide agents` must be in that file itself.
+- **One plain command.** With a pipe or a redirect, as in `trk show 1 | head`, the call stays in the sandbox and fails.
+- **Without the rule** Codex asks you for each command. `codex exec` cannot ask, so there it fails.
+
 ## Sandbox
 
 A sandbox for agents gets `trk` when its image is built, with the same script as everywhere. Debian, Ubuntu, Fedora and Alpine work, also in their small images. It needs `curl` or `wget`, and Git if the tracker is in Git.

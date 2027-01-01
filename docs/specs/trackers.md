@@ -58,7 +58,7 @@ A token is looked up by the address it belongs to, so a changed address in the p
 | `TRK_TRACKER` | [The tracker](#which-one-is-active) for one command or shell |
 | `TRK_MEMBER` | Your name, instead of `member` |
 | `TRK_TOKEN` | The token, instead of `[tokens]` |
-| `TRK_AGENT` | The name of the agent that types, for clients that `trk` does not recognize by themselves. Empty means a person. |
+| `TRK_AGENT` | The name of the agent that types, for one that `trk` does not [recognize](../settings.md#person). Empty means a person. |
 | `TRK_SESSION` | The [session a claim belongs to](issues.md#claiming), for example one for each subagent |
 
 ## Which one is active

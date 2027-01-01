@@ -122,7 +122,7 @@ pub fn init(args: &Init) -> Result<String, Exit> {
         out += &notice;
     }
     if first {
-        out += "\nAdd this to the instructions for agents, such as CLAUDE.md or AGENTS.md (again: trk guide agents):\n\n";
+        out += "\nAdd this to AGENTS.md. A CLAUDE.md or GEMINI.md needs only the line @./AGENTS.md (again: trk guide agents):\n\n";
         out += super::instructions::TEXT;
     }
     Ok(out)

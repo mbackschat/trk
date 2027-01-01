@@ -183,7 +183,7 @@ PAY-1 Review
 trk init --key PAY --remote origin
 ```
 
-This keeps the issues on a branch `trk` of your remote, apart from your code. The command prints a few lines for `CLAUDE.md` or `AGENTS.md`, so that agents know what to do. Other places:
+This keeps the issues on a branch `trk` of your remote, apart from your code. The command prints a few lines for `AGENTS.md`, so that agents know what to do. Other places:
 
 | Where the issues live | Good for | Command |
 | --- | --- | --- |
@@ -192,6 +192,21 @@ This keeps the issues on a branch `trk` of your remote, apart from your code. Th
 | A local file | One person, or a trial | `trk init --key PAY --backend sqlite` |
 | [Inside the checkout](docs/specs/folder-backend.md) | One person whose issues travel with the code | `trk init --key PAY --backend git-folder` |
 | [Your own server](docs/specs/server-backend.md) | Teams without a shared Git remote | `trk init --key PAY --backend server --url URL` |
+
+#### Let your agent set it up
+
+This works with any agent that can run a command. Install `trk` first, and then paste:
+
+> Set up trk in this project: run `trk init --key PAY --remote origin` and add the lines it prints to `AGENTS.md`. If there is a `CLAUDE.md` or `GEMINI.md`, add the line `@./AGENTS.md` to it, unless it has these lines already. Then split our plan into issues with "done when" points and leave them in Backlog.
+
+After that you only ask for work, in your own words. One thing is different for each agent:
+
+| Agent | What you do once |
+| --- | --- |
+| Codex CLI | Its sandbox blocks `trk`. [Allow it](docs/cookbook.md#codex) before you start, otherwise Codex asks for each command |
+| Claude Code | Nothing. If you have switched its sandbox on, add `"trk *"` to `sandbox.excludedCommands` in `~/.claude/settings.json` |
+| Gemini CLI, Cursor, OpenCode, Copilot CLI | Nothing that we know of. `trk` recognizes them, but we have not tried them |
+| Any other | Set `TRK_AGENT` to its name in its environment. Otherwise `trk` takes it for you, and it could accept its own work |
 
 ---
 

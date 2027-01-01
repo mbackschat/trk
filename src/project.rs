@@ -354,7 +354,16 @@ pub fn agent() -> Option<String> {
     if set("CLAUDECODE") {
         return Some("claude".into());
     }
-    (set("CODEX_SANDBOX") || set("CODEX_THREAD_ID") || set("CODEX_SANDBOX_NETWORK_DISABLED")).then(|| "codex".into())
+    if set("CODEX_SANDBOX") || set("CODEX_THREAD_ID") || set("CODEX_SANDBOX_NETWORK_DISABLED") {
+        return Some("codex".into());
+    }
+    // `AI_AGENT` is what tools without a variable of their own are asked to set, and some add their version: `my-tool_1.2`. The others are what
+    // these agents set for the commands they run (docs/research/agent-sandboxes.md#how-agents-name-themselves).
+    let named = env::var("AI_AGENT").ok().map(|name| name.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').take(30).collect::<String>());
+    named.filter(|name| name.starts_with(|c: char| c.is_ascii_alphabetic()) && name != "false").or_else(|| {
+        let known = [("GEMINI_CLI", "gemini"), ("CURSOR_AGENT", "cursor"), ("OPENCODE", "opencode"), ("COPILOT_CLI", "copilot")];
+        known.iter().find(|(variable, _)| set(variable)).map(|(_, name)| (*name).into())
+    })
 }
 
 /// Tells agent sessions apart that work in the same clone. A person at a terminal has none.

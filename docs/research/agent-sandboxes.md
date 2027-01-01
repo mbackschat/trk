@@ -47,6 +47,20 @@ So the git backend needs the rule that runs `trk` outside Codex's sandbox. `trk 
 | Never wait for a password prompt (`GIT_TERMINAL_PROMPT=0`, SSH `BatchMode`) | A hidden prompt stalls the agent | design |
 | Create its data folder during setup | Codex on Linux drops a write grant for a folder that does not exist | [S](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/protocol/src/permissions.rs#L1816) |
 
+## How agents name themselves
+
+Read on 2027-01-01 by a MEDIUM agent, nothing tried. `trk` must know whether an agent types, because only a person may accept work or change settings.
+
+| Agent | Variable for the commands it runs | Basis |
+| --- | --- | --- |
+| Gemini CLI | `GEMINI_CLI=1` | [D](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/shell.md) |
+| Cursor | `CURSOR_AGENT` | [detect-agent](https://github.com/vercel/vercel/blob/main/packages/detect-agent/src/index.ts) of Vercel only |
+| OpenCode | `OPENCODE=1` | the same |
+| Copilot CLI | `COPILOT_CLI` | the same |
+| Others | `AI_AGENT` with their name | asked for by detect-agent. Claude Code 2.1.358 sets it too (seen). |
+
+`CURSOR_TRACE_ID` and `REPL_ID` are left out, because we could not rule out that a person's own terminal in such an editor has them. Gemini CLI reads `GEMINI.md` and not `AGENTS.md` unless its settings [say so](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md), and it includes a file with `@./AGENTS.md`. Claude Code reads `AGENTS.md` by itself only since 2.1.277 and only without a `CLAUDE.md` ([D](https://code.claude.com/docs/en/memory)).
+
 ## Codex CLI 0.180.0
 
 | Question | Fact | Basis |

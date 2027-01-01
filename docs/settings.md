@@ -36,7 +36,7 @@ The [rules for incoming work](specs/triage.md) have a file of their own, `.trk/t
 | `TRK_TRACKER` | none | The tracker |
 | `TRK_MEMBER` | none | Your name |
 | `TRK_TOKEN` | none | The token. It goes to whatever address is configured. |
-| `TRK_AGENT` | recognized for Claude Code and Codex | The agent that types. Empty means a person. |
+| `TRK_AGENT` | recognized for Claude Code, Codex, Gemini CLI, Cursor, OpenCode, Copilot CLI and whoever sets `AI_AGENT` | The agent that types. Empty means a person. Set it in the environment of any other agent, or trk takes its work for yours. |
 | `TRK_SESSION` | the session of the client | The session that [a claim belongs to](specs/issues.md#claiming) |
 
 ## Tracker

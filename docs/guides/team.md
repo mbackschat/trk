@@ -76,7 +76,7 @@ Somebody without `trk`, such as a customer or manager, gets one [page for the br
 
 ## Set up once
 
-One person does this and commits `.trk/` and the printed lines for `CLAUDE.md` or `AGENTS.md`:
+One person does this and commits `.trk/` and the printed lines for [the agents](../../README.md#let-your-agent-set-it-up):
 
 ```sh
 trk init --key SHOP
