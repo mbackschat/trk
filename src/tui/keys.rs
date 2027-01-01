@@ -76,6 +76,9 @@ pub enum Act {
     Fields,
     Left,
     Right,
+    /// The chosen cards, into the column before or the next one.
+    MoveLeft,
+    MoveRight,
     TakeBack,
     SendNow,
     Hold,
@@ -262,6 +265,27 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Board], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Board], Act::Left, "←", "the column before", true, (KeyCode::Left, NONE)),
     key!(&[Place::Board], Act::Right, "→", "the next column", true, (KeyCode::Right, NONE)),
+    // Not every terminal tells an arrow with Shift from one without.
+    key!(
+        &[Place::Board],
+        Act::MoveRight,
+        "Shift-→ >",
+        "move it there",
+        true,
+        (KeyCode::Right, KeyModifiers::SHIFT),
+        (KeyCode::Char('>'), NONE),
+        (KeyCode::Char('>'), KeyModifiers::SHIFT)
+    ),
+    key!(
+        &[Place::Board],
+        Act::MoveLeft,
+        "Shift-← <",
+        "move it back",
+        false,
+        (KeyCode::Left, KeyModifiers::SHIFT),
+        (KeyCode::Char('<'), NONE),
+        (KeyCode::Char('<'), KeyModifiers::SHIFT)
+    ),
     key!(&[Place::Issue], Act::Back, "Esc", "back", true, (KeyCode::Esc, NONE), (KeyCode::Left, NONE), (KeyCode::Backspace, NONE)),
     key!(&[Place::Help], Act::Back, "Esc", "close this", true, (KeyCode::Esc, NONE), (KeyCode::Char('?'), NONE), (KeyCode::Char('q'), NONE)),
     key!(&[Place::Issue], Act::NextLink, "Tab", "next link", true, (KeyCode::Tab, NONE)),

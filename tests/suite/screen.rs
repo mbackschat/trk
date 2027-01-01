@@ -89,7 +89,11 @@ fn ui_01_a_screen_has_the_same_issues_order_and_reasons_as_the_commands() {
 
     // Work, by state and by step, and what the next claim takes.
     let backlog = |issue: &Issue| issue.is_open() && issue.state != rules::state::BACKLOG;
-    assert_eq!(numbers(&desk.issues(backlog, Split::State).unwrap()), listed(&data(&["ls", "--json", "number"])));
+    // In the order of the command, except that the two parts of 9 and 10 follow where the first of them stands.
+    let (mut shown, order) = (numbers(&desk.issues(backlog, Split::State).unwrap()), listed(&data(&["ls", "--json", "number"])));
+    assert_eq!(shown[6..9], [12, 9, 10], "{order:?}");
+    shown[6..9].rotate_left(1);
+    assert_eq!(shown, order);
     let steps = data(&["ls", "--steps", "--json", "number"]);
     let page = desk.issues(backlog, Split::State).unwrap();
     for listed in steps["issues"].as_array().unwrap() {
@@ -2712,6 +2716,9 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("b", &[SendBack]),
         ("r", &[Answer]),
         ("s", &[Sort]),
+        ("<", &[MoveLeft]),
+        ("Shift-→", &[MoveRight]),
+        ("Shift-←", &[MoveLeft]),
         ("p", &[Plan(Of::Priority)]),
         ("l", &[Plan(Of::Labels)]),
         ("m", &[Plan(Of::Milestone)]),
@@ -2761,7 +2768,7 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     use std::{fs, path::Path};
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let known = |sign: &str| PROMISED.iter().find(|(key, _)| *key == sign);
-    // A single sign in code, or one with a name. Ctrl-U belongs to the text field, and > marks the chosen row.
+    // A single sign in code, or one with a name. Ctrl-U belongs to the text field, and > also marks the chosen row. It does the same as Shift-→.
     let is_key = |code: &str| {
         (code.chars().count() == 1 || known(code).is_some() || ["Ctrl-", "Alt-", "Shift-"].iter().any(|held| code.starts_with(held)))
             && !["Ctrl-U", ">"].contains(&code)
@@ -3294,4 +3301,53 @@ fn ui_38_the_page_of_an_issue_shows_everything_and_a_person_can_ask_there() {
     screen.press("Q");
     let text = screen.shows("What do you ask about PAY-1?");
     assert!(!text.lines().last().unwrap().contains("By when?") && text.matches("By when?").count() == 1, "the text is not offered again: {text}");
+}
+
+/// UI-39: A state needed a menu, and in a usual window nobody saw which columns there are (TRK-292, TRK-302).
+#[test]
+fn ui_39_cards_move_to_the_next_column_and_nothing_gets_there_that_work_has_to_bring() {
+    const RIGHT: &str = "\u{1b}[1;2C";
+    const LEFT: &str = "\u{1b}[1;2D";
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for (title, state) in [("Invoice", "todo"), ("Idea", "backlog"), ("Receipt", "todo"), ("Total", "todo"), ("Tax", "todo"), ("Layout", "backlog")] {
+        anna.ok(&["new", title, "--state", state]);
+    }
+    // The urgent part takes its parent along, and one in another column says where it belongs.
+    anna.ok(&["set", "4", "6", "--parent", "1"]);
+    anna.ok(&["set", "4", "--priority", "urgent"]);
+    claude.ok(&["next", "5"]);
+    claude.ok(&["finish", "5", "19 % everywhere"]);
+    let state = |number: &str| serde_json::from_str::<Value>(&anna.ok(&["show", number, "--json", "state"])).unwrap()["state"].as_str().unwrap().to_owned();
+
+    let mut screen = opened(&anna, (60, 20));
+    screen.press("6");
+    let text = screen.until("the columns beside", |text| text.contains("Backlog 2 ›"));
+    let at = |name: &str| text.lines().position(|line| line.contains(name)).unwrap_or_else(|| panic!("{name} in {text}"));
+    assert!(at("PAY-1  Invoice") < at("  PAY-4! Total") && at("PAY-4! Total") < at("PAY-3  Receipt"), "{text}");
+
+    // Work is begun by whoever claims it.
+    screen.press(RIGHT);
+    screen.shows("it gets to In Progress by work and not by hand. y copies");
+    // Handed over goes to done as with the key for it, and the other way asks what is missing.
+    screen.press("\u{1b}[C>");
+    screen.shows("→ Done");
+    screen.press(LEFT);
+    screen.until("taken back", |text| !text.contains("→ Done"));
+    screen.press("<");
+    screen.shows("What is missing in PAY-5?");
+    screen.press("\u{3}");
+
+    // Two ideas together, also while a search hides the rest.
+    screen.press("\u{1b}[C \u{1b}[B ");
+    screen.shows("2 selected");
+    screen.press("<");
+    screen.shows("this is the first column");
+    screen.press("/Idea\r");
+    screen.shows("Esc shows all");
+    screen.press(RIGHT);
+    screen.shows("→ Todo");
+    screen.press("S");
+    screen.shows("2 decisions stored");
+    assert_eq!((state("2"), state("6"), state("5")), ("Todo".into(), "Todo".into(), "Review".into()));
 }

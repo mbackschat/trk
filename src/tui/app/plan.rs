@@ -1,7 +1,7 @@
 //! Planning on the screen: choosing several issues, changing what is planned about them, new issues, and what is stored at once.
 use super::{App, Effect, Item, Storing, Undoable};
 use crate::{
-    rules::{Action, Issue, LabelMode, Reason, Waits},
+    rules::{Action, Category, Issue, LabelMode, Reason, State, Waits},
     tracker::{Collected, Decided, Standing},
     tui::{
         complete::complete,
@@ -516,6 +516,66 @@ impl App {
         self.problem = None;
         effects.push(Effect::Decide { instead_of, decided, texts: places });
         effects
+    }
+
+    /// Moves the chosen cards, as the same change of the state in the list does it, with what that asks. What begins or ends with the work
+    /// of somebody is never skipped without a word.
+    pub(super) fn carry(&mut self, right: bool) -> Vec<Effect> {
+        let rows = self.meant();
+        let (Some(shown), false) = (&self.shown, rows.is_empty()) else { return Vec::new() };
+        let columns: Vec<State> =
+            shown.tracker.usable_states().filter(|state| !matches!(state.category, Category::Canceled | Category::Duplicate)).cloned().collect();
+        let place = |key: &str| columns.iter().position(|state| state.key == key);
+        // Where a card goes counts, although it is not there yet.
+        let goes = |row: &Row| {
+            let of = |one: &&Decided| one.issue == Some(row.issue.number) && decide::matter(one) == Matter::State;
+            self.unsent().into_iter().rfind(of).and_then(|one| one.row.get("state")?.as_str().map(str::to_owned))
+        };
+        let moves: Vec<(Option<usize>, Option<usize>)> = rows.iter().map(|row| (place(&row.issue.state), goes(row).and_then(|key| place(&key)))).collect();
+        let (stored, going) = moves[0];
+        let Some(here) = going.or(stored).filter(|_| moves.iter().all(|one| *one == moves[0])) else {
+            self.message = Some(format!("they are not in one column. {} gives all of them one state", sign(Act::Sort)));
+            return Vec::new();
+        };
+        let issues: Vec<Issue> = rows.iter().map(|row| row.issue.clone()).collect();
+        // Back to where it is stored is no change but takes the move back.
+        if stored.is_some_and(|stored| if right { here < stored } else { here > stored }) {
+            let nothing = |issue: &Issue| (Matter::State, Decided { issue: Some(issue.number), row: serde_json::Map::new() });
+            let back = issues.iter().map(nothing).collect();
+            return self.collect(back, Vec::new());
+        }
+        let by_hand = |state: &State| matches!(state.category, Category::Backlog | Category::Unstarted);
+        let target = if right { columns.get(here + 1) } else { columns[..here].iter().rfind(|state| by_hand(state)) };
+        // A project can have states in between that only work brings, such as Merging.
+        if right && here < columns.len() - 1 && rows.iter().all(|row| matches!(row.can.get(&Action::Accept), Some(Ok(()) | Err(Reason::OpenPoints(_))))) {
+            return self.accept();
+        }
+        let Some(target) = target.cloned() else {
+            self.message = Some(if right { "this is the last column" } else { "this is the first column" }.into());
+            return Vec::new();
+        };
+        if !right && rows.iter().all(|row| row.may(Action::SendBack)) {
+            return self.send_back();
+        }
+        if self.can(Action::Move).is_none() {
+            return Vec::new();
+        }
+        if target.category == Category::Completed {
+            return self.next_question(issues, What::Unfinished(target.key));
+        }
+        if !by_hand(&target) {
+            let way = if target.key == crate::rules::state::IN_PROGRESS {
+                format!("{} copies the command for an agent", sign(Act::Copy))
+            } else {
+                format!("{} shows where it can go", sign(Act::Sort))
+            };
+            self.message = Some(format!("it gets to {} by work and not by hand. {way}", target.name));
+            return Vec::new();
+        }
+        let Some(shown) = &self.shown else { return Vec::new() };
+        let means = decide::Means::State(target.key);
+        let decided = issues.iter().filter_map(|issue| decide::plan(&shown.tracker, issue, &means, shown.now)).collect();
+        self.collect(decided, Vec::new())
     }
 
     /// To the same place in the next column of the board.

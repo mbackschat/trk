@@ -78,7 +78,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Write down an idea | `n`, the title and `Enter`. It waits in Backlog. `Tab` goes to the other fields: for now or later, priority, why, points, labels, milestone, date. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
 | See only the work of one team | `f`, `label`, `Enter`, and then the label. It holds in every tab until `Esc`, and the highlighted line says so. A view that is kept in the project: `/` and `--view payments`. |
 | Say what agents do next | `5`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
-| Move work on a board | `6`. The arrows go through it, and `s` moves an issue. |
+| Move work on a board | `6`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
 | Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |
 | Repeat something in a script | `c` shows your decisions as commands |
 

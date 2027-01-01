@@ -9,7 +9,7 @@ use super::{
 use crate::{
     rules::{self, Action, Obstacle, Quiet, Reason, Time, Tracker, Waits, state},
     tracker::{Collected, Standing},
-    work::{By, Claim, Progress, Row},
+    work::{By, Claim, Progress, Row, Section},
 };
 use ratatui::{
     Frame,
@@ -630,16 +630,25 @@ fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) 
     let here = first.iter().rposition(|from| *from <= chosen).unwrap_or_default();
     let most = usize::from(area.width / COLUMN).clamp(1, columns.len());
     let from = (here + 1).saturating_sub(most);
+    let named = |some: &[&Section]| {
+        some.iter().map(|one| format!("{} {}", page::clean(&section(shown, &one.by).unwrap_or_default()), one.rows.len())).collect::<Vec<_>>()
+    };
+    let (before, after) = (named(&columns[..from]), named(&columns[from + most..]));
+    // What is beside the window has a name, so that nobody has to go there to learn what it is.
+    let beside = if before.is_empty() && after.is_empty() { 0 } else { 1 };
+    let [line, area] = Layout::vertical([Constraint::Length(beside), Constraint::Min(1)]).areas(area);
+    let left = if before.is_empty() { String::new() } else { format!("‹ {}", before.join(" · ")) };
+    let right = if after.is_empty() { String::new() } else { format!("{} ›", after.join(" · ")) };
+    frame.render_widget(Paragraph::new(edges(&left, &right, area.width.into())).style(theme.quiet()), line);
     let areas = Layout::horizontal(vec![Constraint::Fill(1); most]).spacing(1).split(area);
     for (place, area) in (from..from + most).zip(areas.iter()) {
         let (width, column) = (usize::from(area.width), columns[place]);
-        let left = if place == from && from > 0 { "‹ " } else { "" };
-        let right = if place + 1 == from + most && place + 1 < columns.len() { " ›" } else { "" };
         let name = section(shown, &column.by).unwrap_or_default();
         let mut lines = Vec::new();
+        let depths = row::depths(&column.rows);
         for (index, one) in column.rows.iter().enumerate() {
             let row = first[place] + index;
-            let (title, more) = row::card(shown, one, &column.by, width);
+            let (title, more) = row::card(shown, one, &column.by, depths[index], width);
             for (at, text) in title.into_iter().enumerate() {
                 let sign = if at == 0 { sign(app, row == chosen, one) } else { "  ".into() };
                 let style = if row == chosen { theme.chosen() } else { Style::new() };
@@ -656,10 +665,18 @@ fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) 
         let row = if place == here { chosen } else { first[place] };
         let (lines, (up, down)) = window(lines, row, body.height.into());
         let more = format!("{}{}{}", if up || down { " " } else { "" }, if up { "↑" } else { "" }, if down { "↓" } else { "" });
-        let head_words = page::fit(&format!("{left}{} · {}{more}{right}", page::clean(&name), column.rows.len()), width);
+        let head_words = page::fit(&format!("{} · {}{more}", page::clean(&name), column.rows.len()), width);
         frame.render_widget(Paragraph::new(head_words).style(theme.heading()), head);
         frame.render_widget(Paragraph::new(lines), body);
     }
+}
+
+/// What is on the left and on the right of the visible columns, each at its edge.
+fn edges(left: &str, right: &str, width: usize) -> String {
+    let wide = |text: &str| Span::raw(text).width();
+    let right = page::fit(right, if left.is_empty() { width } else { width / 2 });
+    let left = page::fit(left, width.saturating_sub(wide(&right) + 2));
+    format!("{left}{}{right}", " ".repeat(width.saturating_sub(wide(&left) + wide(&right))))
 }
 
 /// Why a list is empty, and what leads out of it.
@@ -849,12 +866,12 @@ fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usi
         if let Some(name) = self::section(shown, &section.by) {
             lines.push((None, Line::styled(page::fit(&format!("{} · {}", page::clean(&name), section.rows.len()), width), theme.heading())));
         }
-        for one in &section.rows {
+        for (one, depth) in section.rows.iter().zip(row::depths(&section.rows)) {
             let mut texts = match app.view {
                 View::You => decision(shown, one, theme),
                 View::Agents => claim(shown, one, theme),
                 _ => {
-                    lines.push(first(one, &section.by, &columns, 0));
+                    lines.push(first(one, &section.by, &columns, depth.min(2) * 2));
                     below(&mut lines, one);
                     continue;
                 }

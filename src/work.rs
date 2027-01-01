@@ -295,6 +295,9 @@ impl<'a> Desk<'a> {
                 None => sections.push(Section { by, rows: vec![row] }),
             }
         }
+        if split == Split::State {
+            sections.iter_mut().for_each(|section| section.rows = families(std::mem::take(&mut section.rows)));
+        }
         Ok(Page { sections })
     }
 
@@ -400,6 +403,32 @@ impl<'a> Desk<'a> {
         };
         Ok(known.iter().map(row).collect())
     }
+}
+
+/// Parts directly after their parent, where the first one of them was. So nothing urgent sinks because of its parent.
+fn families(rows: Vec<Row>) -> Vec<Row> {
+    let parents: BTreeMap<u64, Option<u64>> = rows.iter().map(|row| (row.issue.number, row.issue.parent)).collect();
+    let above = |number: u64| parents[&number].filter(|parent| parents.contains_key(parent));
+    // No issue is its own parent over others, which the rules refuse.
+    let mut below: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    let (mut firsts, mut seen) = (Vec::new(), BTreeSet::new());
+    for row in &rows {
+        let mut number = row.issue.number;
+        while seen.insert(number) {
+            match above(number) {
+                Some(parent) => below.entry(parent).or_default().push(number),
+                None => firsts.push(number),
+            }
+            number = above(number).unwrap_or(number);
+        }
+    }
+    let mut known: BTreeMap<u64, Row> = rows.into_iter().map(|row| (row.issue.number, row)).collect();
+    let (mut found, mut next) = (Vec::new(), firsts.into_iter().rev().collect::<Vec<_>>());
+    while let Some(number) = next.pop() {
+        found.extend(known.remove(&number));
+        next.extend(below.remove(&number).into_iter().flatten().rev());
+    }
+    found
 }
 
 fn claim(issue: &Issue) -> Option<Claim> {

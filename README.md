@@ -84,7 +84,7 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 | **Work** | What is open, how urgent and how far is it, why is something not ready, and what was done this week? |
 | **Milestones** | How far is the release, and what holds it up? What belongs to none yet? |
 | **Order** | What do agents take next? Move an issue up or down. |
-| **Board** | The work in columns, as many as your window has room for. |
+| **Board** | The work in columns, as many as your window has room for. Move cards with Shift and an arrow. |
 | **Sprint** | What is planned for which sprint? Only if the project has sprints. |
 
 <p align="center">

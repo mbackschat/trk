@@ -17,6 +17,19 @@ fn wide(text: &str) -> usize {
     Span::raw(text).width()
 }
 
+/// How deep each row stands below its parent. 0 if that is not directly above it, as in a list with an order of its own.
+pub fn depths(rows: &[Row]) -> Vec<usize> {
+    let mut above: Vec<u64> = Vec::new();
+    let depth = |row: &Row| {
+        while above.last().is_some_and(|last| row.issue.parent != Some(*last)) {
+            above.pop();
+        }
+        above.push(row.issue.number);
+        above.len() - 1
+    };
+    rows.iter().map(depth).collect()
+}
+
 /// How wide each column is, the same for all rows of a list. 0 leaves it out.
 pub struct Columns {
     name: usize,
@@ -83,8 +96,10 @@ impl Columns {
 }
 
 /// A card of the board: the title in up to two lines, and below it where the issue stands with what else is worth knowing.
-pub fn card(shown: &Shown, row: &Row, by: &By, width: usize) -> (Vec<String>, String) {
+pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, width: usize) -> (Vec<String>, String) {
     const INDENT: usize = 4;
+    let inside = " ".repeat(depth.min(2) * 2);
+    let width = width.saturating_sub(inside.len());
     let words = format!("{}{} {}", shown.tracker.name(row.issue.number), mark(row.issue.priority), clean(&row.issue.title));
     let mut title = Vec::new();
     // Two characters are for the sign of the chosen card.
@@ -105,6 +120,8 @@ pub fn card(shown: &Shown, row: &Row, by: &By, width: usize) -> (Vec<String>, St
         title.push(format!("{}{}", " ".repeat(INDENT - 2), fit(words[cut..].trim_start(), width.saturating_sub(INDENT))));
     }
     let cells = Cells::of(shown, row, by);
-    let parts = [cells.standing, cells.due, cells.progress, cells.labels].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
-    (title, format!("{}{}", " ".repeat(INDENT), parts.join(" · ")))
+    let parent = row.issue.parent.filter(|_| depth == 0).map(|parent| format!("part of {}", shown.tracker.name(parent))).unwrap_or_default();
+    let parts = [cells.standing, cells.due, cells.progress, parent, cells.labels].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    let title = title.into_iter().map(|line| format!("{inside}{line}")).collect();
+    (title, if parts.is_empty() { String::new() } else { format!("{inside}{}{}", " ".repeat(INDENT), parts.join(" · ")) })
 }

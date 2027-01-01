@@ -968,6 +968,8 @@ impl App {
                 self.before = (self.filter.clone(), self.chosen);
                 self.asked_about.clear();
             }
+            Act::MoveLeft => return self.carry(false),
+            Act::MoveRight => return self.carry(true),
             Act::Left => return self.across(-1),
             Act::Right => return self.across(1),
             Act::Suspend => return vec![Effect::Suspend],
