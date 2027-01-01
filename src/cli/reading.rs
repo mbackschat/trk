@@ -268,7 +268,8 @@ fn related(tracker: &Tracker, issue: &Issue, others: impl Fn(u64) -> Option<Issu
     };
     let mut out: Vec<_> = issue.parent.iter().map(|n| line("part of", *n)).collect();
     out.extend(issue.blocked_by.iter().map(|n| {
-        let (words, other) = line("blocked by", *n);
+        let over = others(*n).is_some_and(|other| !other.is_open());
+        let (words, other) = line(if over { "was blocked by" } else { "blocked by" }, *n);
         (words, other + &show::named(tracker, issue, Edge::Waits, *n))
     }));
     out.extend(issue.related.iter().map(|n| {

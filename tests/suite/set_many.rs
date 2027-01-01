@@ -372,7 +372,8 @@ fn bu_53_the_claim_of_a_larger_batch_names_the_joint_handover() {
     let claim = desk.ok(&["next", "6"]);
     let (_, rest) = claim.split_once("echo '").unwrap();
     let request: Value = serde_json::from_str(rest.split_once('\'').unwrap().0).unwrap();
-    assert_eq!(request, json!({"issues": [{"id": 1, "summary": "...", "met": [1]}]}));
+    let part = |n: u64| json!({"id": n, "summary": "...", "met": [1]});
+    assert_eq!(request, json!({"issues": [part(1), part(2), part(3), {"id": 6, "summary": "..."}]}));
     assert!(claim.contains("PAY-6 in one push") && claim.contains("| trk finish-many -"), "{claim}");
     assert!(desk.ok(&["next", "7"]).contains("Finish each part"), "two parts need no request");
 }
@@ -514,9 +515,40 @@ fn cl_61_a_lost_reply_neither_hands_over_nor_claims_twice() {
     let reply = desk.ok(finish);
     assert!(reply.contains("PAY-1 Review\n") && reply.contains("\nPAY-2 In Progress anna  Export\n"), "{reply}");
     // The reply has arrived, so this is a mistake and no wish for more work.
-    assert_eq!(desk.ok(finish), "PAY-1 Review\n\nhanded over before, so nothing was claimed. trk next claims the next one\n");
+    assert_eq!(desk.ok(finish), "PAY-1 Review\n\nhanded over before, together with the claim of PAY-2, which is still yours: trk show PAY-2\n");
     let issues: Value = serde_json::from_str(&desk.ok(&["show", "1", "3", "--json", "state,comments"])).unwrap();
     assert_eq!((issues[0]["comments"].as_array().unwrap().len(), &issues[1]["state"]), (1, &json!("Todo")));
+}
+
+/// An agent whose client had lost the reply followed the advice to run trk next, and held two issues (evaluation of 0.2.0, 2027-01-01).
+#[test]
+fn cl_80_a_repeated_handover_names_what_it_claimed_and_who_has_it_now() {
+    // Each on a computer of their own, because a claim in the same folder forgets the finished ones.
+    let (world, desk) = World::new("server");
+    for title in ["Refund", "Export", "Receipt"] {
+        desk.ok(&["new", title, "--state", "todo"]);
+    }
+    desk.ok(&["next", "1"]);
+    let finish: &[&str] = &["finish", "1", "Done", "--next"];
+    let ends = |end: &str| {
+        let reply = desk.ok(finish);
+        assert!(reply.ends_with(&format!("handed over before, together with the claim of PAY-2, which {end}\n")), "{reply}");
+    };
+    desk.ok(finish);
+    ends("is still yours: trk show PAY-2");
+    // A person takes it away, and somebody else goes on with it.
+    let ben = world.joins(&desk, "ben", "");
+    ben.ok(&["release", "2"]);
+    desk.ok(&["ls", "--fresh"]);
+    ends("is now in Todo. trk next claims the next one");
+    ben.ok(&["set", "2", "--assignee", "ben"]);
+    ben.ok(&["next", "2"]);
+    desk.ok(&["ls", "--fresh"]);
+    ends("ben holds now. trk next claims the next one");
+    // Nothing was claimed with this one, neither then nor now.
+    desk.ok(&["next", "3"]);
+    desk.ok(&["finish", "3", "Done"]);
+    assert!(desk.ok(&["finish", "3", "Done", "--next"]).ends_with("handed over before, and no issue was claimed with it. trk next claims the next one\n"));
 }
 
 /// Eleven issues that wait for a person in different ways.

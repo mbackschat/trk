@@ -44,11 +44,13 @@ pub fn relations(tracker: &Tracker, issue: &Issue, others: impl Fn(u64) -> Optio
     if let Some(parent) = issue.parent {
         facts.push(format!("part of {}", refer(parent)));
     }
-    if !issue.blocked_by.is_empty() {
-        facts.push(format!(
-            "blocked by {}",
-            issue.blocked_by.iter().map(|n| refer(*n) + &named(tracker, issue, Edge::Waits, *n)).collect::<Vec<_>>().join(", ")
-        ));
+    // A closed one holds nothing up, and "blocked by PAY-1 Done" made an agent wonder whether it may start (2027-01-01).
+    let (over, open): (Vec<u64>, Vec<u64>) = issue.blocked_by.iter().copied().partition(|n| others(*n).is_some_and(|other| !other.is_open()));
+    for (words, blockers) in [("blocked by", open), ("was blocked by", over)] {
+        if !blockers.is_empty() {
+            let names = blockers.into_iter().map(|n| refer(n) + &named(tracker, issue, Edge::Waits, n));
+            facts.push(format!("{words} {}", names.collect::<Vec<_>>().join(", ")));
+        }
     }
     let mut related = std::collections::BTreeMap::<String, Vec<String>>::new();
     for n in &issue.related {

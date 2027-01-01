@@ -52,8 +52,8 @@ mod work;
 
 pub use crate::time::Time;
 pub use agent::{
-    Claimed, Following, Handover, Note, NoteInput, Part, Selecting, Waiting, Which, claim, claim_all, claim_from_attempt, claim_matching, ended_claim, expire,
-    finish, finish_and_claim, finish_many, note, numbered, points, record, share, stuck, take_over, texts,
+    Claimed, Following, Handover, Note, NoteInput, Part, Selecting, Waiting, Which, claim, claim_all, claim_from_attempt, claim_matching, claimed_with,
+    ended_claim, expire, finish, finish_and_claim, finish_many, note, numbered, points, record, share, stuck, take_over, texts,
 };
 pub use alike::{Alike, alike};
 pub use bulk::{Changed, Created, Edits, Finished, Handovers, MAX as MOST_EDITS, Plan, create_many, set_many};

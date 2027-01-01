@@ -497,6 +497,14 @@ fn count(n: usize, noun: &str) -> String {
 fn run(command: Do) -> Result<String, Exit> {
     match command {
         Do::Next { id, take_over, json, chosen, labels } if id.len() > 1 => {
+            if let Some(fields) = json.as_ref().filter(|_| !take_over) {
+                // Selected fields are no full read of a claim, so the text form claims and this only reads.
+                return Err(Exit::usage(format!(
+                    "trk next with several IDs has no --json. Claim them without it, and then: trk show {} --json {}",
+                    id.join(" "),
+                    fields
+                )));
+            }
             if json.is_some() || chosen.given() || labels.scope()?.restricted() {
                 return Err(Exit::usage("trk next takes several IDs only with --take-over or without an option"));
             }

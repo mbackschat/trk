@@ -2450,6 +2450,25 @@ fn cl_07_a_repeated_command_does_no_harm_after_the_tracker_has_moved() {
     ben.ok(&["finish", "1", "done"]);
 }
 
+/// The evaluation of 0.2.0 on 2027-01-01 could not tell whether an issue with a finished blocker may start.
+#[test]
+fn cl_81_a_finished_blocker_blocks_no_longer_and_several_claims_come_with_their_whole_handover() {
+    let (_world, claude) = World::new("sqlite");
+    claude.ok(&["new", "a", "--state", "todo", "--criterion", "x", "--criterion", "y"]);
+    claude.ok(&["new", "b", "--state", "todo", "--blocked-by", "1"]);
+    claude.ok(&["new", "c", "--state", "todo", "--blocked-by", "1", "--criterion", "z"]);
+    assert!(claude.ok(&["show", "2"]).contains("\nblocked by PAY-1 Todo\n"));
+    claude.ok(&["new", "d", "--state", "todo"]);
+    claude.ok(&["set", "2", "--blocked-by", "4"]);
+    claude.ok(&["set", "1", "--state", "done", "--met", "1,2"]);
+    assert!(claude.ok(&["show", "2"]).contains("\nblocked by PAY-4 Todo; was blocked by PAY-1 Done\n"), "{}", claude.ok(&["show", "2"]));
+    claude.ok(&["set", "4", "--state", "done"]);
+    assert!(claude.ok(&["impact", "2"]).starts_with("PAY-2 ready"));
+    let claimed = claude.ok(&["next", "2", "3"]);
+    assert!(claimed.contains("\nwas blocked by PAY-1 Done, PAY-4 Done\n") && !claimed.contains("\nblocked by"), "{claimed}");
+    assert!(claimed.contains(r#"[{"id":2,"summary":"..."},{"id":3,"summary":"...","met":[1]}]"#), "{claimed}");
+}
+
 /// Two agents in Codex recorded what a person had asked for and were refused when they wanted to start it (2027-01-01).
 #[test]
 fn cl_74_an_idea_that_a_person_wants_now_starts_with_the_command_from_the_refusal() {
@@ -3001,6 +3020,7 @@ fn cl_49_bu_56_several_named_issues_are_claimed_together_or_not_at_all() {
         let reply = anna.ok(&["next", "1", "2", "3", "2"]);
         assert!(["Refund", "Export", "Receipt"].iter().all(|title| reply.matches(title).count() == 1), "{reply}");
         assert!(reply.contains("trk finish-many -"), "{reply}");
+        anna.fails(2, &["next", "1", "2", "--json", "name"], &["trk show 1 2 --json name"]);
         assert_eq!(publications(), before + u32::from(kind == "git"));
         // Said again it shows them again and claims nothing new.
         anna.ok(&["next", "1", "2", "3"]);

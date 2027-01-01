@@ -687,11 +687,8 @@ fn claim_reply(s: &Session, claimed: &Claimed, shown: &mut Vec<(u64, Shown)>) ->
         let met = if first.criteria.is_empty() { "" } else { " --met 1" };
         // From three parts on, one request saves more pushes than its shape costs to read.
         if claimed.children.len() > 2 {
-            let points = if met.is_empty() { "" } else { ",\"met\":[1]" };
-            out += &format!(
-                "Hand over all parts and {batch} in one push: echo '{{\"issues\":[{{\"id\":{},\"summary\":\"...\"{points}}}]}}' | trk finish-many -\n",
-                first.number
-            );
+            let request = handover_request(claimed.children.iter().chain([&claimed.issue]));
+            out += &format!("Hand over all parts and {batch} in one push, with the points you have checked: {request}\n");
         } else {
             out += &format!("Finish each part with trk finish {part} \"summary\"{met}, and {batch} last.\n");
         }
@@ -759,8 +756,7 @@ pub fn claim_several(ids: &[String], no_queue: bool) -> Result<String, Exit> {
         comments.push(seen);
     }
     out += &commits::before(&s, &issues.iter().collect::<Vec<_>>())?;
-    let first = issues.first().map_or(0, |issue| issue.number);
-    out += &format!("\nHand them over in one push: echo '{{\"issues\":[{{\"id\":{first},\"summary\":\"...\",\"met\":[1]}}]}}' | trk finish-many -\n");
+    out += &format!("\nHand them over in one push, with the points you have checked: {}\n", handover_request(issues.iter()));
     if s.deliver(&out, &shown)? {
         for (held, seen) in claims.iter_mut().zip(comments) {
             s.seen(held, seen)?;
@@ -1464,6 +1460,7 @@ fn finish_and_claim(
         rules::Following::Nothing(_) if again(s)? => "an issue has come again: trk next\n".into(),
         rules::Following::Nothing(scope) => nothing(s, queue.as_ref(), &scope)? + "\n",
         rules::Following::Kept(reason) => reason + "\n",
+        rules::Following::Before => before(s, run)?,
     };
     if s.with_news_and_claim(run, &done, out, (text, shown))? {
         if let Some((mut held, comments)) = claim {
@@ -1474,6 +1471,33 @@ fn finish_and_claim(
         forget_ended(s, &run.id)?;
     }
     Ok(String::new())
+}
+
+/// A client can lose a reply that has arrived here. The agent must neither claim another issue nor search for the one it holds (CL-80).
+fn before(s: &Session, run: &rules::RunRef) -> Result<String, Exit> {
+    let all = s.copy_all()?;
+    let Some((issue, claim)) = rules::claimed_with(&all, run) else {
+        return Ok("handed over before, and no issue was claimed with it. trk next claims the next one\n".into());
+    };
+    let name = s.issue_name(issue.number);
+    let now = match issue.run() {
+        Some(holder) if holder.id == claim.id => {
+            return Ok(format!("handed over before, together with the claim of {name}, which is still yours: trk show {name}\n"));
+        }
+        Some(holder) => format!("{} holds now", holder.member),
+        None => format!("is now in {}", s.tracker()?.state_name(&issue.state)),
+    };
+    Ok(format!("handed over before, together with the claim of {name}, which {now}. trk next claims the next one\n"))
+}
+
+/// The request that hands over all of them. Each has the numbers of its points, so that none is looked up or forgotten.
+fn handover_request<'a>(issues: impl Iterator<Item = &'a Issue>) -> String {
+    let entry = |issue: &Issue| {
+        let points = (1..=issue.criteria.len()).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+        let met = if points.is_empty() { points } else { format!(",\"met\":[{points}]") };
+        format!("{{\"id\":{},\"summary\":\"...\"{met}}}", issue.number)
+    };
+    format!("echo '{{\"issues\":[{}]}}' | trk finish-many -", issues.map(entry).collect::<Vec<_>>().join(","))
 }
 
 pub fn stuck(args: About) -> Result<String, Exit> {

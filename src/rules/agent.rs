@@ -885,6 +885,8 @@ pub enum Following {
     Nothing(LabelScope),
     /// Why no issue was looked for or claimed.
     Kept(String),
+    /// This command was here before, and its reply has arrived. It is no wish for more work.
+    Before,
 }
 
 /// Hands over and claims the next issue under the ID `next` in one change (CL-61). Whatever stands in the way of the claim, the finished work is
@@ -899,10 +901,7 @@ pub fn finish_and_claim(
 ) -> Result<Decision<(Vec<Issue>, Following)>> {
     let (mut changes, issues) = match finish(view)? {
         Decision::Refuse(refusal) => return Ok(Decision::Refuse(refusal)),
-        // A command that is repeated although its reply has arrived is no wish for more work.
-        Decision::Nothing(issues) if !repeated => {
-            return Ok(Decision::Nothing((issues, Following::Kept("handed over before, so nothing was claimed. trk next claims the next one".into()))));
-        }
+        Decision::Nothing(issues) if !repeated => return Ok(Decision::Nothing((issues, Following::Before))),
         Decision::Nothing(issues) => (Vec::new(), issues),
         Decision::Change(changes, issues) => (changes, issues),
     };
@@ -927,6 +926,15 @@ pub fn finish_and_claim(
     };
     let found = (issues, following);
     Ok(if changes.is_empty() { Decision::Nothing(found) } else { Decision::Change(changes, found) })
+}
+
+/// The issue that was claimed together with the handover of this run, and the claim. Both were stored with the same time by the same member,
+/// agent and machine. None if there is no such claim, or if two sessions of one member make it uncertain.
+pub fn claimed_with<'a>(all: &'a [Issue], run: &RunRef) -> Option<(&'a Issue, &'a super::Run)> {
+    let ended = all.iter().find(|issue| issue.number == run.issue)?.runs.iter().find(|r| r.id == run.id)?;
+    let with = |r: &&super::Run| Some(r.started) == ended.ended && (&r.member, &r.agent, &r.machine) == (&ended.member, &ended.agent, &ended.machine);
+    let mut found = all.iter().filter(|issue| issue.number != run.issue).filter_map(|issue| Some((issue, issue.runs.iter().find(with)?)));
+    found.next().filter(|_| found.next().is_none())
 }
 
 /// A late answer belongs to the next handover. Repeating an already confirmed part cannot change it (IS-16).
