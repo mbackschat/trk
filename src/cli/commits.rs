@@ -123,8 +123,9 @@ fn own_name(root: &Path) -> String {
 
 /// A repository without a remote keeps everything to itself, and a remark about each commit there would say nothing.
 fn has_remote(root: &Path) -> bool {
-    let config = storage::common_folder(root).and_then(|git| std::fs::read_to_string(git.join("config")).ok());
-    config.is_some_and(|text| text.contains("[remote \""))
+    // The other repositories are known by this folder itself, because their checkouts can come and go.
+    let git = storage::common_folder(root).unwrap_or_else(|| root.to_owned());
+    std::fs::read_to_string(git.join("config")).is_ok_and(|text| text.contains("[remote \""))
 }
 
 fn mark(root: &Path, key: &str, commits: &mut [Commit]) {

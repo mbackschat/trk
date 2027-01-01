@@ -397,6 +397,15 @@ fn mr_09_the_commits_of_an_issue_are_found_in_every_repository() {
         assert!(all.contains(" client names feat: use the guards") && all.contains("names feat: guards"), "{all}");
         assert!(all.contains("searched here and in ") && all.contains("no Git history in research"), "{all}");
     }
+    // Each is marked by what its own remote has (found in a trial with three repositories, 2027-01-01).
+    let here = |text: String| text.matches("(not pushed)").count();
+    assert_eq!(here(core.ok(&["commits", "1"])), 0, "nobody can push without a remote");
+    git(&client.folder, &["remote", "add", "origin", "nowhere"]);
+    assert_eq!((here(core.ok(&["commits", "1"])), here(client.ok(&["commits", "1"]))), (1, 1));
+    git(&core.folder, &["remote", "add", "origin", "nowhere"]);
+    works(&core, "s1", &["next", "1"]);
+    let left = works(&core, "s1", &["finish", "1", "Both are in place"]);
+    assert!(left.contains("not pushed yet: 1 commit in ") && left.contains(", 1 commit in client ("), "{left}");
     let found: Value = serde_json::from_str(&client.ok(&["commits", "1", "--json"])).unwrap();
     assert!(found.as_array().unwrap().iter().any(|commit| commit["repository"] == "client"), "{found}");
     // A hash is found wherever it is, and the release notes count the work in every repository.
