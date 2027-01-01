@@ -1,11 +1,8 @@
 //! What a key says that changes nothing. Without a word it would look broken (UI-19).
 use super::{App, Effect, Item, Over};
-use crate::{
-    tui::{
-        decide::{Dialog, What},
-        keys::{Act, sign},
-    },
-    work::Split,
+use crate::tui::{
+    decide::{Dialog, What},
+    keys::{Act, View, sign},
 };
 use crossterm::event::{KeyCode, KeyEvent};
 use std::collections::BTreeSet;
@@ -13,9 +10,7 @@ use std::collections::BTreeSet;
 /// Everything of the screen that a key can change by itself.
 #[derive(PartialEq)]
 pub(super) struct Look {
-    view: usize,
-    split: Split,
-    board: bool,
+    view: View,
     /// Counted, because the first row is chosen also before anybody has said so.
     row: usize,
     opened: Vec<super::Opened>,
@@ -32,8 +27,6 @@ impl App {
     pub(super) fn looks(&self) -> Look {
         Look {
             view: self.view,
-            split: self.split,
-            board: self.board,
             row: self.row(),
             opened: self.opened.clone(),
             over: self.over,
@@ -77,6 +70,7 @@ impl App {
             Act::Forward if matches!(self.dialog, Some(Dialog::Write { what: What::Filter, .. })) => "no option or name begins with that",
             Act::Forward | Act::Backward => "there is no other step here",
             Act::Confirm | Act::Enter => "nothing is chosen",
+            _ if is_empty && self.shown.as_ref().is_some_and(|shown| shown.filter != self.filter) => "it is still being searched. Press the key again",
             _ if is_empty => "nothing is in this list",
             Act::Down | Act::PageDown | Act::Last => "this is the end",
             Act::Up | Act::PageUp | Act::First => "this is the beginning",
@@ -84,7 +78,6 @@ impl App {
             Act::Right => "this is the last column",
             _ => match self.subject() {
                 Some(Item::Milestone(_)) => "this is a milestone, and that key is for issues",
-                Some(Item::Loose) => "these are several issues, and that key is for one. Open the row to list them",
                 Some(Item::Issue(_)) if self.about().is_none() => "this issue is still being read. Press the key again",
                 _ => "there is nothing to do",
             },

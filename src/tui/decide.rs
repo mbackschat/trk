@@ -240,9 +240,7 @@ impl What {
             Self::Title => "A new issue. What is it about?".into(),
             Self::Text => format!("Why is it needed? {} goes on, also without a text, and {} back", sign(Act::Enter), sign(Act::Backward)),
             Self::Points => "When is it done? One point in each line, or none".into(),
-            Self::Filter => {
-                format!("Search for words, or options of trk ls such as --label Backend. {} completes", sign(Act::Forward))
-            }
+            Self::Filter => "Words, or options of trk ls such as --label Backend".into(),
             Self::Document(question) => format!("In which file is the answer to question {question} of {name} proposed as a decision?"),
         }
     }

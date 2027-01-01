@@ -12,6 +12,7 @@ Find the current issue in [`trk`](#issues), then read what the table names for i
 | Any issue | The one specification it needs, from the [specification index](docs/specs/README.md) |
 | A module boundary or a technical decision | [Architecture](docs/architecture.md) |
 | A command, output, help or error | [CLI](docs/specs/cli.md) |
+| Anything that people see on the screen | The [design rules](docs/specs/screen.md#how-the-screen-is-designed), before the first design decision. Then go the way of the person in a [real terminal](docs/agent-tests.md#somebody-who-does-not-know-the-screen) before handing it over. |
 | A new or changed issue capability | [Goals](docs/PRODUCT.md), and the rows of [issue capabilities](docs/research/issue-capabilities.md) |
 | A proposal | [Proposal workflow](docs/proposals/README.md#from-discussion-to-retirement) |
 | Friction with our own tools | The [feedback log](docs/feedback.md). Add it there, and give it an issue if it costs others the same |

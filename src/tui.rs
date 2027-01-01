@@ -22,7 +22,7 @@ use crossterm::{
 };
 pub use decide::{Dialog, Order, What};
 pub use draw::{Theme, draw};
-pub use keys::{Act, KEYS, PLACES, Place, Plan, act, at, sign};
+pub use keys::{Act, KEYS, PLACES, Place, Plan, View, act, at, sign};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP},
@@ -166,7 +166,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
     let call = |what: Call| threads.call.send(what).map_err(|_| GONE.to_owned());
     let mut app = App::of(uuid::Uuid::new_v4().to_string());
     // What this computer knows is there at once. What others have changed follows.
-    send(Ask::Load { anew: true, split: app.split, filter: String::new() })?;
+    send(Ask::Load { anew: true, filter: String::new() })?;
     call(Call::Fetch)?;
     let mut pace = Pace::new(Instant::now());
     let (mut changed, mut messages) = (true, Vec::new());
@@ -229,7 +229,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
                     app.returned();
                     changed = true;
                 }
-                Effect::Load { anew, split, filter } => send(Ask::Load { anew, split, filter })?,
+                Effect::Load { anew, filter } => send(Ask::Load { anew, filter })?,
                 Effect::Keep { place, text } => send(Ask::Keep { place, text })?,
                 Effect::Alike(title) => send(Ask::Alike(title))?,
                 Effect::Undoable(numbers) => send(Ask::Undoable(numbers))?,

@@ -1,13 +1,13 @@
 //! What is on the screen, and what a key or an answer changes about it. No terminal and no storage, so that a test can play it through.
 use super::{
     decide::{self, Dialog, Matter, Order, Pick, What},
-    keys::{self, Act, Place, sign},
+    keys::{self, Act, Place, View, sign},
     worker::{Delivery, Evidence},
 };
 use crate::{
     rules::{self, Action, Issue, Moment, Obstacle, Reason, SCHEDULED, Time, Tracker, Waits, state},
     tracker::{Collected, Decided, Sent, Standing},
-    work::{Detail, Page, Progress, Row, Split},
+    work::{Detail, Page, Progress, Row},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{
@@ -72,12 +72,14 @@ pub struct Shown {
     pub now: Time,
     pub decisions: Page,
     pub claims: Page,
+    /// All open issues by state.
     pub work: Page,
+    /// What agents can be given, by priority and in the order that people have given it.
+    pub order: Page,
+    pub sprints: Page,
     pub milestones: Vec<Progress>,
     /// Open issues in no milestone.
-    pub loose: usize,
-    /// How many issues in Backlog the list of the work leaves out.
-    pub backlog: usize,
+    pub loose: Vec<Row>,
     /// Which day it is where the tracker plans, if a date is shown.
     pub today: Option<String>,
     /// Why something that waits here is missing in it.
@@ -88,8 +90,11 @@ pub struct Shown {
     pub issues: Vec<Known>,
     /// Texts that were not finished, by what they are for.
     pub drafts: BTreeMap<String, String>,
-    /// The options that have selected the work, or nothing if they were wrong.
+    /// What was searched, and what that has found.
     pub filter: String,
+    pub found: Page,
+    /// Why nothing could be searched with it.
+    pub wrong: Option<String>,
     /// What can be written there.
     pub options: super::complete::Known,
 }
@@ -146,7 +151,6 @@ pub enum Message {
 pub enum Effect {
     Load {
         anew: bool,
-        split: Split,
         filter: String,
     },
     Fetch,
@@ -220,8 +224,6 @@ pub enum Over {
 pub enum Item {
     Issue(u64),
     Milestone(u64),
-    /// All open issues without a milestone, as the last row of the schedule.
-    Loose,
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -246,11 +248,11 @@ enum Leaving {
 pub struct App {
     pub shown: Option<Box<Shown>>,
     pub detail: Option<Box<Detail>>,
-    pub view: usize,
-    pub split: Split,
+    /// The tab. What a search has found can lie over it.
+    pub view: View,
     /// The chosen row of each view. It follows the issue, not the place, when the list changes. An issue can wait for several decisions and then
     /// has as many rows, so they are counted.
-    chosen: [Option<(Item, usize)>; 4],
+    chosen: [Option<(Item, usize)>; View::Found as usize + 1],
     pub opened: Vec<Opened>,
     /// With how far it is scrolled.
     pub over: Option<(Over, usize)>,
@@ -267,9 +269,8 @@ pub struct App {
     restored: bool,
     /// The next key applies to all of them.
     pub selected: BTreeSet<u64>,
-    /// The options of `trk ls` that say which work is shown.
+    /// The present search, as words or options of `trk ls`.
     pub filter: String,
-    board: bool,
     /// Similar issues, and for which title.
     pub alike: (String, Vec<u64>),
     /// Something is being stored that was not collected first, and about which issue.
@@ -325,9 +326,8 @@ impl Default for App {
         Self {
             shown: None,
             detail: None,
-            view: 0,
-            split: Split::State,
-            chosen: [None; 4],
+            view: View::You,
+            chosen: [None; View::Found as usize + 1],
             opened: Vec::new(),
             over: None,
             message: None,
@@ -339,7 +339,6 @@ impl Default for App {
             restored: false,
             selected: BTreeSet::new(),
             filter: String::new(),
-            board: false,
             alike: (String::new(), Vec::new()),
             running: None,
             storing: VecDeque::new(),
@@ -374,6 +373,8 @@ impl Default for App {
     }
 }
 
+static NOTHING: Page = Page { sections: Vec::new() };
+
 impl App {
     pub fn of(screen: String) -> Self {
         Self { screen, ..Self::default() }
@@ -382,6 +383,7 @@ impl App {
     pub fn place(&self) -> Place {
         match (&self.over, &self.dialog, self.opened.is_empty()) {
             (Some(_), ..) => Place::Help,
+            (_, Some(Dialog::Write { what: What::Filter, .. }), _) => Place::Search,
             (_, Some(Dialog::Write { .. }), _) => Place::Write,
             (_, Some(Dialog::Points { .. }), _) => Place::Points,
             (_, Some(Dialog::Choose { .. }), _) => Place::Choose,
@@ -389,22 +391,43 @@ impl App {
             (_, Some(Dialog::Sure { .. }), _) => Place::Sure,
             (_, Some(Dialog::Note(_)), _) => Place::Note,
             (.., false) => Place::Issue,
-            _ if self.on_board() => Place::Board,
+            _ if self.seen() == View::Board => Place::Board,
             _ => Place::List,
         }
     }
 
-    /// The page of the present view. The schedule has a list of its own.
+    /// The tab, or what a search has found over it.
+    pub fn seen(&self) -> View {
+        if self.filter.is_empty() { self.view } else { View::Found }
+    }
+
+    /// The tabs that this project needs.
+    pub fn tabs(&self) -> impl Iterator<Item = View> {
+        let sprints = self.shown.as_ref().is_some_and(|shown| !shown.tracker.sprints().is_empty());
+        View::TABS.into_iter().filter(move |tab| *tab != View::Sprint || sprints)
+    }
+
+    /// The page of the present list. The schedule has a list of its own.
     pub fn page(&self) -> Option<&Page> {
         let shown = self.shown.as_ref()?;
-        [&shown.decisions, &shown.claims, &shown.work].get(self.view).copied()
+        Some(match self.seen() {
+            View::You => &shown.decisions,
+            View::Agents => &shown.claims,
+            View::Work | View::Board => &shown.work,
+            View::Order => &shown.order,
+            View::Sprint => &shown.sprints,
+            View::Found if shown.filter == self.filter => &shown.found,
+            // What an earlier search has found must not get a key that is meant for this one.
+            View::Found => &NOTHING,
+            View::Milestones => return None,
+        })
     }
 
     /// The issues of the present list, from the first row to the last.
     fn rows(&self) -> Vec<&Row> {
         match self.page() {
             Some(page) => page.sections.iter().flat_map(|section| &section.rows).collect(),
-            None => self.shown.iter().flat_map(|shown| shown.schedule()).flat_map(|(_, rows)| rows).collect(),
+            None => self.shown.iter().flat_map(|shown| shown.schedule().flat_map(|(_, rows)| rows).chain(&shown.loose)).collect(),
         }
     }
 
@@ -417,8 +440,7 @@ impl App {
                 let part = |(progress, rows): (&Progress, &[Row])| {
                     std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
                 };
-                let loose = self.shown.iter().filter(|shown| shown.loose > 0).map(|_| Item::Loose);
-                self.shown.iter().flat_map(|shown| shown.schedule()).flat_map(part).chain(loose).collect()
+                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose.iter().map(issue))).collect()
             }
         };
         let mut counted = BTreeMap::new();
@@ -436,7 +458,7 @@ impl App {
     }
 
     fn place_of(&self, items: &[(Item, usize)]) -> usize {
-        items.iter().position(|item| Some(*item) == self.chosen[self.view]).unwrap_or_default()
+        items.iter().position(|item| Some(*item) == self.chosen[self.seen() as usize]).unwrap_or_default()
     }
 
     /// What the page beside or over the list is about.
@@ -461,7 +483,7 @@ impl App {
                 let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
                 detail.iter().flat_map(|detail| &detail.relations).filter(|(.., other)| other.is_some()).map(|(_, n, _)| *n).collect()
             }
-            Some(Item::Loose) | None => Vec::new(),
+            None => Vec::new(),
         }
     }
 
@@ -555,8 +577,13 @@ impl App {
                 self.message = self.message.take().or_else(|| Some(shown.remark.clone()).filter(|remark| !remark.is_empty()));
                 // Whoever has asked for another list is not surprised by it.
                 let asked = self.shown.as_ref().is_some_and(|before| before.filter != shown.filter);
-                // Wrong options do not count.
-                self.filter.clone_from(&shown.filter);
+                // It is corrected where it was typed. A reply to an earlier search changes nothing.
+                if let Some(why) = shown.wrong.clone().filter(|_| shown.filter == self.filter) {
+                    let input = Input::new(std::mem::take(&mut self.filter));
+                    if self.dialog.is_none() {
+                        self.dialog = Some(Dialog::Write { what: What::Filter, input, wrong: Some(why) });
+                    }
+                }
                 self.shown = Some(shown);
                 self.arrange();
                 self.notice();
@@ -570,8 +597,8 @@ impl App {
                 }
                 // An issue that has left the list gives its place to the next one.
                 let items = self.items();
-                if !items.iter().any(|item| Some(*item) == self.chosen[self.view]) {
-                    self.chosen[self.view] = items.get(row.min(items.len().saturating_sub(1))).copied();
+                if !items.iter().any(|item| Some(*item) == self.chosen[self.seen() as usize]) {
+                    self.chosen[self.seen() as usize] = items.get(row.min(items.len().saturating_sub(1))).copied();
                     if let (Some(Item::Issue(number)), Some(shown)) = (before.filter(|_| self.opened.is_empty()), &self.shown)
                         && !asked
                         && !own.contains(&number)
@@ -679,7 +706,7 @@ impl App {
     }
 
     fn load(&self, anew: bool) -> Effect {
-        Effect::Load { anew, split: self.split, filter: self.filter.clone() }
+        Effect::Load { anew, filter: self.filter.clone() }
     }
 
     fn link_number(&self) -> Option<u64> {
@@ -737,7 +764,7 @@ impl App {
             Act::Forward | Act::Backward => return self.along(act == Act::Forward),
             Act::Close => return self.close(),
             Act::Mark => return self.mark(),
-            Act::Clear if self.selected.is_empty() && self.view == 2 && !self.filter.is_empty() => return self.narrow(String::new()),
+            Act::Clear if self.selected.is_empty() && !self.filter.is_empty() => return self.narrow(String::new()),
             Act::Clear => self.selected.clear(),
             Act::Plan(what) => return self.plan(what),
             Act::Raise => return self.shift(true),
@@ -753,7 +780,6 @@ impl App {
                 self.dialog = Some(Dialog::Write { what: What::Filter, input, wrong: None });
                 self.asked_about.clear();
             }
-            Act::Board => return self.switch_board(),
             Act::Left => return self.across(-1),
             Act::Right => return self.across(1),
             Act::Suspend => return vec![Effect::Suspend],
@@ -769,33 +795,27 @@ impl App {
                 return self.look();
             }
             Act::View(_) | Act::NextView | Act::PreviousView => {
-                let views = self.chosen.len();
-                self.view = match act {
+                let tabs: Vec<View> = self.tabs().collect();
+                let here = tabs.iter().position(|tab| *tab == self.view).unwrap_or_default();
+                let to = match act {
                     Act::View(view) => view,
-                    Act::NextView => (self.view + 1) % views,
-                    _ => (self.view + views - 1) % views,
+                    Act::NextView => tabs[(here + 1) % tabs.len()],
+                    _ => tabs[(here + tabs.len() - 1) % tabs.len()],
                 };
+                if !tabs.contains(&to) {
+                    self.message = self.shown.as_ref().and_then(|shown| shown.tracker.find_sprint("current", shown.now).err());
+                    return Vec::new();
+                }
+                self.view = to;
+                self.filter.clear();
                 // What cannot be seen is not to be changed in passing.
                 self.selected.clear();
                 self.opened.clear();
                 return self.look();
             }
-            Act::Split => {
-                self.split = match self.split {
-                    Split::State => Split::Milestone,
-                    Split::Milestone if self.shown.as_ref().is_some_and(|shown| !shown.tracker.sprints().is_empty()) => Split::Sprint,
-                    Split::Milestone | Split::Sprint => Split::Step,
-                    Split::Step => Split::Priority,
-                    Split::Priority => Split::Hand,
-                    Split::Hand => Split::State,
-                };
-                self.show_work();
-                return vec![self.load(false)];
-            }
             Act::Edit => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some("a milestone has no text to edit here. trk milestone M1 --description changes it".into()),
-                Some(Item::Loose) => self.message = Some(format!("these are several issues. {} lists them", sign(Act::Open))),
                 None => {}
             },
             Act::Open => {
@@ -803,13 +823,6 @@ impl App {
                     Some(opened) => opened.link.and_then(|link| self.links().get(link).copied()).map(Item::Issue),
                     None => self.subject(),
                 };
-                if let (Some(Item::Loose), Some(shown)) = (subject, &self.shown) {
-                    // By their names, because without them a list leaves out Backlog.
-                    let states = shown.tracker.states.iter().filter(|state| !state.category.closed()).map(|state| state.name.as_str());
-                    let filter = format!("--milestone none --state \"{}\"", states.collect::<Vec<_>>().join(","));
-                    self.chosen[2] = None;
-                    return self.narrow(filter);
-                }
                 if let Some(item) = subject {
                     self.opened.push(Opened { item, scroll: 0, link: None });
                     return self.look();
@@ -868,7 +881,7 @@ impl App {
         if items.is_empty() {
             return Vec::new();
         }
-        self.chosen[self.view] = Some(items[moved(self.place_of(&items), items.len() - 1)]);
+        self.chosen[self.seen() as usize] = Some(items[moved(self.place_of(&items), items.len() - 1)]);
         self.look()
     }
 
@@ -953,14 +966,6 @@ impl App {
         rows.pop()
     }
 
-    /// Goes to the work. What was selected in another list cannot be seen there.
-    fn show_work(&mut self) {
-        if self.view != 2 {
-            self.selected.clear();
-        }
-        self.view = 2;
-    }
-
     fn accept(&mut self) -> Vec<Effect> {
         let mut rows = self.meant();
         if let [row] = rows.as_mut_slice()
@@ -1043,7 +1048,10 @@ impl App {
 
     /// Shows only the work that these words and options of `trk ls` choose.
     fn narrow(&mut self, filter: String) -> Vec<Effect> {
-        (self.filter, self.dialog, self.view) = (filter, None, 2);
+        if !filter.is_empty() {
+            self.chosen[View::Found as usize] = None;
+        }
+        (self.filter, self.dialog) = (filter, None);
         self.selected.clear();
         self.opened.clear();
         vec![self.load(false)]
@@ -1111,7 +1119,7 @@ impl App {
         let now = self.row();
         let next = (now + 1..rows.len()).chain(0..now).find(|place| rows[*place]);
         if let Some(next) = next {
-            self.chosen[self.view] = self.items().get(next).copied();
+            self.chosen[self.seen() as usize] = self.items().get(next).copied();
         }
         self.look()
     }

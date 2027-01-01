@@ -91,19 +91,17 @@ fn ui_01_a_screen_has_the_same_issues_order_and_reasons_as_the_commands() {
     let backlog = |issue: &Issue| issue.is_open() && issue.state != rules::state::BACKLOG;
     assert_eq!(numbers(&desk.issues(backlog, Split::State).unwrap()), listed(&data(&["ls", "--json", "number"])));
     let steps = data(&["ls", "--steps", "--json", "number"]);
-    let page = desk.issues(backlog, Split::Step).unwrap();
-    assert_eq!(numbers(&page), listed(&steps["issues"]));
-    for (row, listed) in page.sections.iter().flat_map(|section| &section.rows).zip(steps["issues"].as_array().unwrap()) {
+    let page = desk.issues(backlog, Split::State).unwrap();
+    for listed in steps["issues"].as_array().unwrap() {
+        let row = page.sections.iter().flat_map(|section| &section.rows).find(|row| json!(row.issue.number) == listed["number"]).unwrap();
         assert_eq!(json!(row.step), listed["step"], "{listed}");
         let after: Vec<_> = row.waits_for.iter().map(|n| json!(tracker.name(*n))).collect();
         assert_eq!(after, listed["after"].as_array().unwrap().iter().map(|a| a["name"].clone()).collect::<Vec<_>>(), "{listed}");
     }
     assert_eq!(json!(desk.next().map(|n| tracker.name(n))), steps["next"]);
-    let page = desk.issues(backlog, Split::Milestone).unwrap();
-    assert_eq!(
-        page.sections.iter().map(|section| section.by.clone()).collect::<Vec<_>>(),
-        [By::Milestone(Some(1)), By::Milestone(Some(2)), By::Milestone(None)]
-    );
+    // What nobody has planned yet comes last.
+    let page = desk.issues(Issue::is_open, Split::State).unwrap();
+    assert_eq!(page.sections.last().unwrap().by, By::State(rules::state::BACKLOG.into()));
 
     // Claims, with what the agent has said about them.
     let page = desk.claims(Time(now.0 - 3600)).unwrap();
@@ -504,7 +502,9 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
         assert!(at(place).any(|binding| binding.foot), "{place:?} has no footer");
     }
     // Where somebody writes, no letter does anything else.
-    for (place, letter) in [Place::Write, Place::Choose, Place::Check].into_iter().flat_map(|place| ('a'..='z').map(move |letter| (place, letter))) {
+    for (place, letter) in
+        [Place::Write, Place::Search, Place::Choose, Place::Check].into_iter().flat_map(|place| ('a'..='z').map(move |letter| (place, letter)))
+    {
         let key = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char(letter));
         assert_eq!(act(place, key), None, "{letter:?} in {place:?}");
     }
@@ -522,7 +522,8 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
 #[test]
 fn ui_08_tab_goes_round_the_views() {
     let mut app = trk::tui::App::default();
-    for (key, views) in [("\t", [1, 2, 3, 0]), ("⇤", [3, 2, 1, 0])] {
+    use trk::tui::View::*;
+    for (key, views) in [("\t", [Agents, Work, Milestones, Order, Board, You]), ("⇤", [Board, Order, Milestones, Work, Agents, You])] {
         for view in views {
             deciding::press(&mut app, key);
             assert_eq!(app.view, view, "{key:?}");
@@ -530,7 +531,7 @@ fn ui_08_tab_goes_round_the_views() {
     }
     // It does not leave a text, and on the board it does the same as in a list.
     deciding::press(&mut app, "n\t");
-    assert_eq!(app.view, 0);
+    assert_eq!(app.view, trk::tui::View::You);
     let key = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Tab);
     assert_eq!(trk::tui::act(trk::tui::Place::Board, key), trk::tui::act(trk::tui::Place::List, key));
 }
@@ -630,11 +631,11 @@ fn ui_05_the_work_of_an_agent_in_the_same_checkout_is_visible_without_git() {
     let text = screen.until("the claim", |text| text.contains("works on it"));
     assert!(text.contains("> PAY-2  Import"), "the choice follows its issue: {text}");
     screen.press("2");
-    let text = screen.shows("no step named");
-    assert!(text.contains("no note yet") && text.contains("tokens unknown"), "{text}");
+    let text = screen.until("the claim", |text| text.contains("[2 Agents 1]") && text.contains("PAY-1  Export"));
+    assert!(!text.contains("last sign"), "nothing was said yet: {text}");
     claude.ok(&["note", "1", "--plan", "Read the format", "--plan", "Write a row", "--tick", "1"]);
     let text = screen.shows("Write a row");
-    assert!(text.contains("1 note only here yet") && text.contains("last sign") && text.contains("Agents 1"), "{text}");
+    assert!(text.contains("2/2 Write a row") && text.contains("last sign") && text.contains("Agents 1"), "{text}");
     // What is chosen on a page stays chosen when something comes before it.
     screen.press("\r\t");
     claude.ok(&["finish", "1", "One row each", "--met", "1"]);
@@ -824,8 +825,11 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         decisions: desk.decisions(&[]).unwrap(),
         claims: desk.claims(Time(0)).unwrap(),
         work: desk.issues(|_| true, Split::State).unwrap(),
-        loose: 0,
-        backlog: 0,
+        order: desk.issues(Issue::is_open, Split::Priority).unwrap(),
+        sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
+        found: Page { sections: Vec::new() },
+        wrong: None,
+        loose: desk.loose().unwrap(),
         today: None,
         milestones: desk.milestones().unwrap(),
         remark: String::new(),
@@ -1339,10 +1343,16 @@ fn ui_09_what_comes_to_wait_for_the_person_rings_once() {
     }
 }
 
+/// The tracker is read and fetched. The smallest screens have no room for its name.
+fn is_open(text: &str) -> bool {
+    let tabs = text.lines().next().unwrap_or_default();
+    tabs.contains("[1 ") && !tabs.contains('…') && text.contains("Search: press /")
+}
+
 fn opened(desk: &crate::cli::Desk, size: (u16, u16)) -> terminal::Terminal {
     // As over SSH, so that no test writes into the clipboard of whoever runs it.
     let screen = terminal::Terminal::start(desk, size, &[("SSH_CONNECTION", "test")]);
-    screen.until("the tracker", |text| text.contains("trk · PAY") && !text.lines().next().unwrap().contains('…'));
+    screen.until("the tracker", is_open);
     screen
 }
 
@@ -1413,12 +1423,13 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     }
     anna.ok(&["batch", "Whole", "3", "4", "--state", "todo"]);
     let mut screen = opened(&anna, (120, 40));
+    assert!(!screen.text().contains("7 Sprint"), "a tab that this project cannot use");
     screen.press("3Ht");
     screen.shows("there are no sprints. Plan them with trk sprint --start");
     screen.press("\u{1b}");
     screen.until("the list", |text| !text.contains("there are no sprints"));
-    screen.press("gg");
-    screen.until("nothing about sprints", |text| text.contains("by step:"));
+    screen.press("7");
+    screen.until("how to begin", |text| text.contains("[3 Work") && text.contains("there are no sprints"));
     screen.press("q");
     assert!(screen.ends().success());
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
@@ -1427,8 +1438,8 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     let pushes = || store.query_row("SELECT count(*) FROM commands", [], |row| row.get::<_, i64>(0)).unwrap();
     let before = pushes();
     let mut screen = opened(&anna, (120, 40));
-    screen.press("3Hgg");
-    screen.until("by sprint", |text| text.contains("by sprint") && text.contains("no sprint"));
+    screen.press("7H");
+    screen.until("by sprint", |text| text.contains("[7 Sprint]") && text.contains("no sprint"));
     // One, and both parts of the batch.
     screen.press(" j  t");
     screen.until("the choice", |text| text.contains("In which sprint is PAY-1, PAY-3, PAY-4?") && text.contains(", current  Refunds"));
@@ -1454,6 +1465,43 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     assert!(screen.ends().success());
 }
 
+/// UI-30: The owner pressed Enter on a row, was in another tab in another mode, and the list was gone (TRK-295, 2027-01-01).
+#[test]
+fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["milestone", "Release"]);
+    for (title, state) in [("Export", "todo"), ("Refund", "todo"), ("Later", "backlog")] {
+        anna.ok(&["new", title, "--state", state]);
+    }
+    for size in [(60, 15), (80, 24), (130, 40)] {
+        let mut screen = opened(&anna, size);
+        let list = |text: &str| text.lines().skip(1).map(|line| line.split('│').next().unwrap().trim_end().to_owned()).collect::<Vec<_>>();
+        let mut seen: Vec<Vec<String>> = Vec::new();
+        for tab in ["1", "2", "3", "4", "5", "6"] {
+            screen.press(tab);
+            seen.push(list(&screen.until(tab, |text| text.contains(&format!("[{tab} ")))));
+        }
+        for (tab, before) in ["1", "2", "3", "4", "5", "6"].into_iter().zip(&seen) {
+            screen.press(tab);
+            screen.until(tab, |text| text.contains(&format!("[{tab} ")) && list(text) == *before);
+            // A search lies over the tab, and Esc brings back the tab, its list and its row.
+            screen.press("/refund\r");
+            let found = screen.until("found", |text| text.contains("Search results") && text.contains("1 found"));
+            assert!(!found.contains(&format!("[{tab} ")), "{found}");
+            screen.press("\u{1b}");
+            screen.until("back", |text| text.contains(&format!("[{tab} ")) && list(text) == *before);
+        }
+        // Another tab ends the search as well.
+        screen.press("3/refund\r");
+        screen.shows("1 found");
+        screen.press("5");
+        screen.until("the order", |text| text.contains("[5 ") && text.contains("PAY-1") && !text.contains("found"));
+        screen.press("q");
+        assert!(screen.ends().success());
+    }
+}
+
 /// UI-16. The list shows the order as it will be, and the whole of it is stored in one push.
 #[test]
 fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
@@ -1473,9 +1521,9 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     };
     let mut screen = opened(&anna, (99, 40));
     screen.press("3HK");
-    screen.shows("this list is sorted by state. g goes to an order by hand");
-    screen.press("ggg");
-    screen.until("by priority", |text| text.contains("by priority, in the order by hand") && order(text) == "One Two Three Five Four");
+    screen.shows("5 shows the order, and K and J move an issue there");
+    screen.press("5");
+    screen.until("by priority", |text| text.contains("Agents take the highest priority first") && order(text) == "One Two Three Five Four");
     // Pressed faster than anything can be kept.
     screen.press("jjKK");
     screen.until("first of all", |text| order(text) == "Three One Two Five Four" && text.contains("→ before PAY-1") && text.contains("1 held"));
@@ -1486,12 +1534,11 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     screen.until("a block", |text| order(text) == "Two Three One Five Four" && text.contains("2 held"));
     screen.press("\u{1b}");
     screen.until("none selected", |text| !text.contains("selected"));
-    // The other order knows nothing of it, and one issue cannot have a new place in both at once.
-    screen.press("g");
-    screen.until("by hand", |text| text.contains("in the order by hand: K and J move") && order(text) == "One Two Three Four Five");
-    screen.press("jK");
-    let text = screen.shows("PAY-3 also has a new place in the other order. S sends that first");
-    assert_eq!(order(&text), "One Two Three Four Five");
+    // Another tab is another list, and this one is as it was left.
+    screen.press("4");
+    screen.until("the milestones", |text| text.contains("[4 Milestones"));
+    screen.press("5");
+    screen.until("the order", |text| text.contains("[5 Order]") && order(text) == "Two Three One Five Four");
     assert_eq!(pushes(), before, "nothing has left yet");
     screen.press("S");
     screen.shows("stored");
@@ -1503,14 +1550,14 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     assert_eq!(numbers(&["--sort", "priority"]), [2, 3, 1, 5, 4]);
     assert_eq!(numbers(&["--sort", "manual"]), [1, 2, 3, 4, 5]);
     // To and fro is no decision, and what is taken back stands where it was.
-    screen.press("HJ");
-    screen.until("moved", |text| order(text) == "One Two Four Three Five" && text.contains("1 held"));
+    screen.press("\u{1b}[HHJ");
+    screen.until("moved", |text| order(text) == "Three Two One Five Four" && text.contains("1 held"));
     screen.press("K");
-    screen.until("back", |text| order(text) == "One Two Three Four Five" && !text.contains("→"));
+    screen.until("back", |text| order(text) == "Two Three One Five Four" && !text.contains("→"));
     screen.press("J");
     screen.until("moved", |text| text.contains("→"));
     screen.press("u");
-    screen.until("taken back", |text| text.contains("taken back: ") && order(text) == "One Two Three Four Five");
+    screen.until("taken back", |text| text.contains("taken back: ") && order(text) == "Two Three One Five Four");
     screen.press("q");
     assert!(screen.ends().success());
 }
@@ -1612,7 +1659,7 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     }
     claude.ok(&["next", "1"]);
     let mut screen = opened(&anna, (130, 30));
-    screen.press("3v");
+    screen.press("6");
     let text = screen.until("the board", |text| text.contains("In Progress · 1") && text.contains("Todo · 1") && text.contains("waits for PAY-1"));
     let head = text.lines().find(|line| line.contains("Todo · 1")).unwrap();
     assert!(head.contains("In Progress · 1"), "beside each other: {text}");
@@ -1630,20 +1677,25 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     screen.shows("anna works on PAY-1. trk release 1 would end that");
     screen.press("\u{1b}");
     screen.until("the board without the note", |text| !text.contains("trk release 1"));
-    screen.press("vv/");
-    screen.shows("Search for words");
+    screen.press("/");
+    screen.shows("Words, or options of trk ls");
     // The options come from the command, and their values from the tracker.
     screen.press("--lab\tb\t");
     screen.shows("--label Backend");
     screen.press("\u{15}--no blockers --all\r");
-    let text = screen.until("the filter", |text| text.contains("only --no blockers --all") && !text.contains("PAY-2"));
+    let text = screen.until("the filter", |text| text.contains("Search: --no blockers --all   2 found"));
     assert!(text.contains("PAY-1") && text.contains("PAY-3"), "{text}");
     screen.press("/\u{15}--lable x\r");
-    let text = screen.until("the reason", |text| text.contains("PAY-2") && !text.contains(" only "));
-    assert!(text.lines().last().unwrap().contains("--lable"), "{text}");
+    // It is corrected where it was typed.
+    let text = screen.until("the reason", |text| text.contains("Search: --lable x") && text.contains("unexpected argument '--lable'"));
+    assert!(text.contains("Enter search"), "{text}");
+    screen.press("\u{15}");
+    screen.until("nothing typed", |text| !text.contains("--lable x"));
+    screen.press("\u{1b}");
+    screen.until("the board again", |text| text.contains("[6 Board]") && text.contains("Todo · 1"));
     // The command for an agent, as over SSH by the terminal itself.
     screen.press("/table\r");
-    screen.until("one", |text| text.contains("only table") && !text.contains("PAY-2"));
+    screen.until("one", |text| text.contains("Search: table   1 found"));
     screen.press("y");
     screen.shows("copied: trk show 1");
     let copied = b"\x1b]52;c;dHJrIHNob3cgMQ==\x07";
@@ -1660,7 +1712,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     let mut screen = opened(&anna, (130, 40));
     // Nobody has handed it over.
     screen.press("3/crash\r");
-    screen.until("one", |text| text.contains("only crash") && text.contains("> PAY-4"));
+    screen.until("one", |text| text.contains("Search: crash   1 found") && text.contains("> PAY-4"));
     screen.press("sdone\r");
     screen.shows("Nobody has handed PAY-4 over. Why is it done?");
     screen.press("It was the cable\rS");
@@ -1691,7 +1743,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     screen.press("S");
     screen.shows("1 decision stored");
     screen.press("3/round\r");
-    screen.until("one", |text| text.contains("only round") && text.contains("> PAY-1"));
+    screen.until("one", |text| text.contains("Search: round   1 found") && text.contains("> PAY-1"));
     screen.press("d");
     screen.shows("docs/decisions/up-or-down.md");
     screen.press("\r");
@@ -1724,7 +1776,7 @@ fn ui_14_a_claim_shows_what_is_known_and_is_ended_only_after_a_question() {
     screen.press("3");
     screen.shows("PAY-2  Import");
     screen.press("/import\r");
-    screen.shows("> PAY-2  Import");
+    screen.until("one", |text| text.contains("1 found") && text.contains("> PAY-2  Import"));
     screen.press("x");
     screen.shows("nobody works on PAY-2");
     screen.press("2");
@@ -1743,7 +1795,9 @@ fn ui_14_a_claim_shows_what_is_known_and_is_ended_only_after_a_question() {
     screen.press("\r");
     screen.shows("this run no longer holds PAY-1");
     assert!(claude.ok(&["show", "1"]).contains("In Progress"));
-    screen.shows("tokens unknown");
+    // Nothing is said about what nobody has said, because it would look like something to do.
+    screen.until("the new claim", |text| text.contains("ben (claude)") && !text.contains("20k input"));
+    assert!(!["unknown", "no note", "no step"].iter().any(|word| screen.text().contains(word)), "{}", screen.text());
     screen.press("x");
     screen.shows("End the claim of ben");
     screen.press("\r");
@@ -1756,7 +1810,7 @@ fn ui_14_a_claim_shows_what_is_known_and_is_ended_only_after_a_question() {
 
 /// UI-24: The owner could not get from the number of these issues to the issues, and the advice on the screen showed 1 of 30 (2027-01-01).
 #[test]
-fn ui_24_the_issues_without_a_milestone_are_one_key_away() {
+fn ui_24_the_issues_without_a_milestone_stand_with_the_milestones() {
     let (world, claude) = World::new("sqlite");
     let anna = world.joins(&claude, "anna", "");
     anna.ok(&["milestone", "Release"]);
@@ -1772,18 +1826,22 @@ fn ui_24_the_issues_without_a_milestone_are_one_key_away() {
     }
     let mut screen = opened(&anna, (120, 30));
     screen.press("4");
-    screen.shows("No milestone");
-    // The last row, and its page says what it is for.
-    screen.press("jj");
-    screen.shows("3 open issues");
-    screen.press("\r");
-    let list = screen.until("the three issues", |text| text.contains("[3 Work 3]") && text.contains(" 3 found"));
-    assert!(["PAY-2", "PAY-3", "PAY-4"].iter().all(|name| list.contains(name)) && !list.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
-    // They are planned there as everywhere, and then the row has nothing left to show.
+    let list = screen.shows("No milestone");
+    let list: String = list.lines().map(|line| line.split('│').next().unwrap().to_owned() + "\n").collect();
+    let below = list.split("No milestone").nth(1).unwrap();
+    assert!(["PAY-2", "PAY-3", "PAY-4", "3 open"].iter().all(|name| below.contains(name)) && !below.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
+    // An entry before it is opened and left again without going anywhere else (TRK-295).
+    screen.press("jj\r");
+    screen.shows("┃ PAY-");
+    screen.press("\u{1b}");
+    screen.until("the same list", |text| text.contains("[4 Milestones 1]") && text.contains("No milestone") && !text.contains("┃"));
+    // They are planned there as everywhere, and then the heading has nothing left to show.
     screen.press("   m");
-    screen.shows("Where does PAY-2, PAY-3, PAY-4 belong?");
+    screen.shows("Where does ");
     screen.press("Release\r");
-    screen.shows("0 found");
+    screen.until("planned", |text| text.matches("→ Release").count() >= 3 || text.matches("→ M1").count() >= 3);
+    screen.press("S");
+    screen.until("none left", |text| text.contains("[4 Milestones 1]") && !text.contains("No milestone"));
     screen.press("q");
     assert!(screen.ends().success());
 }
@@ -1800,21 +1858,26 @@ fn ui_25_the_search_is_visible_from_the_start() {
         let mut screen = opened(&anna, size);
         for view in ["1", "2", "3", "4"] {
             screen.press(view);
-            screen.until(view, |text| text.contains(&format!("[{view} ")) && text.lines().nth(1).unwrap().contains("/  search issues"));
+            screen.until(view, |text| text.contains(&format!("[{view} ")) && text.lines().any(|line| line.trim_end() == " Search: press /"));
         }
-        // What is left out is said, and words find it all the same.
+        // Backlog is in the list, and words find it all the same. They are typed in the line that names the search (TRK-294).
         screen.press("3");
-        screen.shows("1 more in Backlog");
+        screen.shows("Backlog · 1");
+        screen.press("/exp");
+        let typing = screen.until("the words", |text| text.lines().any(|line| line.trim_end() == " Search: exp") && text.contains("Enter search"));
+        assert!(typing.matches("exp").count() == 1 && !typing.contains("new line"), "{typing}");
+        screen.press("\u{1b}");
+        screen.shows("Search: press /");
         screen.press("/export\r");
-        let found = screen.until("both", |text| text.contains("· only export") && text.contains("2 found · Esc clears the search"));
+        let found = screen.until("both", |text| text.contains("Search: export   2 found · Esc closes"));
         assert!(found.contains("PAY-1") && found.contains("PAY-2") && !found.contains("PAY-3") && !found.contains("PAY-4"), "{found}");
         // The same key refines it or begins another one, and the key that is named ends it.
         screen.press("/\u{1b}[F later\r");
-        screen.until("one", |text| text.contains("only export later") && text.contains("1 found") && !text.contains("PAY-1 "));
+        screen.until("one", |text| text.contains("Search: export later   1 found") && !text.contains("PAY-1 "));
         screen.press("/refund\r");
-        screen.until("another", |text| text.contains("only refund") && text.contains("1 found") && text.contains("PAY-3"));
+        screen.until("another", |text| text.contains("Search: refund   1 found") && text.contains("PAY-3"));
         screen.press("\u{1b}");
-        screen.until("all", |text| text.contains("PAY-3") && text.contains("/  search issues"));
+        screen.until("all", |text| text.contains("PAY-3") && text.contains("Search: press /"));
         screen.press("q");
         assert!(screen.ends().success());
     }
@@ -1877,11 +1940,8 @@ fn ui_27_a_new_priority_outlives_a_move_in_the_old_one() {
     }
     let order = || serde_json::from_str::<Value>(&anna.ok(&["ls", "--sort", "priority", "--json", "number,priority"])).unwrap();
     let mut screen = opened(&anna, (120, 30));
-    screen.press("3");
-    for _ in 0..3 {
-        screen.press("g");
-    }
-    screen.shows("by priority");
+    screen.press("5");
+    screen.shows("Agents take the highest priority first");
     // The third goes up by one and the fourth behind it. Then the third becomes urgent, so it gives its place up, and the fourth keeps its own.
     screen.press("jjK");
     screen.shows("→ after PAY-1");
@@ -1935,7 +1995,9 @@ fn ui_28_what_was_decided_together_is_taken_back_together() {
     screen.until("taken back", |text| text.contains("taken back: priority"));
     assert_eq!(priorities(), [LOW, LOW, LOW]);
     // What somebody has changed since is named and stays.
-    screen.press("\u{1b}[H  pUrgent\rS");
+    screen.press("\u{1b}[H");
+    screen.until("the first, as it is stored now", |text| text.contains("> PAY-1") && text.contains("Todo · low"));
+    screen.press("  pUrgent\rS");
     screen.shows("2 decisions stored");
     world.joins(&claude, "ben", "").ok(&["set", "1", "--priority", "medium"]);
     screen.press("\u{1b}");
@@ -1991,7 +2053,7 @@ fn ui_15_the_schedule_is_that_of_the_command() {
     let list: Vec<&str> = shown
         .lines()
         .skip(2)
-        .take_while(|line| !line.contains("closed: trk milestone"))
+        .take_while(|line| !line.contains("No milestone"))
         .filter(|line| !line.contains("waits for others:") && !line.contains("waits for a person:"))
         .collect();
     assert_eq!(named(&list.join("\n")), named(&told), "{told}\n{shown}");
@@ -2128,9 +2190,9 @@ fn ui_18_it_is_visible_which_side_has_the_keys() {
         let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
         terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
         let screen = terminal.backend().buffer().clone();
-        // Above are the views and a rule, below a rule and the keys.
+        // Above are the views and a rule, below a rule, the search and the keys.
         let of = |columns: std::ops::Range<u16>, sign: Modifier| {
-            (2..27).flat_map(|y| columns.clone().map(move |x| (x, y))).filter(|at| screen[*at].modifier.contains(sign) && screen[*at].symbol() != " ").count()
+            (2..26).flat_map(|y| columns.clone().map(move |x| (x, y))).filter(|at| screen[*at].modifier.contains(sign) && screen[*at].symbol() != " ").count()
         };
         let half = if width > 100 { width / 2 } else { 0 };
         (
@@ -2274,7 +2336,7 @@ fn ui_23_the_screen_has_the_local_time_for_what_it_takes_back_and_for_a_day_that
     let at: Time = history["history"].as_array().unwrap().last().unwrap()["at"].as_str().unwrap().parse().unwrap();
     let local = at.plus(5 * 3600 + 45 * 60).to_string()[..16].replace('T', " ");
     let mut screen = terminal::Terminal::start(&anna, (120, 40), &[("SSH_CONNECTION", "test"), ("TZ", "XXX-05:45")]);
-    screen.until("the tracker", |text| text.contains("trk · PAY") && !text.lines().next().unwrap().contains('…'));
+    screen.until("the tracker", is_open);
     screen.press("3u");
     // The words are broken inside the frame of the dialog.
     let words = |text: &str| text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
@@ -2438,8 +2500,9 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
             terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme { color: false })).unwrap();
             let text = terminal.backend().to_string();
             let lines: Vec<&str> = text.lines().map(|line| line.trim_matches('"').trim_end()).collect();
-            // Everything below the last rule.
-            lines[lines.iter().rposition(|line| line.starts_with('─')).unwrap() + 1..].iter().map(|line| (*line).to_owned()).collect::<Vec<_>>()
+            // Everything below the last rule, without the search.
+            let below = &lines[lines.iter().rposition(|line| line.starts_with('─')).unwrap() + 1..];
+            below.iter().filter(|line| !line.starts_with(" Search:")).map(|line| (*line).to_owned()).collect::<Vec<_>>()
         };
         for (keys, place) in [("", Place::List), ("\n", Place::Issue)] {
             deciding::press(&mut app, keys);
@@ -2528,7 +2591,7 @@ fn ui_20_the_practice_in_the_guide_can_be_followed() {
 
 /// What the documents promise about each key. If this fails, first correct the lines that it names, then this list.
 const PROMISED: &[(&str, &[trk::tui::Act])] = {
-    use trk::tui::{Act::*, Plan as Of};
+    use trk::tui::{Act::*, Plan as Of, View::*};
     &[
         ("a", &[Accept]),
         ("b", &[SendBack]),
@@ -2547,8 +2610,6 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("d", &[Document]),
         ("x", &[Release]),
         ("/", &[Filter]),
-        ("v", &[Board]),
-        ("g", &[Split]),
         ("e", &[Edit]),
         ("u", &[TakeBack]),
         ("S", &[SendNow]),
@@ -2558,10 +2619,13 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("?", &[Help]),
         ("q", &[Quit]),
         ("j", &[Down]),
-        ("1", &[View(0)]),
-        ("2", &[View(1)]),
-        ("3", &[View(2)]),
-        ("4", &[View(3)]),
+        ("1", &[View(You)]),
+        ("2", &[View(Agents)]),
+        ("3", &[View(Work)]),
+        ("4", &[View(Milestones)]),
+        ("5", &[View(Order)]),
+        ("6", &[View(Board)]),
+        ("7", &[View(Sprint)]),
         ("Space", &[Mark, Confirm]),
         ("Enter", &[Open, Enter]),
         ("Alt-Enter", &[NewLine]),

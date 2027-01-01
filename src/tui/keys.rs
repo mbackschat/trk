@@ -1,6 +1,24 @@
 //! The one table of keys. Behavior, footer and help come from it, so none of them can promise something else (UI-08).
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+/// A tab, which always shows the same list however the person has come to it (UI-30). There are no modes: another list is another tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    You,
+    Agents,
+    Work,
+    Milestones,
+    Order,
+    Board,
+    Sprint,
+    /// What a search has found. It lies over the tab until Esc and has no number.
+    Found,
+}
+
+impl View {
+    pub const TABS: [Self; 7] = [Self::You, Self::Agents, Self::Work, Self::Milestones, Self::Order, Self::Board, Self::Sprint];
+}
+
 /// Where the person is. A key can mean something in one place and nothing in another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -11,6 +29,8 @@ pub enum Place {
     Help,
     /// A text is being written. What is not in the table goes into it.
     Write,
+    /// The words of the search, in one line.
+    Search,
     /// The open points of finished work.
     Points,
     /// One of several.
@@ -50,7 +70,6 @@ pub enum Act {
     Document,
     Release,
     Filter,
-    Board,
     Left,
     Right,
     TakeBack,
@@ -61,7 +80,7 @@ pub enum Act {
     Enter,
     NewLine,
     Close,
-    View(usize),
+    View(View),
     NextView,
     PreviousView,
     /// Of a text: the next step of a new issue, or the rest of an option.
@@ -77,7 +96,6 @@ pub enum Act {
     NextLink,
     PreviousLink,
     Back,
-    Split,
     Edit,
     Refresh,
     Help,
@@ -102,16 +120,17 @@ const NONE: KeyModifiers = KeyModifiers::NONE;
 const CONTROL: KeyModifiers = KeyModifiers::CONTROL;
 const EVERYWHERE: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help];
 const ALL: &[Place] =
-    &[Place::List, Place::Board, Place::Issue, Place::Help, Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
+    &[Place::List, Place::Board, Place::Issue, Place::Help, Place::Write, Place::Search, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
 const PAGES: &[Place] = &[Place::List, Place::Board, Place::Issue];
 const LISTS: &[Place] = &[Place::List, Place::Board];
-const DIALOGS: &[Place] = &[Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
+const DIALOGS: &[Place] = &[Place::Write, Place::Search, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
 /// Every place with its title in the help.
-pub const PLACES: [(Place, &str); 10] = [
+pub const PLACES: [(Place, &str); 11] = [
     (Place::List, "In a list"),
     (Place::Board, "On the board, besides"),
     (Place::Issue, "On an opened page"),
     (Place::Write, "While you write"),
+    (Place::Search, "While you search"),
     (Place::Points, "With open points"),
     (Place::Choose, "While you choose"),
     (Place::Check, "While you choose several"),
@@ -132,7 +151,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Answer, "r", "reply", true, (KeyCode::Char('r'), NONE)),
     key!(PAGES, Act::Sort, "s", "sort: into another state", true, (KeyCode::Char('s'), NONE)),
     key!(LISTS, Act::Mark, "Space", "choose several, the next key means all of them", false, (KeyCode::Char(' '), NONE)),
-    key!(LISTS, Act::Clear, "Esc", "only the marked row again, or no search", false, (KeyCode::Esc, NONE)),
+    key!(LISTS, Act::Clear, "Esc", "only the marked row again, or back from a search", false, (KeyCode::Esc, NONE)),
     key!(PAGES, Act::New, "n", "new issue", true, (KeyCode::Char('n'), NONE)),
     key!(PAGES, Act::Plan(Plan::Priority), "p", "priority", false, (KeyCode::Char('p'), NONE)),
     key!(PAGES, Act::Plan(Plan::Labels), "l", "labels", false, (KeyCode::Char('l'), NONE)),
@@ -144,7 +163,7 @@ pub const KEYS: &[Binding] = &[
         LISTS,
         Act::Raise,
         "K",
-        "up in an order by hand",
+        "up in the order of 5",
         false,
         (KeyCode::Char('K'), KeyModifiers::SHIFT),
         (KeyCode::Char('K'), NONE),
@@ -154,7 +173,7 @@ pub const KEYS: &[Binding] = &[
         LISTS,
         Act::Lower,
         "J",
-        "down in an order by hand",
+        "down in the order of 5",
         false,
         (KeyCode::Char('J'), KeyModifiers::SHIFT),
         (KeyCode::Char('J'), NONE),
@@ -170,6 +189,8 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Write], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
     // The last one is what terminals without an Alt key send for it.
     key!(&[Place::Write], Act::NewLine, "Alt-Enter", "new line", true, (KeyCode::Enter, KeyModifiers::ALT), (KeyCode::Char('j'), CONTROL)),
+    key!(&[Place::Search], Act::Enter, "Enter", "search", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Search], Act::Forward, "Tab", "complete an option or a name", true, (KeyCode::Tab, NONE)),
     key!(&[Place::Points], Act::Confirm, "Space", "I have checked it", true, (KeyCode::Char(' '), NONE)),
     key!(&[Place::Points], Act::Enter, "Enter", "accept", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Choose], Act::Enter, "Enter", "choose, letters search", true, (KeyCode::Enter, NONE)),
@@ -199,7 +220,7 @@ pub const KEYS: &[Binding] = &[
         (KeyCode::BackTab, KeyModifiers::SHIFT),
         (KeyCode::BackTab, NONE)
     ),
-    key!(&[Place::Write], Act::Forward, "Tab", "next step of a new issue, or the rest of an option of the filter", false, (KeyCode::Tab, NONE)),
+    key!(&[Place::Write], Act::Forward, "Tab", "next step of a new issue", false, (KeyCode::Tab, NONE)),
     key!(&[Place::Write], Act::Backward, "Shift-Tab", "step before of a new issue", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
     key!(DIALOGS, Act::Close, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('c'), CONTROL)),
     key!(&[Place::Note], Act::Close, "Enter", "close", false, (KeyCode::Enter, NONE)),
@@ -231,13 +252,15 @@ pub const KEYS: &[Binding] = &[
     // Not on an opened page, where Tab goes through the issues that are named, as through the links of a website.
     key!(LISTS, Act::NextView, "Tab", "next view", true, (KeyCode::Tab, NONE)),
     key!(LISTS, Act::PreviousView, "Shift-Tab", "the view before", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
-    key!(PAGES, Act::View(0), "1", "what waits for you", false, (KeyCode::Char('1'), NONE)),
-    key!(PAGES, Act::View(1), "2", "who works on what", false, (KeyCode::Char('2'), NONE)),
-    key!(PAGES, Act::View(2), "3", "the work", false, (KeyCode::Char('3'), NONE)),
-    key!(PAGES, Act::View(3), "4", "the milestones", false, (KeyCode::Char('4'), NONE)),
-    key!(LISTS, Act::Split, "g", "work by state, milestone, sprint, step, priority or order by hand", false, (KeyCode::Char('g'), NONE)),
-    key!(LISTS, Act::Filter, "/", "search", true, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
-    key!(LISTS, Act::Board, "v", "work as a board, and back", false, (KeyCode::Char('v'), NONE)),
+    key!(PAGES, Act::View(View::You), "1", "what waits for you", false, (KeyCode::Char('1'), NONE)),
+    key!(PAGES, Act::View(View::Agents), "2", "who works on what", false, (KeyCode::Char('2'), NONE)),
+    key!(PAGES, Act::View(View::Work), "3", "all open issues by state", false, (KeyCode::Char('3'), NONE)),
+    key!(PAGES, Act::View(View::Milestones), "4", "the milestones with their issues", false, (KeyCode::Char('4'), NONE)),
+    key!(PAGES, Act::View(View::Order), "5", "what agents take next, to put it in order", false, (KeyCode::Char('5'), NONE)),
+    key!(PAGES, Act::View(View::Board), "6", "the work in columns", false, (KeyCode::Char('6'), NONE)),
+    key!(PAGES, Act::View(View::Sprint), "7", "the sprints, if there are any", false, (KeyCode::Char('7'), NONE)),
+    // Not in the footer, because the line above it names it.
+    key!(LISTS, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
     key!(PAGES, Act::Edit, "e", "edit the whole issue", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Refresh, "R", "refresh", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),

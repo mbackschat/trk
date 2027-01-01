@@ -6,7 +6,7 @@ use super::{
 use crate::{
     rules::Unmerged,
     tracker::{Collected, Decided, Sent},
-    work::{Commit, Detail, Split},
+    work::{Commit, Detail},
 };
 use std::{
     collections::BTreeMap,
@@ -23,7 +23,7 @@ pub trait Source {
     fn changed(&mut self) -> bool;
     /// What this computer knows. With `anew` also a changed configuration.
     /// `filter` holds options of `trk ls`. If they are wrong, everything is shown, with the reason as a remark.
-    fn load(&mut self, anew: bool, split: Split, filter: &str) -> Result<Shown, String>;
+    fn load(&mut self, anew: bool, filter: &str) -> Result<Shown, String>;
     fn issue(&mut self, number: u64) -> Result<Option<Detail>, String>;
     /// Runs the editor in the terminal, which the screen has left.
     fn edit(&mut self, number: u64) -> Result<String, String>;
@@ -71,7 +71,7 @@ pub enum Call {
 }
 
 pub enum Ask {
-    Load { anew: bool, split: Split, filter: String },
+    Load { anew: bool, filter: String },
     Keep { place: String, text: String },
     Alike(String),
     Undoable(Vec<u64>),
@@ -81,7 +81,7 @@ pub enum Ask {
 }
 
 pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Message>) {
-    let (mut shown, mut loaded, mut looked) = ((Split::State, String::new()), Instant::now(), Instant::now());
+    let (mut shown, mut loaded, mut looked) = (String::new(), Instant::now(), Instant::now());
     loop {
         let mut ask = match asked.recv_timeout(LOOK.saturating_sub(looked.elapsed())) {
             Ok(ask) => ask,
@@ -92,7 +92,7 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                 if !source.changed() && loaded.elapsed() < MINUTE {
                     continue;
                 }
-                Ask::Load { anew: false, split: shown.0, filter: shown.1.clone() }
+                Ask::Load { anew: false, filter: shown.clone() }
             }
         };
         // Whoever holds an arrow key down wants to see only the last issue, and whoever types only what is like the whole title.
@@ -109,11 +109,11 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
         }
         for ask in std::iter::once(ask).chain(after) {
             let answer = match ask {
-                Ask::Load { anew, split, filter } => {
-                    let found = source.load(anew, split, &filter).map(Box::new);
+                Ask::Load { anew, filter } => {
+                    let found = source.load(anew, &filter).map(Box::new);
                     // Not again and again with options that are wrong.
-                    let filter = found.as_ref().map_or(filter, |found| found.filter.clone());
-                    (shown, loaded) = ((split, filter), Instant::now());
+                    let is_wrong = found.as_ref().is_ok_and(|found| found.wrong.is_some());
+                    (shown, loaded) = (if is_wrong { String::new() } else { filter }, Instant::now());
                     Message::Loaded(found)
                 }
                 Ask::Keep { place, text } => match source.keep(&place, &text) {

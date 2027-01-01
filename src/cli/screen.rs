@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     project,
-    rules::{self, Decision, Issue, Overlay, Time, View, progress, state},
+    rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Standing},
     tui::{self, Delivery, Evidence, Known, Order, Shown, Source, Theme, Undoable},
     work::{Commit, Desk, Detail, Split},
@@ -141,7 +141,7 @@ impl Commands {
         Ok(self.open.as_mut().expect("opened above"))
     }
 
-    fn shown(&mut self, anew: bool, split: Split, filter: &str) -> Result<Shown, Exit> {
+    fn shown(&mut self, anew: bool, filter: &str) -> Result<Shown, Exit> {
         let open = self.open(anew)?;
         // First the stamps: what is stored while we read is then read again.
         open.seen = open.stamps()?;
@@ -150,15 +150,12 @@ impl Commands {
         let quiet = s.context.now.since(QUIET).map_err(Exit::usage)?;
         let (collected, drafts) = (open.decisions.all()?, open.decisions.drafts()?);
         open.desk(|desk, missing| {
-            // Wrong options do not count, so everything is shown with the reason.
             let (chosen, wrong) = match (!filter.is_empty()).then(|| issues::listed(s, &desk.tracker, filter)).transpose() {
                 Ok(chosen) => (chosen, None),
                 Err(exit) => (None, Some(exit.reason)),
             };
-            let planned = |issue: &Issue| match &chosen {
-                Some((chosen, _)) => chosen.contains(&issue.number),
-                None => issue.is_open() && issue.state != state::BACKLOG,
-            };
+            let fits = |issue: &Issue| chosen.as_ref().is_some_and(|(chosen, _)| chosen.contains(&issue.number));
+            let is_next = |issue: &Issue| desk.tracker.state(&issue.state).is_some_and(|state| state.category == rules::Category::Unstarted);
             let mut decisions = desk.decisions(&decisions::proposed(s, &desk.tracker)?)?;
             // What was refused has to be decided again, also if the issue asks for nothing any more.
             let listed = |number: &u64| decisions.sections.iter().flat_map(|section| &section.rows).any(|row| row.issue.number == *number);
@@ -175,13 +172,16 @@ impl Commands {
                 now: s.context.now,
                 decisions,
                 claims: desk.claims(quiet)?,
-                work: desk.issues(planned, split)?,
+                work: desk.issues(Issue::is_open, Split::State)?,
+                order: desk.issues(is_next, Split::Priority)?,
+                sprints: desk.issues(Issue::is_open, Split::Sprint)?,
+                found: desk.issues(fits, Split::State)?,
                 milestones,
-                loose: desk.loose(),
-                backlog: chosen.as_ref().map_or_else(|| desk.all().filter(|issue| issue.state == state::BACKLOG).count(), |(_, hidden)| *hidden),
+                loose: desk.loose()?,
                 today,
-                filter: if wrong.is_some() { String::new() } else { filter.to_owned() },
-                remark: wrong.unwrap_or_else(|| missing.to_owned()),
+                filter: filter.to_owned(),
+                wrong,
+                remark: missing.to_owned(),
                 options: issues::choosing(s, &desk.tracker),
                 tracker: desk.tracker.clone(),
                 issues: desk.all().map(|issue| Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
@@ -198,8 +198,8 @@ impl Source for Commands {
         self.open.as_ref().is_some_and(|open| open.stamps().map_or(true, |now| now != open.seen))
     }
 
-    fn load(&mut self, anew: bool, split: Split, filter: &str) -> Result<Shown, String> {
-        self.shown(anew, split, filter).map_err(|exit| {
+    fn load(&mut self, anew: bool, filter: &str) -> Result<Shown, String> {
+        self.shown(anew, filter).map_err(|exit| {
             self.open = None;
             exit.reason
         })

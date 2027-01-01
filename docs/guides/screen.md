@@ -2,7 +2,7 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `4` or `Tab` change the view, `?` shows all keys, and `q` leaves.
+New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `7` or `Tab` go to a tab, `?` shows all keys, and `q` leaves.
 
 ## Practice
 
@@ -14,7 +14,7 @@ cd ~/trk-practice
 trk tui
 ```
 
-The number in brackets at the top is the view you are in. The line at the bottom names the keys, and says why if a key does nothing.
+The tab in brackets at the top is where you are, and each always shows the same list. The line at the bottom names the keys, and says why if a key does nothing.
 
 | To | Press | You see |
 | --- | --- | --- |
@@ -24,13 +24,14 @@ The number in brackets at the top is the view you are in. The line at the bottom
 | Accept it after all | `a` | `2 not sent` |
 | Store both, or wait five seconds | `S` | `2 decisions stored` |
 | See who works on what | `Tab` | `claude`, `next: Write the rows` |
-| Go on to the work | `Tab` | `by state`, and `PAY-4` can start now |
+| Go on to the work | `Tab` | `Todo ·`, and `PAY-4` can start now |
 | Give two issues the same priority | `Space` `j` `Space` `p` | `How urgent is PAY-1, PAY-5?` |
 | Choose by typing | `hi` `Enter` | `→ priority high` |
 | Open an issue, scroll with `j` | `Enter` | The highlight moves to its title, `Esc back` |
 | Go back | `Esc` | `Enter open` |
-| See the work as a board, and the list again | `v` `v` | `by state` |
-| Search, or show only some work | `/` `--st` `Tab` `in` `Tab` `Enter` | `only --state 'In Progress'` |
+| See what agents get next | `5` | `Agents take` |
+| See the work as a board, and the list again | `6` `3` | `Todo ·` |
+| Search, or show only some work | `/` `--st` `Tab` `in` `Tab` `Enter` | `Search: --state 'In Progress'   1 found` |
 | Show everything again | `Esc` | `PAY-4` |
 | Write down an idea | `n` `Export` | `Perhaps it is there already` |
 | Close it without storing. The text waits for the next `n` | `Esc` | `Enter open` |
@@ -50,8 +51,8 @@ To remove it, run the command that `trk init` has printed as its last line.
    | `review` | `a` accepts. If a point is open, it asks what you have checked. `b` sends it back, and your text says what is missing. |
    | `sort` | `s` and the state it belongs to, such as Todo. |
 
-2. **`2` Agents.** Who has said nothing for long? The row says when the last sign came and which step it was at. If the session is dead, `x` frees the issue. Notes and points that were stored stay in it.
-3. **`4` Milestones.** What comes next, in the order in which agents get it? What holds a milestone up is below its name. `Enter` on the last row, `No milestone`, lists what belongs to none yet.
+2. **`2` Agents.** Who has said nothing for long? Such an issue is marked. If the session is dead, `x` frees it. Notes and points that were stored stay in it.
+3. **`4` Milestones.** What comes next, in the order in which agents get it? What holds a milestone up is below its name. What belongs to none yet stands at the end.
 4. **Wait five seconds, or press `S`.** Until then `u` takes the last decision back. The line at the bottom says how many are not sent and when they are stored.
 
 Leave it open beside your agents. What they do in this checkout appears within a second, and the terminal rings when something new waits for you.
@@ -61,14 +62,15 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | You want to | Do this |
 | --- | --- |
 | Say something about an issue | `r`. Without an open question your text becomes a comment and changes nothing else. |
-| Find an issue | `/` and a word of it, also for what is still in Backlog. `Esc` ends the search. |
-| Give a milestone to what has none | `4`, `Enter` on the last row, `Space` on each, then `m`. `Space` goes on to the next row by itself. |
+| Find an issue | `/` and a word of it. `Esc` goes back to where you were. |
+| Give a milestone to what has none | `4`, `Space` on each issue below `No milestone`, then `m`. `Space` goes on to the next row by itself. |
 | Plan in peace | `H` holds everything until `S` |
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |
 | Write down an idea | `n`. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
-| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. `Esc` shows everything again. |
-| See the work as a board | `v`, from 120 columns on. The arrows go through it, and `s` moves an issue. |
+| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. |
+| Say what agents do next | `5`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
+| Move work on a board | `6`. The arrows go through it, and `s` moves an issue. |
 | Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |
 | Repeat something in a script | `c` shows your decisions as commands |
 

@@ -32,34 +32,16 @@ pub enum By {
     /// One list, whose order says everything.
     Nothing,
     State(String),
-    Milestone(Option<u64>),
     Sprint(Option<u64>),
     Priority(u8),
-    /// 1 can be done first. None if issues wait for each other.
-    Step(Option<usize>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Split {
     State,
-    Milestone,
     Sprint,
-    Step,
     /// By priority, and within each in the order that people have given it.
     Priority,
-    /// One list in the order that people have given it.
-    Hand,
-}
-
-impl Split {
-    /// The order by hand that it shows, if it shows one.
-    pub fn within(self) -> Option<Within> {
-        match self {
-            Self::State | Self::Milestone | Self::Sprint | Self::Step => None,
-            Self::Priority => Some(Within::Priority),
-            Self::Hand => Some(Within::Manual),
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -251,38 +233,23 @@ impl<'a> Desk<'a> {
     pub fn issues(&self, chosen: impl Fn(&Issue) -> bool, split: Split) -> Result<Page> {
         let mut found: Vec<Issue> = self.issues.values().filter(|issue| chosen(issue)).cloned().collect();
         rules::by_state(&self.tracker, &mut found);
-        let step = |issue: &Issue| self.order.steps.get(&issue.number).and_then(|step| step.step);
         let sprint = |issue: &Issue| self.tracker.sprint_of(issue, self.context.now).map(|sprint| sprint.number);
         match split {
-            Split::State => {}
+            // What nobody has planned yet comes after all that is, and only what is closed after that.
+            Split::State => found.sort_by_key(|issue| (!issue.is_open(), issue.state == rules::state::BACKLOG)),
             // Those without one come last.
-            Split::Milestone => found.sort_by_key(|issue| {
-                let place = self.tracker.milestones.iter().position(|milestone| Some(milestone.number) == issue.milestone);
-                place.unwrap_or(usize::MAX)
-            }),
             Split::Sprint => found.sort_by_key(|issue| sprint(issue).unwrap_or(u64::MAX)),
-            Split::Step => {
-                found.retain(Issue::is_open);
-                found.sort_by_key(|issue| step(issue).unwrap_or(usize::MAX));
-            }
             Split::Priority => {
                 found.retain(Issue::is_open);
                 found.sort_by_key(|issue| (issue.priority.wrapping_sub(1), rules::placed(issue, Within::Priority)));
-            }
-            Split::Hand => {
-                found.retain(Issue::is_open);
-                found.sort_by_key(|issue| rules::placed(issue, Within::Manual));
             }
         }
         let mut sections: Vec<Section> = Vec::new();
         for row in self.rows(found.iter().map(|issue| issue.number))? {
             let by = match split {
                 Split::State => By::State(row.issue.state.clone()),
-                Split::Milestone => By::Milestone(row.issue.milestone),
                 Split::Sprint => By::Sprint(sprint(&row.issue)),
-                Split::Step => By::Step(row.step),
                 Split::Priority => By::Priority(row.issue.priority),
-                Split::Hand => By::Nothing,
             };
             match sections.last_mut().filter(|section| section.by == by) {
                 Some(section) => section.rows.push(row),
@@ -306,9 +273,11 @@ impl<'a> Desk<'a> {
         Ok(self.tracker.milestones.iter().filter(|milestone| milestone.is_listed()).map(of).collect())
     }
 
-    /// How many open issues are in no milestone.
-    pub fn loose(&self) -> usize {
-        self.issues.values().filter(|issue| issue.is_open() && issue.milestone.is_none()).count()
+    /// The open issues in no milestone, in the order of those in one.
+    pub fn loose(&self) -> Result<Vec<Row>> {
+        let mut open: Vec<Issue> = self.issues.values().filter(|issue| issue.is_open() && issue.milestone.is_none()).cloned().collect();
+        rules::by_turn(&self.tracker, &self.order, &mut open);
+        self.rows(open.iter().map(|issue| issue.number))
     }
 
     /// None if there is no such issue.

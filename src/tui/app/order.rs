@@ -5,9 +5,8 @@ use crate::{
     tracker::{Collected, Decided, Standing},
     tui::{
         decide::{self, Matter},
-        keys::Plan,
+        keys::{Plan, View},
     },
-    work::Split,
 };
 use std::collections::BTreeSet;
 
@@ -17,19 +16,9 @@ type Lists = Vec<Vec<u64>>;
 impl App {
     /// Moves what is chosen by one place. While an earlier move is still being kept, this one waits for it, because it begins where that ends.
     pub(super) fn shift(&mut self, up: bool) -> Vec<Effect> {
-        let sorted = match self.split {
-            Split::State => "by state",
-            Split::Milestone => "by milestone",
-            Split::Sprint => "by sprint",
-            Split::Step => "by step",
-            Split::Priority | Split::Hand => "",
-        };
-        if self.view != 2 {
-            self.message = Some(format!("{} shows the work, and {} there goes to the order by hand", sign(Act::View(2)), sign(Act::Split)));
-            return Vec::new();
-        }
-        if !sorted.is_empty() {
-            self.message = Some(format!("this list is sorted {sorted}. {} goes to an order by hand", sign(Act::Split)));
+        if self.seen() != View::Order {
+            let order = sign(Act::View(View::Order));
+            self.message = Some(format!("{order} shows the order, and {} and {} move an issue there", sign(Act::Raise), sign(Act::Lower)));
             return Vec::new();
         }
         let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
@@ -47,7 +36,7 @@ impl App {
             return Vec::new();
         }
         let moves = std::mem::take(&mut self.moves);
-        let (Some(within), Some(shown)) = (self.split.within(), &self.shown) else { return Vec::new() };
+        let (within, Some(shown)) = (Within::Priority, &self.shown) else { return Vec::new() };
         let name = |numbers: &[u64]| crate::tui::draw::names(&shown.tracker, numbers);
         let (own, others): (Vec<&Collected>, Vec<_>) = shown
             .collected
@@ -68,11 +57,10 @@ impl App {
             }
             match step(&mut lists, numbers, *up) {
                 Ok(true) => moved.extend(numbers),
-                Ok(false) if within == Within::Priority => {
+                Ok(false) => {
                     let end = if *up { "first" } else { "last" };
                     why = Some(format!("{} is the {end} of its priority already. {} changes the priority", name(numbers), sign(Act::Plan(Plan::Priority))));
                 }
-                Ok(false) => {}
                 Err(()) => {
                     why = Some(format!(
                         "{} have different priorities, so they have no order among each other. {} changes that",
@@ -84,10 +72,7 @@ impl App {
         }
         let decided = decisions(&lists, &moved, within, &base(shown, within));
         // The list still shows the old priority, in which the place would mean nothing once the new one is stored.
-        let changes = |number: u64| {
-            within == Within::Priority
-                && shown.collected.iter().any(|one| one.decision.issue == Some(number) && decide::matter(&one.decision) == Matter::Priority)
-        };
+        let changes = |number: u64| shown.collected.iter().any(|one| one.decision.issue == Some(number) && decide::matter(&one.decision) == Matter::Priority);
         let beside = decided.iter().flat_map(|one| one.issue.into_iter().chain(decide::target(one).map(|(number, _)| number)));
         if let Some(number) = beside.into_iter().find(|number| changes(*number)) {
             self.message = Some(format!("{} gets another priority first. {} sends that", name(&[number]), sign(Act::SendNow)));
@@ -122,10 +107,6 @@ impl App {
             return Default::default();
         }
         let without = |lists: Lists| -> Lists { lists.into_iter().map(|list| list.into_iter().filter(|number| !numbers.contains(number)).collect()).collect() };
-        if self.split.within() != Some(Within::Priority) {
-            // That order is not on the screen, so nobody can say what comes beside what.
-            return (own.iter().filter(|one| concerns(one)).map(|one| one.number).collect(), Vec::new());
-        }
         let moved = own.iter().filter_map(|one| one.decision.issue).filter(|number| !numbers.contains(number)).collect();
         let decided = decisions(&without(lists(shown)), &moved, Within::Priority, &without(base(shown, Within::Priority)));
         (own.iter().map(|one| one.number).collect(), decided)
@@ -133,8 +114,8 @@ impl App {
 
     /// Shows the list as it will be once everything decided is stored.
     pub(super) fn arrange(&mut self) {
-        let (Some(within), Some(shown)) = (self.split.within(), &mut self.shown) else { return };
-        for section in &mut shown.work.sections {
+        let (within, Some(shown)) = (Within::Priority, &mut self.shown) else { return };
+        for section in &mut shown.order.sections {
             section.rows.sort_by_key(|row| rules::placed(&row.issue, within));
             for one in shown.collected.iter().filter(|one| !matches!(one.standing, Standing::Refused(_)) && decide::moved(&one.decision) == Some(within)) {
                 let place = |number: Option<u64>| section.rows.iter().position(|row| Some(row.issue.number) == number);
@@ -151,7 +132,7 @@ impl App {
 }
 
 fn lists(shown: &Shown) -> Lists {
-    shown.work.sections.iter().map(|section| section.rows.iter().map(|row| row.issue.number).collect()).collect()
+    shown.order.sections.iter().map(|section| section.rows.iter().map(|row| row.issue.number).collect()).collect()
 }
 
 /// As it is stored.
@@ -161,7 +142,7 @@ fn base(shown: &Shown, within: Within) -> Lists {
         rows.sort_unstable();
         rows.into_iter().map(|(_, number)| number).collect()
     };
-    shown.work.sections.iter().map(list).collect()
+    shown.order.sections.iter().map(list).collect()
 }
 
 /// Several go as one block around their next neighbor. False at the end of the list, and an error if they are in different ones.

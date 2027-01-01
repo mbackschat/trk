@@ -6,7 +6,7 @@ use crate::{
     tui::{
         complete::complete,
         decide::{self, Check, Dialog, Matter, Means, Order, Pick, Set, What},
-        keys::{Act, Plan, sign},
+        keys::{Act, Plan, View, sign},
     },
     work::Row,
 };
@@ -18,8 +18,6 @@ const KEEP: Duration = Duration::from_secs(1);
 fn no_title() -> String {
     format!("It needs a title. {} closes this", sign(Act::Close))
 }
-/// From here on the columns of a board are wide enough to read.
-const BOARD: usize = 120;
 
 impl App {
     /// What a key is about: on a page that issue, in a list the selected ones or else the chosen row.
@@ -485,7 +483,7 @@ impl App {
         let mut effects = Vec::new();
         let settles = |one: &Decided| matches!(decide::matter(one), Matter::State | Matter::Answer(_));
         let settled = decided.iter().any(settles);
-        if self.opened.is_empty() && self.view == 0 && settled {
+        if self.opened.is_empty() && self.seen() == View::You && settled {
             effects = self.next_undecided(&decided);
         }
         // Somebody who plans often changes more than one thing about the same issues.
@@ -521,23 +519,8 @@ impl App {
     }
 
     fn view_row(&mut self, place: usize) -> Vec<Effect> {
-        self.chosen[self.view] = self.items().get(place).copied();
+        self.chosen[self.seen() as usize] = self.items().get(place).copied();
         self.look()
-    }
-
-    pub(super) fn switch_board(&mut self) -> Vec<Effect> {
-        if self.width < BOARD {
-            self.message = Some(format!("the board needs {BOARD} columns, and here are {}", self.width));
-            return Vec::new();
-        }
-        self.board = !(self.board && self.view == 2);
-        self.show_work();
-        self.opened.clear();
-        self.look()
-    }
-
-    pub fn on_board(&self) -> bool {
-        self.board && self.view == 2 && self.opened.is_empty() && self.width >= BOARD
     }
 
     /// Whether the next question of this issue is about a document.
