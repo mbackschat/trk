@@ -364,7 +364,7 @@ pub(super) fn holder(s: &Session, issue: &Issue, held: Option<&Held>, shown: &mu
     if !here {
         return format!("claimed by {} on {}\n", run.member, run.machine);
     }
-    format!("claimed by another session in this clone. If it has ended: trk next {} --take-over\n", s.issue_name(issue.number))
+    format!("claimed by another session on this computer. If it has ended: trk next {} --take-over\n", s.issue_name(issue.number))
 }
 
 /// Confirms relations, so that nobody has to read the issue to check them.

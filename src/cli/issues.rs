@@ -594,7 +594,7 @@ pub(super) fn released(id: &str, run: Option<&str>) -> Result<(String, Attempt),
         |copy, context| rules::release(copy, context, number, run),
         |_| format!("{name} released"),
     )? {
-        (Some(issue), attempt) => Ok((changed(&s, &[issue])?, attempt)),
+        (Some(issue), attempt) => Ok((changed(&s, &[issue])? + &super::commits::unpushed(&s, std::iter::once(number)), attempt)),
         (None, attempt) => Ok((stored_reply(&mut s, &[number], &attempt)?, attempt)),
     }
 }

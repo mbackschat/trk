@@ -99,12 +99,12 @@ fn parsed_list(words: &[String]) -> Result<issues::List, Exit> {
 #[derive(Subcommand)]
 enum Do {
     /// Claim the next issue or batch, or a certain one, and show it
-    #[command(alias = "claim", alias = "start")]
+    #[command(alias = "claim", alias = "start", after_help = "Also outside the queue of this repository: --view none")]
     Next {
         /// Without it, the next one
         #[arg(value_name = "ID", value_delimiter = ',')]
         id: Vec<String>,
-        /// Continue issues whose session in this clone ended
+        /// Continue issues whose session on this computer ended
         #[arg(long, requires = "id")]
         take_over: bool,
         /// Print these fields as JSON

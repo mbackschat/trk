@@ -327,6 +327,7 @@ pub fn stuck(args: About) -> Result<String, Exit> {
         let who = if issues.len() > 1 { "they" } else { "it" };
         out += &format!("{who} left the batch, go on with the rest of {}\n", s.issue_name(run.issue));
     }
+    out += &commits::unpushed(&s, issues.iter().map(|issue| issue.number));
     s.with_news(&run, Some(&result), out)
 }
 

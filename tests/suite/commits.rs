@@ -51,6 +51,85 @@ fn gc_01_gc_02_issues_and_commits_are_found_from_each_other() {
     assert!(!anna.folder.join("x").exists());
 }
 
+/// A project in Git with a remote, whose tracker is not in Git, so that every process that is counted here looks for commits.
+fn pushed_to(world: &World, desk: &Desk) {
+    git(&desk.folder, &["init", "-q", "--initial-branch", "main"]);
+    git(&desk.folder, &["config", "user.name", "anna"]);
+    git(&desk.folder, &["config", "user.email", "anna@example.invalid"]);
+    commit(desk, "chore: begin");
+    let remote = world.root.0.join(format!("{}.git", desk.folder.file_name().unwrap().to_str().unwrap()));
+    git(&world.root.0, &["init", "-q", "--bare", remote.to_str().unwrap()]);
+    git(&desk.folder, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    git(&desk.folder, &["push", "-q", "-u", "origin", "main"]);
+}
+
+/// Whoever goes on may sit at another computer, and there nothing else would say that the work is missing.
+#[test]
+fn gc_05_work_that_is_not_pushed_is_named_where_somebody_else_goes_on() {
+    let (world, anna) = World::new("sqlite");
+    pushed_to(&world, &anna);
+    for title in ["Totals", "Receipt", "Logo"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    let logs = |arguments: &[&str]| {
+        let trace = world.root.0.join("trace");
+        let _ = fs::remove_file(&trace);
+        let output = anna.command(arguments).env_remove("GIT_TRACE2_PARENT_SID").env("GIT_TRACE2_EVENT", &trace).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let started = fs::read_to_string(&trace).unwrap_or_default().lines().filter(|line| line.contains(r#""event":"start""#)).count();
+        (String::from_utf8(output.stdout).unwrap(), started)
+    };
+    anna.ok(&["next", "1"]);
+    commit(&anna, "feat: totals\n\nRefs PAY-1");
+    let newest = commit(&anna, "fix: totals\n\nRefs PAY-1");
+    let line = format!("not pushed yet: 2 commits ({} on main)\n", &newest[..8]);
+    let (text, started) = logs(&["finish", "1", "Totals agree"]);
+    assert!(text.ends_with(&line) && line.len() < 60 && started == 1, "{started}: {text}");
+    assert_eq!(anna.ok(&["commits", "1"]).matches("(not pushed)\n").count(), 2);
+    assert_eq!(json_of(&anna, &["commits", "1", "--json"])[0]["unpushed"], json!(true));
+    git(&anna.folder, &["push", "-q", "origin", "main"]);
+    assert!(!anna.ok(&["commits", "1"]).contains("not pushed") && json_of(&anna, &["commits", "1", "--json"])[0].get("unpushed").is_none());
+    // The same for somebody who gives up, and nothing where all is pushed or nothing was written.
+    for (number, last) in [("2", vec!["release", "2"]), ("3", vec!["stuck", "3", "Which logo?"])] {
+        anna.ok(&["next", number]);
+        commit(&anna, &format!("wip: begun\n\nRefs PAY-{number}"));
+        let (text, started) = logs(&last);
+        assert!(text.contains("not pushed yet: 1 commit (") && started == 1, "{started}: {text}");
+    }
+    git(&anna.folder, &["push", "-q", "origin", "main"]);
+    anna.ok(&["next", "2"]);
+    assert!(!anna.ok(&["finish", "2", "Done"]).contains("not pushed"));
+    // Without a remote every commit is only here, and nobody needs to hear it.
+    git(&anna.folder, &["remote", "remove", "origin"]);
+    anna.at(anna.folder.clone(), anna.home.clone()).person().ok(&["set", "1", "2", "3", "--state", "canceled"]);
+    anna.ok(&["new", "Alone", "--state", "todo"]);
+    anna.ok(&["next", "4"]);
+    commit(&anna, "feat: alone\n\nRefs PAY-4");
+    let (text, started) = logs(&["finish", "4", "Done"]);
+    assert!(!text.contains("pushed") && started == 0, "{started}: {text}");
+}
+
+/// The work on a large issue is in the commits of its parts.
+#[test]
+fn gc_06_the_commits_of_an_issue_include_those_of_its_parts() {
+    let (world, anna) = World::new("sqlite");
+    pushed_to(&world, &anna);
+    for words in
+        [vec!["new", "Currencies"], vec!["new", "Totals", "--parent", "1"], vec!["new", "Rounding", "--parent", "2"], vec!["new", "Talk", "--parent", "1"]]
+    {
+        anna.ok(&words);
+    }
+    assert!(anna.ok(&["commits", "1"]).ends_with("no commit in this repository names PAY-1 or a part of it\n"));
+    commit(&anna, "feat: totals\n\nRefs PAY-2");
+    commit(&anna, "fix: rounding\n\nRefs PAY-3");
+    commit(&anna, "fix: something else\n\nRefs PAY-9");
+    let all = anna.ok(&["commits", "1"]);
+    let lines: Vec<_> = all.lines().filter(|line| !line.starts_with(' ')).map(|line| line.split(' ').next().unwrap()).collect();
+    assert_eq!(lines, ["PAY-1", "PAY-2", "PAY-3"], "{all}");
+    assert!(all.contains("names feat: totals") && all.contains("names fix: rounding") && !all.contains("something else"), "{all}");
+    assert_eq!(json_of(&anna, &["commits", "1", "--json"]).as_array().unwrap().len(), 2);
+}
+
 #[test]
 fn gc_03_closing_words_change_nothing_and_the_advice_can_be_turned_off() {
     let (_world, anna) = World::new("git");
@@ -79,7 +158,8 @@ fn gc_04_bu_65_a_changelog_is_one_read_and_reports_only_what_was_delivered() {
     anna.ok(&["next", "1"]);
     let long = format!("Receipts show the currency. {}\n\nDetails nobody needs in the notes", "Checked with EUR and USD. ".repeat(20));
     anna.ok(&["finish", "1", &long, "--pr", "https://example.invalid/pull/7"]);
-    assert!(cleo(&["set", "1", "--state", "done"]));
+    // Often in the same second, and the words of whoever accepts it are not what was done.
+    anna.ok(&["set", "1", "--state", "done", "--comment", "Looks good"]);
     commit(&anna, "feat(cli)!: drop --old\n\nBREAKING CHANGE: use --new\n\nCloses PAY-2");
     assert!(cleo(&["set", "2", "--state", "done"]) && cleo(&["set", "3", "--state", "canceled"]) && cleo(&["set", "4", "--duplicate-of", "1"]));
     // Reopened, so it is not delivered.

@@ -1,13 +1,13 @@
 # Commits and release notes
 
-How `trk` reads issues from the commit messages of the local repository. Nothing here changes an issue, asks a Git host or costs an agent a call while it commits. The checks for this are GC-01 to GC-04, FE-01, FE-02, SF-01 and SF-02.
+How `trk` reads issues from the commit messages of the local repository. Nothing here changes an issue, asks a Git host or costs an agent a call while it commits. The checks for this are GC-01 to GC-06, FE-01, FE-02, SF-01 and SF-02.
 
 ## Finding issues and commits
 
 | Command | Answer |
 | --- | --- |
-| `trk commits 17` | The commits on all local branches that name the issue, in every repository of this computer that [shares the tracker](storage.md#several-repositories-on-one-computer) |
-| `trk commits v1.2..HEAD`, `trk commits 1a2b3c4` | The issues that these commits name, with their state |
+| `trk commits 17` | The commits on all local branches that name the issue or a part of it, in every repository of this computer that [shares the tracker](storage.md#several-repositories-on-one-computer) |
+| `trk commits v1.2..HEAD`, `trk commits 1a2b3c4` | The issues that these commits name, with their state. A hash is found in each of these repositories, a range only in the present one |
 
 A commit names an issue with its whole ID, `PAY-17`, in any case, anywhere in the message. A branch name such as `anna/PAY-17-round` in the message of a merge counts. After one of the words that Linear and Git hosts know, such as *Fixes*, *Closes* or *Resolves*, the commit closes the issue, also in a list: `Fixes PAY-1, PAY-2 and PAY-3`.
 
@@ -15,7 +15,10 @@ A commit names an issue with its whole ID, `PAY-17`, in any case, anywhere in th
 2. A commit that was reverted is shown as reverted and closes nothing. If the revert was reverted, it counts again.
 3. A rebase leaves copies of a commit on other branches. The same author, time and title are shown once.
 4. The commits of the tracker's own branch are left out.
-5. If several repositories share the tracker, each commit names its own, and the last line says which ones were searched. That costs one Git process for each. One without a Git history is named, and one that was deleted is left out. Everything below this section looks at the present repository only, because what is checked out in another one says nothing about this work.
+5. If several repositories share the tracker, each commit names its own, and the last line says which ones were searched. That costs one Git process for each. One without a Git history is named, and one that was deleted is left out.
+6. `(not pushed)` stands behind a commit that no remote branch has, as far as this clone knows. A repository without a remote says nothing.
+
+`trk finish`, `trk release` and `trk stuck` say so in one line, because whoever goes on or reviews it may sit at another computer: `not pushed yet: 2 commits in core (3f2a91c0 on main), 1 commit in client (77ab01c2 on issue/PAY-17)`. It is a remark and refuses nothing. It costs one Git process for each repository with a remote, and none without one.
 
 A closing word is evidence that somebody claims to have finished. It proposes the next command and never carries it out: criteria, a review and a claim that somebody else holds stay as they are. `closing_words = false` in `.trk/config.toml` leaves out the proposal.
 
@@ -30,9 +33,10 @@ PAY-1 is Done, but 2 of its commits are not in this branch: 3f2a91c0 on issue/PA
 1. It is a remark and the claim stays, because the work may be needed only for reading.
 2. If any commit in this checkout names the blocker, nothing is said. After a squash or a rebase the old commits stay on their branch, and a remark about them would be wrong. Commits that were taken back there do not count.
 3. Only the blockers of the claimed issues and the parts of a batch are looked at, on local branches and on those that Git has fetched. Nothing is fetched for it. Work without a commit that names its issue is not noticed.
-4. `trk show 2 --json blockers_elsewhere` gives a program the number, the commits, the newest one and its branch. `trk tui` shows the same words beside the issue.
+4. The other repositories that share the tracker are asked too: `PAY-1 is Done, but its commit is not in the branch checked out in core: 3f2a91c0 on issue/PAY-1`. Whether the work needs it there, the agent decides.
+5. `trk show 2 --json blockers_elsewhere` gives a program the number, the commits, the newest one and its branch. `trk tui` shows the same words beside the issue.
 
-**Cost.** One Git process if there is a finished blocker, which looks only at commits that this checkout does not have. Only if it finds some, a second one asks whether others here name the issue. Without a finished blocker there is none. [Backlog.md](https://github.com/MrLesk/Backlog.md), which keeps its files in the branch, made us aware of this case.
+**Cost.** One Git process if there is a finished blocker, which looks only at commits that this checkout does not have. Only if it finds some, a second one asks whether others here name the issue. The same again for each further repository. Without a finished blocker there is none. [Backlog.md](https://github.com/MrLesk/Backlog.md), which keeps its files in the branch, made us aware of this case.
 
 ## The same files
 
@@ -57,7 +61,7 @@ PAY-3 (ben, In Progress) has changed the same files, not merged yet: src/cart.rs
 
 ## Release notes
 
-`trk changelog M5` writes the notes for a milestone, `trk changelog v1.2..HEAD` for the issues that a range names. The result is Markdown, or data with `--json`.
+`trk changelog M5` writes the notes for a milestone, `trk changelog v1.2..HEAD` for the issues that a range names. For a milestone, commits in every repository that shares the tracker count, a range belongs to the present one. The result is Markdown, or data with `--json`.
 
 1. Only completed issues are delivered. Each has its title, the beginning of its handover summary, its links and what it breaks. `--full` gives whole summaries.
 2. *Breaking* comes from `BREAKING CHANGE:` or a `!` in a commit that names the issue, or from a label with that word.
@@ -75,6 +79,8 @@ Linear [links commits](https://linear.app/docs/github) through an app on the Git
 | GC-02 | Commits are found from the issue and issues from a commit or range, with unknown, reverted and rebased ones told apart, in one Git process. |
 | GC-03 | Closing words change neither state nor claim nor points, and the proposal can be turned off. |
 | GC-04 | A changelog reports only completed issues with outcome, links and breaking changes, and names the others and missing evidence. |
+| GC-05 | A commit that no remote has is marked, and a handover, a release and a question to a person name such work with the repository. One Git process for each repository with a remote, none without one. |
+| GC-06 | The commits of an issue include those of its parts at any depth. |
 | FE-01 | A finished blocker whose commits are only on another branch is named with a commit and a branch, by a claim, for a program and on the screen. One that is merged, squashed, rebased, taken back or without commits is not. |
 | SF-01 | A claim and a handover name an open issue whose commits elsewhere have changed the same files, with files and branch. Merged work, closed issues, the issue itself and the tracker's own branch are not named. |
 | SF-02 | The claim and the handover succeed in all cases. Without another open issue that somebody has begun there is no additional Git process. |

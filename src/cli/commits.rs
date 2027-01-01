@@ -44,6 +44,8 @@ pub struct Commit {
     pub reverted_by: Option<String>,
     /// The repository on this computer, if several have the same tracker.
     pub repository: Option<String>,
+    /// Whether no remote has it, so that nobody can read it on another computer.
+    pub unpushed: bool,
     /// The branch on which it was found, if several were searched.
     pub branch: String,
     /// Who has written it when. A rebase leaves that as it was.
@@ -69,6 +71,8 @@ pub enum Where<'a> {
     Everywhere,
     /// What somebody has written: a commit or a range.
     Given(&'a str),
+    /// What no remote has, as far as this clone knows.
+    Unpushed,
     /// What is in this checkout, and what is only on other branches, also on those that Git has fetched. Both with files. The branch of the
     /// tracker itself is left out by name, because it can have very many commits.
     Here,
@@ -80,25 +84,30 @@ pub fn read(root: &Path, key: &str, place: &Where) -> Result<Vec<Commit>, Exit> 
     search(root, key, "[0-9]", place)
 }
 
-/// The same for an issue that can have commits in several repositories. One Git process for each of them, and the second value names those
-/// that could not be read.
+/// The same for an issue that can have commits in several repositories. One Git process for each of them, and a second one where a remote can
+/// lack some. The second value names those that could not be read.
 pub fn read_all(root: &Path, key: &str, others: &[Repository]) -> Result<(Vec<Commit>, Vec<String>), Exit> {
-    let mut found = read(root, key, &Where::Everywhere)?;
     if others.is_empty() {
+        let mut found = read(root, key, &Where::Everywhere)?;
+        mark(root, key, &mut found);
         return Ok((found, Vec::new()));
     }
-    let own = called(&storage::common_folder(root).and_then(|git| git.canonicalize().ok()).unwrap_or_else(|| root.to_owned()));
-    for commit in &mut found {
-        commit.repository = Some(own.clone());
+    let (mut found, mut unread) = (Vec::new(), Vec::new());
+    let own = own_name(root);
+    match read(root, key, &Where::Everywhere) {
+        Ok(commits) => found.extend(commits.into_iter().map(|commit| Commit { repository: Some(own.clone()), ..commit })),
+        Err(_) => unread.push(own),
     }
-    let mut unread = Vec::new();
+    mark(root, key, &mut found);
     for other in others {
         match read(&other.root, key, &Where::Everywhere) {
             // Two clones of one project have the same commits.
             Ok(commits) => {
                 let known: BTreeSet<String> = found.iter().map(|commit| commit.hash.clone()).collect();
                 let more = commits.into_iter().filter(|commit| !known.contains(&commit.hash));
-                found.extend(more.map(|commit| Commit { repository: Some(other.name.clone()), ..commit }));
+                let mut more: Vec<_> = more.map(|commit| Commit { repository: Some(other.name.clone()), ..commit }).collect();
+                mark(&other.root, key, &mut more);
+                found.extend(more);
             }
             Err(_) => unread.push(other.name.clone()),
         }
@@ -106,6 +115,45 @@ pub fn read_all(root: &Path, key: &str, others: &[Repository]) -> Result<(Vec<Co
     // Newest first, as in one repository.
     found.sort_by_key(|commit| std::cmp::Reverse(commit.at()));
     Ok((found, unread))
+}
+
+fn own_name(root: &Path) -> String {
+    called(&storage::common_folder(root).and_then(|git| git.canonicalize().ok()).unwrap_or_else(|| root.to_owned()))
+}
+
+/// A repository without a remote keeps everything to itself, and a remark about each commit there would say nothing.
+fn has_remote(root: &Path) -> bool {
+    let config = storage::common_folder(root).and_then(|git| std::fs::read_to_string(git.join("config")).ok());
+    config.is_some_and(|text| text.contains("[remote \""))
+}
+
+fn mark(root: &Path, key: &str, commits: &mut [Commit]) {
+    if commits.is_empty() || !has_remote(root) {
+        return;
+    }
+    let local: BTreeSet<String> = read(root, key, &Where::Unpushed).unwrap_or_default().into_iter().map(|commit| commit.hash).collect();
+    for commit in commits {
+        commit.unpushed = local.contains(&commit.hash);
+    }
+}
+
+/// Which work on these issues nobody can read on another computer. One Git process for each repository with a remote.
+pub(super) fn unpushed(s: &Session, numbers: impl Iterator<Item = u64>) -> String {
+    let list = numbers.map(|number| number.to_string()).collect::<Vec<_>>().join("|");
+    let others = s.repositories();
+    let places = std::iter::once((own_name(&s.project.root), s.project.root.clone())).chain(others.iter().map(|one| (one.name.clone(), one.root.clone())));
+    let (mut known, mut found) = (BTreeSet::new(), Vec::new());
+    for (name, root) in places.filter(|(_, root)| has_remote(root)) {
+        let mut local = search(&root, &s.entry.key, &format!("({list})([^0-9]|$)"), &Where::Unpushed).unwrap_or_default();
+        // Another clone can have pushed or hold the same commit.
+        local.retain(|commit| commit.reverted_by.is_none() && known.insert(commit.hash.clone()));
+        if let Some(newest) = local.first() {
+            let commits = if local.len() == 1 { "1 commit".into() } else { format!("{} commits", local.len()) };
+            let place = if others.is_empty() { String::new() } else { format!(" in {name}") };
+            found.push(format!("{commits}{place} ({} on {})", newest.short(), newest.branch));
+        }
+    }
+    if found.is_empty() { String::new() } else { format!("not pushed yet: {}\n", found.join(", ")) }
 }
 
 /// `numbers` is a regular expression for what follows the key. It only spares Git and this program work.
@@ -121,6 +169,7 @@ fn search(root: &Path, key: &str, numbers: &str, place: &Where) -> Result<Vec<Co
             git.arg("--name-only").arg(format!("--exclude={own}")).arg("--branches").arg(format!("--exclude=*/{own}")).args(["--remotes", "--not", "HEAD"])
         }
         Where::Everywhere => git.args(["--branches", "HEAD"]),
+        Where::Unpushed => git.args(["--branches", "HEAD", "--not", "--remotes"]),
         Where::Given(range) if range.contains("..") => git.args(["--end-of-options", range]),
         Where::Given(one) => git.args(["--no-walk", "--end-of-options", one]),
     };
@@ -168,6 +217,7 @@ fn understand(log: &str, key: &str) -> Vec<Commit> {
             breaking: breaking(message),
             reverted_by: undone,
             repository: None,
+            unpushed: false,
             branch: branch.trim_start_matches("refs/heads/").trim_start_matches("refs/remotes/").into(),
             author: author.into(),
             files: files.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect(),
@@ -185,10 +235,18 @@ pub struct Elsewhere {
 }
 
 impl Elsewhere {
+    fn several(&self) -> String {
+        if self.count == 1 { "its commit is".into() } else { format!("{} of its commits are", self.count) }
+    }
+
     /// What stands behind "PAY-1 is Done, but", in a command as on a screen.
     pub fn words(&self) -> String {
-        let several = if self.count == 1 { "its commit is".into() } else { format!("{} of its commits are", self.count) };
-        format!("{several} not in this branch: {} on {}. Merge that first, or start from there", self.commit, self.branch)
+        format!("{} not in this branch: {} on {}. Merge that first, or start from there", self.several(), self.commit, self.branch)
+    }
+
+    /// The same about another repository. Whether this work needs it there, only the agent knows.
+    fn words_in(&self, repository: &str) -> String {
+        format!("{} not in the branch checked out in {repository}: {} on {}", self.several(), self.commit, self.branch)
     }
 
     pub(super) fn json(&self, number: u64) -> Value {
@@ -309,13 +367,25 @@ pub(super) fn before(s: &Session, issues: &[&Issue]) -> Result<String, Exit> {
             out += &format!("{} is {}, but {}\n", tracker.name(*number), tracker.state_name(&issue.state), one.words());
         }
     }
+    let others = if finished.is_empty() { Vec::new() } else { s.repositories() };
+    for other in &others {
+        let found = Beside::of(&other.root, &s.entry, BTreeSet::new()).elsewhere(Some(&finished));
+        // Another clone of this project says nothing that this one does not know better.
+        let known = have(&s.project.root, found.values().map(|one| one.commit.as_str()));
+        for ((number, one), _) in found.iter().zip(known).filter(|(_, known)| !known) {
+            if let Some(issue) = s.known(*number)? {
+                out += &format!("{} is {}, but {}\n", tracker.name(*number), tracker.state_name(&issue.state), one.words_in(&other.name));
+            }
+        }
+    }
     Ok(out + &same(s, &tracker, &beside, issues)?)
 }
 
 /// What an agent should know when it hands these issues over. Nothing here can make that fail, because it is stored already.
 pub(super) fn after(s: &Session, issues: &[&Issue]) -> String {
     let beside = Beside::of(&s.project.root, &s.entry, issues.iter().map(|issue| issue.number).collect());
-    s.tracker().and_then(|tracker| same(s, &tracker, &beside, issues)).unwrap_or_default()
+    let same = s.tracker().and_then(|tracker| same(s, &tracker, &beside, issues)).unwrap_or_default();
+    same + &unpushed(s, issues.iter().map(|issue| issue.number))
 }
 
 fn same(s: &Session, tracker: &Tracker, beside: &Beside, issues: &[&Issue]) -> Result<String, Exit> {
@@ -413,18 +483,24 @@ impl Commits {
         let mut s = Session::open()?;
         let key = s.entry.key.clone();
         let wanted = issue_of(&self.of, &key);
-        // A commit or a range means this repository, and an issue can have commits in others too.
-        let others = if wanted.is_some() { s.repositories() } else { Vec::new() };
+        // A range means this repository, and an issue can have commits in others too.
+        let others = if self.of.contains("..") { Vec::new() } else { s.repositories() };
         let (mut commits, unread) = match wanted {
             Some(_) => read_all(&s.project.root, &key, &others)?,
-            None => (read(&s.project.root, &key, &Where::Given(&self.of))?, Vec::new()),
+            None => (given(&s.project.root, &key, &self.of, &others)?, Vec::new()),
         };
-        if let Some(number) = wanted {
-            commits.retain(|commit| commit.issues.contains_key(&number));
-        }
         let age = s.refresh(READ)?;
         let tracker = s.tracker()?;
-        let numbers: BTreeSet<u64> = wanted.into_iter().chain(commits.iter().filter(|_| wanted.is_none()).flat_map(|c| c.issues.keys().copied())).collect();
+        let family = wanted.map_or_else(|| Ok(Vec::new()), |number| family(&s, number))?;
+        if wanted.is_some() {
+            commits.retain(|commit| family.iter().any(|number| commit.issues.contains_key(number)));
+        }
+        let named: BTreeSet<u64> = commits.iter().flat_map(|commit| commit.issues.keys().copied()).collect();
+        let numbers: Vec<u64> = match wanted {
+            // The issue itself always, and of its parts those that have something to show.
+            Some(wanted) => family.iter().copied().filter(|number| *number == wanted || named.contains(number)).collect(),
+            None => named.into_iter().collect(),
+        };
         let mut issues = BTreeMap::new();
         for number in &numbers {
             issues.insert(*number, s.known(*number)?);
@@ -441,23 +517,29 @@ impl Commits {
                 if let Some(repository) = &c.repository {
                     row["repository"] = json!(repository);
                 }
+                if c.unpushed {
+                    row["unpushed"] = json!(true);
+                }
                 row
             };
             return Ok(json!(commits.iter().map(row).collect::<Vec<_>>()).to_string());
         }
         let proposes = s.project.option("closing_words") != Some(Value::Bool(false));
         let mut out = age;
-        for (number, issue) in &issues {
-            out += &about(&tracker, *number, issue.as_ref(), &commits, proposes);
+        for number in &numbers {
+            out += &about(&tracker, *number, issues[number].as_ref(), &commits, proposes);
         }
         if commits.is_empty() {
             out += &match wanted {
-                Some(number) if others.is_empty() => format!("no commit in this repository names {}\n", tracker.name(number)),
-                Some(number) => format!("no commit names {}\n", tracker.name(number)),
+                Some(number) => {
+                    let place = if others.is_empty() { " in this repository" } else { "" };
+                    let parts = if family.len() > 1 { " or a part of it" } else { "" };
+                    format!("no commit{place} names {}{parts}\n", tracker.name(number))
+                }
                 None => format!("no commit names an issue of {key}\n"),
             };
         }
-        if !others.is_empty() {
+        if wanted.is_some() && !others.is_empty() {
             let searched: Vec<_> = others.iter().map(|other| other.name.as_str()).filter(|name| !unread.iter().any(|one| one == name)).collect();
             out += &format!("searched here and in {}\n", searched.join(", "));
         }
@@ -466,6 +548,34 @@ impl Commits {
         }
         Ok(out)
     }
+}
+
+/// An issue, its parts and their parts.
+fn family(s: &Session, number: u64) -> Result<Vec<u64>, Exit> {
+    let (mut found, mut at) = (vec![number], 0);
+    while let Some(parent) = found.get(at).copied() {
+        for part in s.children(parent)? {
+            if !found.contains(&part.number) {
+                found.push(part.number);
+            }
+        }
+        at += 1;
+    }
+    Ok(found)
+}
+
+/// What somebody has written. A hash can belong to any of the repositories, and a name such as HEAD is meant here.
+fn given(root: &Path, key: &str, words: &str, others: &[Repository]) -> Result<Vec<Commit>, Exit> {
+    let here = read(root, key, &Where::Given(words));
+    if here.is_ok() || words.len() < 7 || !words.chars().all(|c| c.is_ascii_hexdigit()) {
+        return here;
+    }
+    for other in others {
+        if let Ok(commits) = read(&other.root, key, &Where::Given(words)) {
+            return Ok(commits.into_iter().map(|commit| Commit { repository: Some(other.name.clone()), ..commit }).collect());
+        }
+    }
+    here
 }
 
 /// The issue and the commits that name it, and what is left to do if one of them closes it.
@@ -486,7 +596,8 @@ fn about(tracker: &Tracker, number: u64, issue: Option<&Issue>, commits: &[Commi
             None => "names".into(),
         };
         let place = commit.repository.as_ref().map(|name| format!("{name} ")).unwrap_or_default();
-        out += &format!("  {} {} {place}{word} {}\n", commit.short(), commit.day, commit.subject);
+        let local = if commit.unpushed { " (not pushed)" } else { "" };
+        out += &format!("  {} {} {place}{word} {}{local}\n", commit.short(), commit.day, commit.subject);
     }
     if let (Some(issue), Some(commit), true) = (issue.filter(|i| i.is_open()), closed_by, proposes) {
         out += &match issue.state.as_str() {

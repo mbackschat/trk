@@ -218,7 +218,7 @@ fn is_06_a_session_takes_over_from_a_dead_one_in_one_step() {
     session(&anna, "old", &["next"]);
     session(&anna, "old", &["note", "1", "half done", "--plan", "one", "--plan", "two", "--tick", "1", "--next", "do two"]);
     let (_, seen) = session(&anna, "new", &["show", "1"]);
-    assert!(seen.ends_with("claimed by another session in this clone. If it has ended: trk next PAY-1 --take-over\n"), "{seen}");
+    assert!(seen.ends_with("claimed by another session on this computer. If it has ended: trk next PAY-1 --take-over\n"), "{seen}");
     assert!(!session(&anna, "old", &["show", "1"]).1.contains("another session"));
     let (code, refused) = session(&anna, "new", &["finish", "1", "done"]);
     assert!(code == 1 && refused.contains("trk next PAY-1 --take-over"), "{refused}");

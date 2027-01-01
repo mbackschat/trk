@@ -30,7 +30,12 @@ impl Issue {
     /// What was said at the last handover of this issue.
     fn outcome(&self) -> Option<&str> {
         let handed = |at| self.runs.iter().any(|run| run.ended == Some(at) && run.end == Some(crate::rules::End::Finished));
-        self.comments.iter().rfind(|c| c.is_part_handover() || handed(c.at)).map(|c| c.text.as_str())
+        let last = self.comments.iter().rposition(|c| c.is_part_handover() || handed(c.at))?;
+        // Whoever accepts it in the same second says something too, and that comes after the summary.
+        let at = self.comments[last].at;
+        let marked = |c: &&crate::rules::Comment| c.at == at && c.is_part_handover();
+        let said = self.comments.iter().find(marked).or_else(|| self.comments.iter().find(|c| c.at == at && !c.is_progress()));
+        said.or(self.comments.get(last)).map(|c| c.text.as_str())
     }
 }
 
@@ -46,11 +51,11 @@ impl Changelog {
         let age = s.refresh(READ)?;
         let (tracker, all) = (s.tracker()?, s.copy_all()?);
         let ranged = self.of.contains("..");
-        let place = if ranged { Where::Given(&self.of) } else { Where::Everywhere };
         // A project without Git can have milestones too.
-        let commits = match commits::read(&s.project.root, &key, &place) {
-            Err(problem) if ranged => return Err(problem),
-            found => found.unwrap_or_default(),
+        let commits = if ranged {
+            commits::read(&s.project.root, &key, &Where::Given(&self.of))?
+        } else {
+            commits::read_all(&s.project.root, &key, &s.repositories()).map(|(found, _)| found).unwrap_or_default()
         };
         let mut naming: BTreeMap<u64, Vec<&Commit>> = BTreeMap::new();
         for commit in commits.iter().filter(|c| c.reverted_by.is_none()) {

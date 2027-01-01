@@ -439,6 +439,10 @@ impl super::Comment {
         self.other.get(Self::HANDOVER).is_some_and(Value::is_string)
     }
 
+    pub(crate) fn is_progress(&self) -> bool {
+        self.other.contains_key(Self::PROGRESS)
+    }
+
     fn is_handover(&self, run: &RunRef) -> bool {
         self.other.get(Self::HANDOVER).and_then(Value::as_str) == Some(&run.id)
     }

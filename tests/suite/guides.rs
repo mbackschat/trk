@@ -92,7 +92,7 @@ fn cl_36_bu_38_help_and_manual_point_to_direct_recipes() {
         assert!(text.contains(pointer) && text.len() <= limit, "{text}");
         assert!(page.replace("\\-", "-").contains(pointer), "{pointer}");
     }
-    for (args, limit) in [(["next", "--help"], 630), (["finish", "--help"], 550)] {
+    for (args, limit) in [(["next", "--help"], 700), (["finish", "--help"], 550)] {
         assert!(desk.ok(&args).len() <= limit);
     }
 }

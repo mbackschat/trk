@@ -327,6 +327,7 @@ impl Source for Commands {
                     subject: commit.subject.clone(),
                     reverted_by: commit.reverted_by.clone(),
                     repository: commit.repository.clone(),
+                    unpushed: commit.unpushed,
                 };
                 found.commits.entry(*number).or_default().push(one);
             }
