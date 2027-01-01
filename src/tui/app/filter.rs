@@ -1,8 +1,11 @@
 //! Choosing what to show instead of typing it. It only edits the words of the search, so that both ways are one thing and the bar always says what holds.
 use super::{App, Effect, Shown};
-use crate::tui::{
-    complete,
-    decide::{Check, Choice, Dialog, Means, Pick, Ticks},
+use crate::{
+    rules::{self, Issue},
+    tui::{
+        complete,
+        decide::{Check, Choice, Dialog, Means, Pick, Ticks},
+    },
 };
 
 /// What issues can be chosen by.
@@ -14,10 +17,12 @@ pub enum Field {
     Milestone,
     Assignee,
     Sprint,
+    /// Chooses nothing, but stands in the same words and ends with them.
+    Sort,
 }
 
 impl Field {
-    const ALL: [Self; 6] = [Self::State, Self::Label, Self::Priority, Self::Milestone, Self::Assignee, Self::Sprint];
+    const ALL: [Self; 7] = [Self::State, Self::Label, Self::Priority, Self::Milestone, Self::Assignee, Self::Sprint, Self::Sort];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -27,6 +32,7 @@ impl Field {
             Self::Milestone => "Milestone",
             Self::Assignee => "Assignee",
             Self::Sprint => "Sprint",
+            Self::Sort => "Sort",
         }
     }
 
@@ -40,6 +46,7 @@ impl Field {
             Self::Milestone => &["--milestone"],
             Self::Assignee => &["--assignee"],
             Self::Sprint => &["--sprint"],
+            Self::Sort => &["--sort"],
         }
     }
 
@@ -52,7 +59,7 @@ impl Field {
     fn known(self, shown: &Shown) -> Vec<String> {
         let tracker = &shown.tracker;
         let is_used = match self {
-            Self::State | Self::Priority => true,
+            Self::State | Self::Priority | Self::Sort => true,
             Self::Label => !tracker.labels.is_empty(),
             Self::Milestone => !tracker.milestones.is_empty(),
             Self::Assignee => !tracker.members.is_empty(),
@@ -62,11 +69,50 @@ impl Field {
         values.filter(|_| is_used).unwrap_or_default()
     }
 
+    /// How many issues have this value: of all for the state, and of the open ones for everything else. None where a number would say nothing.
+    fn count(self, shown: &Shown, value: &str) -> Option<usize> {
+        let (tracker, none) = (&shown.tracker, value == "none");
+        let open = |fits: &dyn Fn(&Issue) -> bool| {
+            Some(shown.work.sections.iter().flat_map(|section| &section.rows).filter(|row| row.issue.is_open() && fits(&row.issue)).count())
+        };
+        match self {
+            Self::State => {
+                let states = rules::states_named(tracker, value).ok()?;
+                Some(shown.issues.iter().filter(|issue| states.contains(&issue.state)).count())
+            }
+            Self::Label => open(&|issue| tracker.label_names(&issue.labels).contains(value)),
+            Self::Priority => {
+                let place = if none { 0 } else { rules::PRIORITIES.iter().position(|name| same(name, value))? };
+                open(&|issue| usize::from(issue.priority) == place)
+            }
+            Self::Milestone => {
+                let number = tracker.milestones.iter().find(|one| one.name() == value).map(|one| one.number);
+                (none || number.is_some()).then(|| open(&|issue| issue.milestone == number))?
+            }
+            Self::Assignee => {
+                let name = if value == "me" { &shown.member } else { value };
+                open(&|issue| issue.assignee.as_deref().map_or(none, |one| one.eq_ignore_ascii_case(name)))
+            }
+            Self::Sprint => {
+                let number = if none { None } else { Some(tracker.find_sprint(value, shown.now).ok()?.number) };
+                open(&|issue| tracker.sprint_of(issue, shown.now).map(|sprint| sprint.number) == number)
+            }
+            Self::Sort => None,
+        }
+    }
+
+    /// A value in the menu, with how many it would show.
+    fn offer(self, shown: &Shown, value: &str) -> String {
+        let words = self.words(shown, value);
+        self.count(shown, value).map_or(words.clone(), |count| format!("{words} · {count}"))
+    }
+
     /// How a value is shown to people, who do not know a milestone by its number.
     fn words(self, shown: &Shown, value: &str) -> String {
         match self {
             _ if value == "none" => "none".into(),
             Self::State if value == "open" || value == "closed" => format!("all that are {value}"),
+            Self::Sort => complete::SORTS.iter().find(|(by, _)| *by == value).map_or(value, |(_, words)| words).into(),
             Self::Milestone => {
                 let found = shown.tracker.milestones.iter().find(|one| one.name() == value);
                 found.map_or_else(|| value.to_owned(), |one| format!("{value}  {}", one.title))
@@ -106,12 +152,15 @@ impl App {
         let holds = |value: &String| now.iter().any(|one| same(one, value));
         self.dialog = Some(if field.takes_several() {
             let mut checks: Vec<Check> =
-                known.iter().map(|value| Check { words: field.words(shown, value), key: value.clone(), now: Some(holds(value)), touched: false }).collect();
+                known.iter().map(|value| Check { words: field.offer(shown, value), key: value.clone(), now: Some(holds(value)), touched: false }).collect();
             checks.sort_by_key(|check| check.now == Some(false));
             Dialog::Check { what: Ticks::Shown(field), checks, narrow: tui_input::Input::default(), row: 0 }
         } else {
-            let all = (!now.is_empty()).then(|| Choice { words: "any, so this is not looked at".into(), means: Means::Value(field, None) });
-            let one = |value: &String| Choice { words: field.words(shown, value), means: Means::Value(field, Some(value.clone())) };
+            let all = (!now.is_empty()).then(|| Choice {
+                words: if field == Field::Sort { "as each tab has it" } else { "any, so this is not looked at" }.into(),
+                means: Means::Value(field, None),
+            });
+            let one = |value: &String| Choice { words: field.offer(shown, value), means: Means::Value(field, Some(value.clone())) };
             Dialog::choose(Pick::Value(field), all.into_iter().chain(known.iter().map(one)).collect())
         });
         Vec::new()

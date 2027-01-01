@@ -64,10 +64,11 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | You want to | Do this |
 | --- | --- |
 | Say something about an issue | `r`. Without an open question your text becomes a comment and changes nothing else. |
-| Find an issue | `/` and a word of it. The numbers in the tabs say where it is, and an empty list names the tabs that have it. `Esc` shows everything again, and the issue stays chosen. |
+| Find an issue | `/` and a word of it. The list follows while you type, and `Enter` goes back to it. The numbers in the tabs say where it is, and an empty list names the tabs that have it. `Esc` shows everything again, and the issue stays chosen. |
 | Give a milestone to what has none | `4`, `Space` on each issue below `No milestone`, then `m`. `Space` goes on to the next row by itself. |
 | See how urgent and how far everything is | `3`. An exclamation mark, an arrow up and an arrow down beside the number are urgent, high and low. On the right stand labels, progress, the date and what an issue waits for, as far as your window has room. `next up` is what an agent gets next. |
 | Look at what is done | `3` and `End`. The last 7 days are at the end of the list, and `Enter` on the row below them lists everything that was closed. Or `/` and `--state closed`. |
+| See what is due first, or what is new | `f`, `sort`, `Enter`, and then the order. It holds in every tab except 5 until `Esc`. |
 | Plan in peace | `H` holds everything until `S` |
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. You can search in between: what is selected stays selected. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |

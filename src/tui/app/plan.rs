@@ -227,6 +227,11 @@ impl App {
         if let Some(Dialog::Check { what: Ticks::Shown(_), .. } | Dialog::Choose { what: Pick::Value(_), .. }) = self.dialog {
             return self.fields();
         }
+        if matches!(self.dialog, Some(Dialog::Write { what: What::Filter, .. })) {
+            let (filter, chosen) = std::mem::take(&mut self.before);
+            self.chosen = chosen;
+            return self.narrow(filter);
+        }
         let kept = self.keep();
         self.dialog = None;
         kept.into_iter().collect()
@@ -337,7 +342,7 @@ impl App {
             let cursor = now.chars().count();
             *input = Input::new(now + after).with_cursor(cursor);
             self.message = Some(offers.join("  ")).filter(|offers| !offers.is_empty());
-            return Vec::new();
+            return self.follow();
         }
         let Some(step) = STEPS.iter().position(|step| step == what) else { return Vec::new() };
         // As with Enter: the other steps say nothing without it.

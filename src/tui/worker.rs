@@ -95,10 +95,13 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                 Ask::Load { anew: false, filter: shown.clone() }
             }
         };
-        // Whoever holds an arrow key down wants to see only the last issue, and whoever types only what is like the whole title.
+        // Whoever holds an arrow key down wants to see only the last issue, and whoever types only what is like the whole title, or fits the whole search.
         let mut after = None;
-        while matches!(ask, Ask::Issue(_) | Ask::Alike(_)) {
+        while matches!(ask, Ask::Issue(_) | Ask::Alike(_) | Ask::Load { .. }) {
             match asked.try_recv() {
+                Ok(Ask::Load { anew, filter }) if matches!(ask, Ask::Load { .. }) => {
+                    ask = Ask::Load { anew: anew || matches!(ask, Ask::Load { anew: true, .. }), filter };
+                }
                 Ok(next) if std::mem::discriminant(&next) == std::mem::discriminant(&ask) => ask = next,
                 Ok(next) => {
                     after = Some(next);

@@ -15,7 +15,7 @@ mod worker;
 
 pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
-pub use complete::{complete, values, with};
+pub use complete::{SORTS, complete, values, with};
 use crossterm::{
     cursor,
     event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},

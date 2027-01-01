@@ -2318,6 +2318,7 @@ pub(super) fn choosing(s: &Session, tracker: &Tracker) -> std::collections::BTre
                 "milestone" => names(&["none"], &mut tracker.milestones.iter().filter(|one| one.is_listed()).map(rules::Milestone::name)),
                 "project" => names(&["none"], &mut tracker.projects().map(|project| project.name.clone())),
                 "sprint" => names(&["current", "next", "previous", "none"], &mut tracker.sprints().iter().map(rules::Sprint::name)),
+                "sort" => crate::tui::SORTS.iter().map(|(by, _)| (*by).to_owned()).collect(),
                 "has" | "no" => filter::HAS.iter().map(|what| (*what).to_owned()).collect(),
                 _ => listed,
             };
@@ -2328,8 +2329,9 @@ pub(super) fn choosing(s: &Session, tracker: &Tracker) -> std::collections::BTre
     known
 }
 
-/// What `trk ls` with these words would list, and how many in Backlog it leaves out, for a screen that shows it in its own form.
-pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<(std::collections::BTreeSet<u64>, usize), Exit> {
+/// What `trk ls` with these words would list, for a screen that shows it in its own form, and whether they ask for an order. What fits in Backlog
+/// belongs to it, because such a screen has it in sight and would hide it without a word.
+pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<(Vec<u64>, bool), Exit> {
     let words = std::iter::once("ls".to_owned()).chain(super::views::split(words)?).collect();
     let args = super::parsed_list(&super::views::expand(words)?)?;
     let form = args.json.is_some() || args.brief || args.markdown || args.tree || args.steps || args.together || args.like.is_some();
@@ -2339,8 +2341,9 @@ pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<(std
     let labels = args.labels.scope(&if args.ready { args.filter.without_labels() } else { Vec::new() }, None, None)?;
     let (issues, hidden) = select(s, tracker, &args, &labels)?;
     let conditions = Conditions::of(s, tracker, &args)?;
-    let chosen = issues.iter().filter(|issue| conditions.fits(issue)).map(|issue| issue.number).collect();
-    Ok((chosen, hidden.iter().filter(|issue| conditions.fits(issue)).count()))
+    let mut found: Vec<Issue> = issues.into_iter().chain(hidden).filter(|issue| conditions.fits(issue)).collect();
+    args.window.sort(tracker, &mut found);
+    Ok((found.iter().map(|issue| issue.number).collect(), args.window.sorted()))
 }
 
 /// How many issues a view of the project has now, as `trk ls --view NAME --count` says it.

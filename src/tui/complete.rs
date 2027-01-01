@@ -4,6 +4,16 @@ use std::collections::BTreeMap;
 /// The options that choose issues, with the values that are known for each. None takes no value, and an empty list has values that nobody can list.
 pub type Known = BTreeMap<String, Option<Vec<String>>>;
 
+/// What people sort by most, as `--sort` takes it, and how a screen says it.
+pub const SORTS: [(&str, &str); 6] = [
+    ("created:desc", "newest first"),
+    ("updated:desc", "last changed first"),
+    ("due", "due first"),
+    ("priority", "most urgent first"),
+    ("title", "by title"),
+    ("closed:desc", "last closed first"),
+];
+
 /// The text before the cursor as it is now, and what could follow if that is more than one.
 pub fn complete(before: &str, known: &Known) -> (String, Vec<String>) {
     let (mut start, mut quote, mut last, mut words) = (0, None, ' ', Vec::new());

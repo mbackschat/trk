@@ -830,6 +830,8 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
         fits: Page { sections: Vec::new() },
         found: None,
+        rank: BTreeMap::new(),
+        member: "anna".into(),
         wrong: None,
         loose: desk.loose().unwrap(),
         today: None,
@@ -837,7 +839,10 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         remark: String::new(),
         tracker: desk.tracker.clone(),
         collected,
-        issues: desk.all().map(|issue| trk::tui::Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
+        issues: desk
+            .all()
+            .map(|issue| trk::tui::Known { number: issue.number, title: issue.title.clone(), open: issue.is_open(), state: issue.state.clone() })
+            .collect(),
         drafts: BTreeMap::new(),
         filter: String::new(),
         options: BTreeMap::new(),
@@ -1963,8 +1968,12 @@ fn ui_25_the_search_is_visible_from_the_start() {
         screen.press("3");
         screen.shows("Backlog · 1");
         screen.press("/exp");
-        let typing = screen.until("the words", |text| text.lines().any(|line| line.trim_end() == " Search: exp") && text.contains("Enter search"));
+        let typing = screen.until("the words", |text| {
+            text.lines().any(|line| line.starts_with(" Search: exp ") && line.trim_end().ends_with("2 of 3")) && text.contains("Enter search")
+        });
         assert!(typing.matches("exp").count() == 1 && !typing.contains("new line"), "{typing}");
+        // The list has followed already.
+        assert!(typing.contains("PAY-1") && typing.contains("PAY-2") && !typing.contains("PAY-3"), "{typing}");
         screen.press("\u{1b}");
         screen.shows("Search: press /");
         screen.press("/export\r");
@@ -3045,11 +3054,12 @@ fn ui_34_the_next_issue_is_marked_and_a_selection_outlives_a_search() {
     let marked = text.lines().find(|line| line.contains("next up")).unwrap().to_owned();
     assert!(marked.contains("PAY-2") && text.matches("next up").count() == 1, "{text}");
     screen.press("/export\r");
-    screen.shows("1 of 3");
+    screen.shows("1 of 3 · Esc shows all");
     screen.press(" ");
     screen.shows("1 selected");
     screen.press("/cart\r");
-    screen.until("one more to select", |text| text.contains("1 selected, 1 of them not in sight") && text.contains("> PAY-3"));
+    screen
+        .until("one more to select", |text| text.contains("1 selected, 1 of them not in sight") && text.contains("> PAY-3") && text.contains("Esc shows all"));
     screen.press(" ");
     screen.shows("2 selected, 1 of them not in sight");
     // Esc ends the search first, as its line says.
@@ -3062,4 +3072,61 @@ fn ui_34_the_next_issue_is_marked_and_a_selection_outlives_a_search() {
     screen.press("Sq");
     assert!(screen.ends().success());
     assert!(claude.ok(&["next"]).contains("PAY-1"), "the one that is urgent now");
+}
+
+/// UI-35: Results came only after Enter, no list could be sorted, and a filter hid Backlog without a word (TRK-300).
+#[test]
+fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for (title, more) in [
+        ("Round cents", &["--state", "todo", "--priority", "high", "--due", "2031-05-01"][..]),
+        ("Export rows", &["--state", "todo", "--due", "2030-01-01"]),
+        ("Keep the cart", &["--state", "todo"]),
+        ("Another day", &["--state", "backlog", "--priority", "high"]),
+    ] {
+        anna.ok(&[&["new", title], more].concat());
+    }
+    let order = |text: &str| -> Vec<u32> {
+        let rows = text.lines().filter_map(|line| line.get(2..)?.strip_prefix("PAY-")?.chars().next()?.to_digit(10));
+        rows.collect()
+    };
+    for size in [(60, 15), (80, 24), (99, 40)] {
+        let mut screen = opened(&anna, size);
+        screen.press("3");
+        screen.until("the tab", |text| text.contains("[3 ") && order(text) == [1, 2, 3, 4]);
+        screen.press("jj/");
+        screen.press("ex");
+        screen.until("one while typing", |text| order(text) == [2] && text.contains("1 of 4"));
+        // An option is not wrong before it is finished.
+        screen.press("\u{7f}\u{7f}--pri");
+        let text = screen.shows("Search: --pri");
+        assert!(!text.contains("unexpected") && !text.contains("error"), "{text}");
+        screen.press("ority high");
+        screen.until("also in Backlog", |text| order(text) == [1, 4] && text.contains("2 of 4"));
+        // Whoever stops typing is where they were.
+        screen.press("\u{1b}");
+        let text = screen.until("all again", |text| order(text) == [1, 2, 3, 4] && text.contains("Search: press /"));
+        assert!(text.contains("> PAY-3"), "{text}");
+        // The menu says what each value would show.
+        screen.press("fprio\r");
+        let text = screen.shows("high · 2");
+        assert!(text.contains("none · 2") || size.1 < 24, "{text}");
+        screen.press("\u{1b}");
+        screen.shows("Show only issues by");
+        screen.press("sort\r");
+        screen.shows("newest first");
+        screen.press("title\r");
+        let text = screen.until("sorted", |text| order(text) == [2, 3, 1, 4]);
+        assert!(text.contains("--sort title") && text.contains("4 of 4"), "{text}");
+        screen.press("fsort\rdue\r");
+        screen.until("by date", |text| order(text) == [2, 1, 3, 4] && text.contains("--sort due"));
+        // What agents take has an order of its own.
+        screen.press("5");
+        screen.until("their order", |text| order(text) == [1, 2, 3] && text.contains("the order in which agents"));
+        screen.press("3\u{1b}");
+        screen.until("as it was", |text| order(text) == [1, 2, 3, 4] && text.contains("Search: press /"));
+        screen.press("q");
+        assert!(screen.ends().success());
+    }
 }

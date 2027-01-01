@@ -100,6 +100,10 @@ pub struct Shown {
     pub fits: Page,
     /// What each tab shows of that while a search is active. Empty until it has been read.
     pub found: Option<Box<Found>>,
+    /// The place of each issue if the search asks for an order, and otherwise nothing.
+    pub rank: BTreeMap<u64, usize>,
+    /// Who looks at it.
+    pub member: String,
     /// Why nothing could be searched with it.
     pub wrong: Option<String>,
     /// What can be written there.
@@ -165,7 +169,13 @@ impl Shown {
     fn sift(&mut self, filter: &str) {
         let is_read = self.filter == filter;
         let numbers: BTreeSet<u64> = self.fits.sections.iter().filter(|_| is_read).flat_map(|section| &section.rows).map(|row| row.issue.number).collect();
-        let some = |rows: &[Row]| rows.iter().filter(|row| numbers.contains(&row.issue.number)).cloned().collect::<Vec<_>>();
+        let fitting = |rows: &[Row]| rows.iter().filter(|row| numbers.contains(&row.issue.number)).cloned().collect::<Vec<_>>();
+        // Within its section, which says what belongs together.
+        let some = |rows: &[Row]| {
+            let mut rows = fitting(rows);
+            rows.sort_by_key(|row| self.rank.get(&row.issue.number));
+            rows
+        };
         let part = |page: &Page| {
             let sections = page.sections.iter().map(|section| Section { by: section.by.clone(), rows: some(&section.rows) });
             Page { sections: sections.filter(|section| !section.rows.is_empty()).collect() }
@@ -177,7 +187,16 @@ impl Shown {
                 claims: part(&self.claims),
                 // Here also closed issues can be found.
                 work: part(&self.fits),
-                order: part(&self.order),
+                // That tab is about the order in which agents take the work, so no other one is put over it.
+                order: Page {
+                    sections: self
+                        .order
+                        .sections
+                        .iter()
+                        .map(|section| Section { by: section.by.clone(), rows: fitting(&section.rows) })
+                        .filter(|section| !section.rows.is_empty())
+                        .collect(),
+                },
                 sprints: part(&self.sprints),
                 milestones: milestones.filter(|progress| !progress.open.is_empty()).collect(),
                 loose: some(&self.loose),
@@ -232,6 +251,7 @@ pub struct Known {
     pub number: u64,
     pub title: String,
     pub open: bool,
+    pub state: String,
 }
 
 pub enum Message {
@@ -384,6 +404,8 @@ pub struct App {
     pub selected: BTreeSet<u64>,
     /// The present search, as words or options of `trk ls`. It narrows all tabs until Esc.
     pub filter: String,
+    /// What was searched and chosen before somebody began to type, for when they stop.
+    before: (String, [Option<(Item, usize)>; View::TABS.len()]),
     /// Similar issues, and for which title.
     pub alike: (String, Vec<u64>),
     /// Something is being stored that was not collected first, and about which issue.
@@ -452,6 +474,7 @@ impl Default for App {
             restored: false,
             selected: BTreeSet::new(),
             filter: String::new(),
+            before: Default::default(),
             alike: (String::new(), Vec::new()),
             running: None,
             storing: VecDeque::new(),
@@ -616,7 +639,7 @@ impl App {
                         *input = Input::default();
                     }
                     decide::paste(input, &text);
-                    self.look_alike()
+                    self.follow()
                 }
                 None => Vec::new(),
             },
@@ -686,7 +709,12 @@ impl App {
                 // Whoever has asked for another list is not surprised by it.
                 let asked = self.shown.as_ref().is_some_and(|before| before.filter != shown.filter);
                 // It is corrected where it was typed. A reply to an earlier search changes nothing.
-                if let Some(why) = shown.wrong.clone().filter(|_| shown.filter == self.filter) {
+                if self.searches() {
+                    // An option is wrong until it is finished. What was found before stays until then.
+                    if let Some(old) = self.shown.as_mut().filter(|_| shown.wrong.take().is_some()) {
+                        (shown.filter, shown.fits, shown.rank) = (old.filter.clone(), old.fits.clone(), std::mem::take(&mut old.rank));
+                    }
+                } else if let Some(why) = shown.wrong.clone().filter(|_| shown.filter == self.filter) {
                     let input = Input::new(std::mem::take(&mut self.filter));
                     if self.dialog.is_none() {
                         self.dialog = Some(Dialog::Write { what: What::Filter, input, wrong: Some(why) });
@@ -805,7 +833,7 @@ impl App {
                     *input = Input::default();
                 }
                 decide::write(input, key);
-                self.look_alike()
+                self.follow()
             }
             None => Vec::new(),
         }
@@ -891,6 +919,7 @@ impl App {
                 self.replaces = !self.filter.is_empty();
                 let input = Input::new(self.filter.clone());
                 self.dialog = Some(Dialog::Write { what: What::Filter, input, wrong: None });
+                self.before = (self.filter.clone(), self.chosen);
                 self.asked_about.clear();
             }
             Act::Left => return self.across(-1),
@@ -1160,6 +1189,23 @@ impl App {
     }
 
     /// Shows in every tab only what these words and options of `trk ls` choose.
+    /// Whether somebody is typing a search.
+    pub fn searches(&self) -> bool {
+        matches!(self.dialog, Some(Dialog::Write { what: What::Filter, wrong: None, .. }))
+    }
+
+    /// What is typed is at work while it is typed: the lists follow a search, and a title brings similar ones.
+    pub(super) fn follow(&mut self) -> Vec<Effect> {
+        let Some(Dialog::Write { what: What::Filter, input, wrong }) = &mut self.dialog else { return self.look_alike() };
+        *wrong = None;
+        let filter = input.value().trim().to_owned();
+        if filter == self.filter {
+            return Vec::new();
+        }
+        self.filter = filter;
+        vec![self.load(false)]
+    }
+
     fn narrow(&mut self, filter: String) -> Vec<Effect> {
         if let Some(shown) = &mut self.shown {
             shown.sift(&filter);

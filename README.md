@@ -95,7 +95,7 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 - **Think again.** Nothing leaves for five seconds, and until then you can take it back. Ten decisions are one push, not ten.
 - **Live beside your agents.** What they do in this checkout appears within a second. The terminal rings when something new waits for you.
 - **Safe.** If somebody has changed the issue meanwhile, your decision is not stored over it, and you see why.
-- **Find it again.** `f` chooses what to show, by state, label, priority, milestone or person, and `/` searches for words. Both narrow every tab at once, the tabs say where something fits, and a highlighted line reminds you until `Esc`.
+- **Find it again.** `/` searches for words while you type, and `f` chooses by state, label, priority, milestone or person, and what comes first. Both narrow every tab at once, the tabs say where something fits, and a highlighted line reminds you until `Esc`.
 - **Any terminal.** It is used with the keyboard and names its commands at the bottom. It works without colors, over SSH and in a narrow window.
 
 [Practice it in ten minutes](docs/guides/screen.md#practice) with a small tracker of its own, also offline with `trk guide screen`.

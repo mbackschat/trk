@@ -185,8 +185,14 @@ fn text(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, lines: Vec<L
 fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
     let label = Span::styled(" Search: ", theme.title());
     if let (Some(input), Some(Dialog::Write { wrong, .. })) = (typed(app), &app.dialog) {
+        // The lists follow, and their number stands at the end, so that it does not move with each letter.
+        let count = app.shown.as_ref().filter(|shown| shown.found.is_some()).map(|shown| format!("  {} ", found(app, shown))).unwrap_or_default();
+        let room = width.saturating_sub(label.width() + 1 + Span::raw(count.as_str()).width());
+        let typed = field(input, app.replaces, theme, room);
+        let used = typed.iter().map(Span::width).sum::<usize>();
         let mut spans = vec![label.clone()];
-        spans.extend(field(input, app.replaces, theme, width.saturating_sub(label.width() + 1)));
+        spans.extend(typed);
+        spans.push(Span::styled(format!("{}{count}", " ".repeat((room + 1).saturating_sub(used))), theme.quiet()));
         // What can be typed stands in the free line below the keys, so that nothing moves when somebody begins (UI-25).
         let mut lines = vec![Line::from(spans)];
         if let Some(why) = wrong {
@@ -203,17 +209,21 @@ fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
         return vec![Line::from(vec![label, Span::styled(words, theme.quiet())])];
     }
     // Over the whole width, because a short list that hides something must not look complete.
-    let found = match app.shown.as_ref().filter(|shown| shown.filter == app.filter).map(|shown| shown.count(app.view)) {
-        None => "searching …".into(),
-        Some((now, all)) if now <= all && !app.shown.as_ref().is_some_and(|shown| shown.finds_closed()) => format!("{now} of {all}"),
-        // Closed ones are in no list otherwise.
-        Some((now, _)) => format!("{now} fit"),
-    };
+    let found = app.shown.as_ref().filter(|shown| shown.filter == app.filter).map_or_else(|| "searching …".into(), |shown| found(app, shown));
     let clear = keys::sign(Act::Clear);
     let after = if width < NARROW { format!(" {found} · {clear} ") } else { format!("   {found} · {clear} shows all ") };
     let words = page::fit(&page::clean(&app.filter), width.saturating_sub(label.width() + Span::raw(after.as_str()).width()));
     let used = label.width() + Span::raw(words.as_str()).width() + Span::raw(after.as_str()).width();
     vec![Line::from(vec![label, Span::raw(words), Span::raw(after), Span::raw(" ".repeat(width.saturating_sub(used)))]).style(theme.chosen())]
+}
+
+/// How much of this tab is shown.
+fn found(app: &App, shown: &Shown) -> String {
+    match shown.count(app.view) {
+        (now, all) if now <= all && !shown.finds_closed() => format!("{now} of {all}"),
+        // Closed ones are in no list otherwise.
+        (now, _) => format!("{now} fit"),
+    }
 }
 
 fn typed(app: &App) -> Option<&Input> {
@@ -597,6 +607,9 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
     let mut lines = Vec::new();
     let (up, down) = (keys::sign(Act::Raise), keys::sign(Act::Lower));
     match app.view {
+        View::Order if !shown.rank.is_empty() && shown.found.is_some() => {
+            lines.push(Line::styled(page::fit("Here it stays the order in which agents take the work", width), theme.quiet()));
+        }
         View::Order if shown.tracker.planning.placed => {
             lines.extend(page::wrap(
                 vec![Span::styled(format!("Agents take the first one that is ready. {up} and {down} move an issue"), theme.quiet())],
@@ -908,9 +921,9 @@ fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<(String, S
     lines
 }
 
-/// Where a piece of work stands, in a few words at the end of its row.
 pub const ASKED: &str = "question open";
 
+/// Where a piece of work stands, in a few words at the end of its row.
 pub fn standing(shown: &Shown, row: &Row) -> String {
     let tracker = &shown.tracker;
     if !row.issue.is_open() {

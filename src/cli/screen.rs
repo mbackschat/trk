@@ -157,7 +157,9 @@ impl Commands {
                 Ok(chosen) => (chosen, None),
                 Err(exit) => (None, Some(exit.reason)),
             };
-            let fits = |issue: &Issue| chosen.as_ref().is_some_and(|(chosen, _)| chosen.contains(&issue.number));
+            let (chosen, is_sorted) = chosen.unwrap_or_default();
+            let numbers: BTreeSet<u64> = chosen.iter().copied().collect();
+            let fits = |issue: &Issue| numbers.contains(&issue.number);
             let is_next = |issue: &Issue| desk.tracker.state(&issue.state).is_some_and(|state| state.category == rules::Category::Unstarted);
             let mut decisions = desk.decisions(&decisions::proposed(s, &desk.tracker)?)?;
             // What was refused has to be decided again, also if the issue asks for nothing any more.
@@ -184,6 +186,8 @@ impl Commands {
                 sprints: desk.issues(Issue::is_open, Split::Sprint)?,
                 fits: desk.issues(fits, Split::State)?,
                 found: None,
+                rank: chosen.iter().enumerate().filter(|_| is_sorted).map(|(place, number)| (*number, place)).collect(),
+                member: s.context.member.clone(),
                 milestones,
                 loose: desk.loose()?,
                 today,
@@ -192,7 +196,10 @@ impl Commands {
                 remark: missing.to_owned(),
                 options: issues::choosing(s, &desk.tracker),
                 tracker: desk.tracker.clone(),
-                issues: desk.all().map(|issue| Known { number: issue.number, title: issue.title.clone(), open: issue.is_open() }).collect(),
+                issues: desk
+                    .all()
+                    .map(|issue| Known { number: issue.number, title: issue.title.clone(), open: issue.is_open(), state: issue.state.clone() })
+                    .collect(),
                 collected,
                 drafts,
             })
