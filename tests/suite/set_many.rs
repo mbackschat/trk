@@ -515,7 +515,7 @@ fn cl_61_a_lost_reply_neither_hands_over_nor_claims_twice() {
     let reply = desk.ok(finish);
     assert!(reply.contains("PAY-1 Review\n") && reply.contains("\nPAY-2 In Progress anna  Export\n"), "{reply}");
     // The reply has arrived, so this is a mistake and no wish for more work.
-    assert_eq!(desk.ok(finish), "PAY-1 Review\n\nhanded over before, together with the claim of PAY-2, which is still yours: trk show PAY-2\n");
+    assert_eq!(desk.ok(finish), "PAY-1 Review\n\nhanded over before. This session holds PAY-2: trk show PAY-2\n");
     let issues: Value = serde_json::from_str(&desk.ok(&["show", "1", "3", "--json", "state,comments"])).unwrap();
     assert_eq!((issues[0]["comments"].as_array().unwrap().len(), &issues[1]["state"]), (1, &json!("Todo")));
 }
@@ -532,23 +532,59 @@ fn cl_80_a_repeated_handover_names_what_it_claimed_and_who_has_it_now() {
     let finish: &[&str] = &["finish", "1", "Done", "--next"];
     let ends = |end: &str| {
         let reply = desk.ok(finish);
-        assert!(reply.ends_with(&format!("handed over before, together with the claim of PAY-2, which {end}\n")), "{reply}");
+        assert!(reply.ends_with(&format!("handed over before. {end}\n")), "{reply}");
     };
     desk.ok(finish);
-    ends("is still yours: trk show PAY-2");
+    ends("This session holds PAY-2: trk show PAY-2");
     // A person takes it away, and somebody else goes on with it.
     let ben = world.joins(&desk, "ben", "");
     ben.ok(&["release", "2"]);
     desk.ok(&["ls", "--fresh"]);
-    ends("is now in Todo. trk next claims the next one");
+    ends("PAY-2 was claimed with it and is now in Todo. trk next claims the next one");
     ben.ok(&["set", "2", "--assignee", "ben"]);
     ben.ok(&["next", "2"]);
     desk.ok(&["ls", "--fresh"]);
-    ends("ben holds now. trk next claims the next one");
+    ends("PAY-2 was claimed with it and ben holds it now. trk next claims the next one");
     // Nothing was claimed with this one, neither then nor now.
     desk.ok(&["next", "3"]);
     desk.ok(&["finish", "3", "Done"]);
-    assert!(desk.ok(&["finish", "3", "Done", "--next"]).ends_with("handed over before, and no issue was claimed with it. trk next claims the next one\n"));
+    assert!(desk.ok(&["finish", "3", "Done", "--next"]).ends_with("handed over before, and this session holds no issue. trk next claims the next one\n"));
+
+    // In the same second the same member claims in another clone. Time and author are equal then, and it is still not ours.
+    let other = desk.at(world.root.0.join("clone"), world.root.0.join("home-clone"));
+    fs::create_dir_all(other.folder.join(".trk")).unwrap();
+    for file in ["config.toml", "local.toml"] {
+        let _ = fs::copy(desk.folder.join(".trk").join(file), other.folder.join(".trk").join(file));
+    }
+    fs::create_dir_all(other.home.join("config/trk")).unwrap();
+    let _ = fs::copy(desk.home.join("config/trk/config.toml"), other.home.join("config/trk/config.toml"));
+    desk.ok(&["new", "Total", "--state", "todo"]);
+    desk.ok(&["new", "Print", "--state", "todo"]);
+    desk.ok(&["next", "4"]);
+    desk.ok(&["finish", "4", "Done"]);
+    other.ok(&["next", "5"]);
+    desk.ok(&["ls", "--fresh"]);
+    assert!(!desk.ok(&["finish", "4", "Done", "--next"]).contains("This session holds"));
+}
+
+/// Several agents in one folder: the claim of one makes trk forget the finished claims of the others.
+#[test]
+fn cl_80_a_repeated_handover_names_the_claim_beside_other_sessions() {
+    let (_world, desk) = World::new("sqlite");
+    for title in ["Refund", "Export", "Receipt", "Total"] {
+        desk.ok(&["new", title, "--state", "todo"]);
+    }
+    let session = |name: &str, arguments: &[&str]| {
+        let output = desk.command(arguments).env("TRK_SESSION", name).output().unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    session("one", &["next", "1"]);
+    session("two", &["next", "2"]);
+    assert!(session("one", &["finish", "1", "Done", "--next"]).contains("PAY-3 In Progress"));
+    assert!(session("two", &["finish", "2", "Done", "--next"]).contains("PAY-4 In Progress"));
+    let (one, two) = (session("one", &["finish", "1", "Done", "--next"]), session("two", &["finish", "2", "Done", "--next"]));
+    assert!(one.contains("This session holds PAY-3: trk show PAY-3") && !one.contains("PAY-4"), "{one}");
+    assert!(two.contains("This session holds PAY-4: trk show PAY-4") && !two.contains("PAY-3"), "{two}");
 }
 
 /// Eleven issues that wait for a person in different ways.

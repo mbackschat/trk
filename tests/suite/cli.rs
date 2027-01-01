@@ -2467,6 +2467,12 @@ fn cl_81_a_finished_blocker_blocks_no_longer_and_several_claims_come_with_their_
     let claimed = claude.ok(&["next", "2", "3"]);
     assert!(claimed.contains("\nwas blocked by PAY-1 Done, PAY-4 Done\n") && !claimed.contains("\nblocked by"), "{claimed}");
     assert!(claimed.contains(r#"[{"id":2,"summary":"..."},{"id":3,"summary":"...","met":[1]}]"#), "{claimed}");
+    // Whoever has checked everything can send it as it is, also with points that every issue has to meet.
+    claude.at(claude.folder.clone(), claude.home.clone()).person().ok(&["points", "--add", "Tests pass"]);
+    let claimed = claude.ok(&["next", "2", "3"]);
+    let (request, _) = claimed.split_once("echo '").unwrap().1.split_once('\'').unwrap();
+    fs::write(claude.folder.join("done.json"), request).unwrap();
+    assert_eq!(claude.ok(&["finish-many", "done.json"]), "PAY-2 Review\nPAY-3 Review\n", "{request}");
 }
 
 /// Two agents in Codex recorded what a person had asked for and were refused when they wanted to start it (2027-01-01).
@@ -2494,6 +2500,11 @@ fn cl_79_an_agent_that_names_itself_is_no_person() {
         (&[("AI_AGENT", "amp")], "anna (amp)"),
         (&[("AI_AGENT", "my-tool_1.2")], "anna (my-tool)"),
         (&[("AI_AGENT", "0")], "anna"),
+        (&[("AI_AGENT", "off")], "anna"),
+        (&[("AI_AGENT", "None")], "anna"),
+        // It says that it is one, and not which.
+        (&[("AI_AGENT", "1")], "anna (agent)"),
+        (&[("AI_AGENT", "true"), ("GEMINI_CLI", "1")], "anna (gemini)"),
         (&[], "anna"),
         // Whoever sets TRK_AGENT decides, also that it is a person.
         (&[("TRK_AGENT", "aider"), ("GEMINI_CLI", "1")], "anna (aider)"),

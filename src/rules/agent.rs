@@ -929,7 +929,8 @@ pub fn finish_and_claim(
 }
 
 /// The issue that was claimed together with the handover of this run, and the claim. Both were stored with the same time by the same member,
-/// agent and machine. None if there is no such claim, or if two sessions of one member make it uncertain.
+/// agent and machine. None if there is no such claim, or if several fit. It can be one of another session in the same second, so it says only
+/// what became of an issue, and never whose it is.
 pub fn claimed_with<'a>(all: &'a [Issue], run: &RunRef) -> Option<(&'a Issue, &'a super::Run)> {
     let ended = all.iter().find(|issue| issue.number == run.issue)?.runs.iter().find(|r| r.id == run.id)?;
     let with = |r: &&super::Run| Some(r.started) == ended.ended && (&r.member, &r.agent, &r.machine) == (&ended.member, &ended.agent, &ended.machine);

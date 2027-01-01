@@ -359,11 +359,16 @@ pub fn agent() -> Option<String> {
     }
     // `AI_AGENT` is what tools without a variable of their own are asked to set, and some add their version: `my-tool_1.2`. The others are what
     // these agents set for the commands they run (docs/research/agent-sandboxes.md#how-agents-name-themselves).
-    let named = env::var("AI_AGENT").ok().map(|name| name.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').take(30).collect::<String>());
-    named.filter(|name| name.starts_with(|c: char| c.is_ascii_alphabetic()) && name != "false").or_else(|| {
-        let known = [("GEMINI_CLI", "gemini"), ("CURSOR_AGENT", "cursor"), ("OPENCODE", "opencode"), ("COPILOT_CLI", "copilot")];
-        known.iter().find(|(variable, _)| set(variable)).map(|(_, name)| (*name).into())
-    })
+    let said = env::var("AI_AGENT").unwrap_or_default().to_lowercase();
+    let is_agent = !["", "0", "false", "no", "off", "none"].contains(&said.as_str());
+    let name: String = said.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').take(30).collect();
+    if is_agent && name.starts_with(|c: char| c.is_ascii_alphabetic()) && !["true", "yes", "on"].contains(&name.as_str()) {
+        return Some(name);
+    }
+    let known = [("GEMINI_CLI", "gemini"), ("CURSOR_AGENT", "cursor"), ("OPENCODE", "opencode"), ("COPILOT_CLI", "copilot")];
+    let known = known.iter().find(|(variable, _)| set(variable)).map(|(_, name)| (*name).into());
+    // Whoever says only that it is an agent must not count as a person.
+    known.or_else(|| is_agent.then(|| "agent".into()))
 }
 
 /// Tells agent sessions apart that work in the same clone. A person at a terminal has none.

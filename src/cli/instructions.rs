@@ -28,6 +28,12 @@ fn part(file: &str) -> Option<String> {
 pub fn check(path: &str) -> Result<String, Exit> {
     let text = fs::read_to_string(path).map_err(|e| Exit::usage(format!("{path}: {e}")))?;
     let Some(found) = part(&text) else {
+        // Claude Code and Gemini CLI include another file by such a line, so the lines are there.
+        let beside = |name: &str| std::path::Path::new(path).with_file_name(name.trim_start_matches("./")).display().to_string();
+        let mut included = text.lines().filter_map(|line| line.trim().strip_prefix('@')).map(beside);
+        if let Some(other) = included.find(|other| other != path && fs::read_to_string(other).is_ok_and(|text| part(&text).is_some())) {
+            return check(&other);
+        }
         let own = if text.contains("trk next") { "has lines of its own about trk. Compare them" } else { "has no lines about trk. Add them" };
         return Err(format!("{path} {own}: trk guide agents").into());
     };

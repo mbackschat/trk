@@ -173,10 +173,15 @@ fn ai_01_ai_03_the_lines_for_agents_are_printed_again_and_a_copy_is_checked() {
     let turned = rest.lines().rev().collect::<Vec<_>>().join("\n");
     write(&format!("{heading}\n\nNone today.\n\n{heading}\n{turned}\n"));
     assert_eq!(desk.ok(&check), "AGENTS.md has the current lines\n");
+    // The README puts only a reference into the files of other agents.
+    fs::write(desk.folder.join("CLAUDE.md"), "# For Claude\n\n@./AGENTS.md\n").unwrap();
+    let included = ["guide", "agents", "--check", "CLAUDE.md"];
+    assert!(desk.ok(&included).ends_with("AGENTS.md has the current lines\n"));
     // As it was printed until 2026-12-29.
     let earlier = include_str!("agent-instructions-2026-12-29.md");
     write(&format!("{earlier}\n## Style\n"));
     desk.fails(1, &check, &["an earlier version"]);
+    desk.fails(1, &included, &["AGENTS.md has the lines of an earlier version"]);
     let line = lines.lines().find(|line| line.contains("trk stuck")).unwrap();
     let changed = lines.replace(line, "- Ask in the chat.");
     write(&changed);
