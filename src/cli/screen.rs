@@ -2,7 +2,7 @@
 use super::{
     Exit, bulk, commits, decisions,
     edit::{self, Edit},
-    issues, questions,
+    issues, milestones, questions,
     session::{Session, here},
 };
 use crate::{
@@ -298,6 +298,7 @@ impl Source for Commands {
             Order::Release { issue, run } => issues::released(&issue.to_string(), Some(run)),
             Order::Ask { issue, text } => questions::asking(&issue.to_string(), text),
             Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
+            Order::Milestone { number, edit } => return milestones::planned(*number, edit).map_err(|exit| exit.reason),
         };
         // The screen shows it, and a command that is given again there is a new wish.
         let (out, attempt) = done.map_err(|exit| exit.reason)?;

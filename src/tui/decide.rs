@@ -5,7 +5,7 @@ use super::{
     keys::{Act, sign},
 };
 use crate::{
-    rules::{Category, Issue, Mark, Moment, PRIORITIES, Sprint, Time, Tracker, Within, state},
+    rules::{Category, Issue, Mark, MilestoneEdit, Moment, PRIORITIES, Sprint, Time, Tracker, Within, state},
     tracker::{Collected, Decided, Standing},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -92,6 +92,8 @@ pub enum Pick {
     Value(Field),
     /// A field of a new issue.
     New(Part),
+    /// What becomes of a milestone.
+    End,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +132,9 @@ pub enum Means {
     Nowhere,
     Sprint(Option<u64>),
     Owner(Option<String>),
+    /// A milestone ends, or goes on.
+    Closed(bool),
+    Archived,
     Field(Field),
     /// None is all.
     Value(Field, Option<String>),
@@ -177,12 +182,15 @@ pub enum Order {
     Ask { issue: u64, text: String },
     /// Makes an answer a proposed decision.
     Document { issue: u64, question: usize, path: String },
+    /// A new milestone without a number.
+    Milestone { number: Option<u64>, edit: Box<MilestoneEdit> },
 }
 
 impl Order {
-    /// The first one, if there are several.
+    /// The first one, if there are several. Nought if it is about none.
     pub fn issue(&self) -> u64 {
         match self {
+            Self::Milestone { .. } => 0,
             Self::Undo { changes } => changes.first().map_or(0, |(issue, _)| *issue),
             Self::Release { issue, .. } | Self::Ask { issue, .. } | Self::Document { issue, .. } => *issue,
         }
@@ -201,6 +209,7 @@ impl Pick {
             Self::Field => "Show only issues by".into(),
             Self::Value(field) => format!("Show only this: {}", field.name()),
             Self::New(part) => part.name().into(),
+            Self::End => "What becomes of this milestone?".into(),
         }
     }
 }
@@ -453,7 +462,7 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         Means::Sprint(wanted) => (Matter::Sprint, bound(json!({"sprint": sprint_name(*wanted)}), json!({"sprint": sprint_name(sprint)}))),
         Means::Owner(now) if *now == issue.assignee => (Matter::Owner, nothing),
         Means::Owner(now) => (Matter::Owner, bound(json!({"assignee": owner(now)}), json!({"assignee": owner(&issue.assignee)}))),
-        Means::Later | Means::Same | Means::Field(_) | Means::Value(..) => return None,
+        Means::Later | Means::Same | Means::Closed(_) | Means::Archived | Means::Field(_) | Means::Value(..) => return None,
     })
 }
 

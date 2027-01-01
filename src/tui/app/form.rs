@@ -1,6 +1,6 @@
 //! A new issue, with all its fields in sight. `Enter` stores it from each of them, so that one idea takes one line and two keys.
 //! Title and description of an issue are corrected in the same form.
-use super::{App, Effect, Shown};
+use super::{About, App, Effect, Item, Shown};
 use crate::{
     rules::{Issue, state},
     tracker::Collected,
@@ -110,6 +110,9 @@ impl App {
     }
 
     fn parts(&self) -> Vec<Part> {
+        if self.form_about != About::Issue {
+            return vec![Part::Title, Part::Why, Part::Due];
+        }
         if self.corrects().is_some() {
             return vec![Part::Title, Part::Why];
         }
@@ -123,13 +126,21 @@ impl App {
         Part::ALL.into_iter().filter(is_used).collect()
     }
 
-    fn text_of(&self, part: Part) -> String {
+    pub(super) fn text_of(&self, part: Part) -> String {
         part.text().map(|what| self.beginning(&self.asked_about, &what)).unwrap_or_default()
+    }
+
+    /// The name under which this text is kept while it is not finished.
+    pub(super) fn place_for(&self, about: &[Issue], what: &What) -> Option<String> {
+        self.goal_place(what).or_else(|| what.place(about))
     }
 
     /// What was written there before, or else what is there now.
     pub(super) fn beginning(&self, about: &[Issue], what: &What) -> String {
-        let draft = what.place(about).and_then(|place| self.drafts.get(&place));
+        let draft = self.place_for(about, what).and_then(|place| self.drafts.get(&place));
+        if self.goal_place(what).is_some() {
+            return draft.cloned().unwrap_or_else(|| self.goal_text(what));
+        }
         let field = match (what, about) {
             (What::Title, [issue]) => Some(("title", &issue.title)),
             (What::Text, [issue]) => Some(("description", &issue.description)),
@@ -147,12 +158,18 @@ impl App {
 
     /// The words that somebody had before them when they began to write others.
     fn read(&self) -> Option<(String, Value)> {
+        if self.form_about != About::Issue {
+            return self.goal_read();
+        }
         let issue = self.corrects()?;
         Some((format!("{} read", issue.number), json!({"title": issue.title, "description": issue.description})))
     }
 
     /// Whether the words of the issue have changed since somebody began to write others, perhaps days ago.
     pub fn is_overtaken(&self) -> bool {
+        if self.form_about != About::Issue {
+            return self.part().is_some() && self.is_goal_overtaken();
+        }
         let Some((place, now)) = self.read() else { return false };
         let kept = self.drafts.get(&place).and_then(|text| serde_json::from_str::<Value>(text).ok());
         let was = kept.or_else(|| self.correction(self.corrects()?.number)?.decision.row.get("was").cloned());
@@ -170,6 +187,7 @@ impl App {
 
     pub(super) fn begin_correction(&mut self) -> Vec<Effect> {
         if let Some(row) = self.single() {
+            self.form_about = About::Issue;
             self.asked_about = vec![row.issue];
             self.write(self.asked_about.clone(), What::Title);
         }
@@ -190,11 +208,19 @@ impl App {
     }
 
     pub(super) fn begin_new(&mut self) -> Vec<Effect> {
+        self.form_about = About::Issue;
+        // On a milestone a new issue is meant for it, unless one has been begun already.
+        if let Some(Item::Milestone(number)) = self.subject()
+            && self.draft.place == Means::Nowhere
+            && self.shown.as_ref().is_some_and(|shown| shown.tracker.milestone(number).is_some_and(|goal| goal.closed.is_none()))
+        {
+            self.draft.place = Means::Milestone(number);
+        }
         self.ask(Part::Title);
         self.look_alike()
     }
 
-    fn ask(&mut self, part: Part) {
+    pub(super) fn ask(&mut self, part: Part) {
         if let Some(what) = part.text() {
             let about = self.corrects().cloned();
             self.write(about.into_iter().collect(), what);
@@ -271,6 +297,9 @@ impl App {
 
     /// Whatever field it is stored from. What is missing is asked for where it belongs.
     pub(super) fn store_new(&mut self) -> Vec<Effect> {
+        if self.form_about != About::Issue {
+            return self.store_milestone();
+        }
         let mut effects = self.take();
         if let Some(issue) = self.corrects().cloned() {
             effects.extend(self.store_correction(&issue));

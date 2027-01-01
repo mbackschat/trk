@@ -68,6 +68,9 @@ pub enum Act {
     Mark,
     Clear,
     New,
+    NewMilestone,
+    /// The issues of one milestone.
+    Only,
     Copy,
     Document,
     Release,
@@ -180,6 +183,7 @@ pub const KEYS: &[Binding] = &[
     key!(LISTS, Act::Mark, "Space", "choose several, the next key means all of them", false, (KeyCode::Char(' '), NONE)),
     key!(LISTS, Act::Clear, "Esc", "only the marked row again, or all without the search", false, (KeyCode::Esc, NONE)),
     key!(PAGES, Act::New, "n", "new issue", true, (KeyCode::Char('n'), NONE)),
+    key!(PAGES, Act::NewMilestone, "N", "new milestone", true, (KeyCode::Char('N'), KeyModifiers::SHIFT), (KeyCode::Char('N'), NONE)),
     key!(PAGES, Act::Plan(Plan::Priority), "p", "priority", false, (KeyCode::Char('p'), NONE)),
     key!(PAGES, Act::Plan(Plan::Labels), "l", "labels", false, (KeyCode::Char('l'), NONE)),
     key!(PAGES, Act::Plan(Plan::Milestone), "m", "milestone or project", false, (KeyCode::Char('m'), NONE)),
@@ -320,6 +324,7 @@ pub const KEYS: &[Binding] = &[
     // Not in the footer, because the line above it names it.
     key!(LISTS, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
     key!(LISTS, Act::Fields, "f", "choose what to show", false, (KeyCode::Char('f'), NONE)),
+    key!(PAGES, Act::Only, "v", "view only its milestone", true, (KeyCode::Char('v'), NONE)),
     key!(PAGES, Act::Edit, "e", "edit its text", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),
     key!(PAGES, Act::Refresh, "R", "refresh", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
@@ -332,7 +337,10 @@ pub const KEYS: &[Binding] = &[
 impl Act {
     /// Whether it opens a box that letters go into. If it cannot, whoever types on must not press other keys with that (UI-26).
     pub fn asks(self) -> bool {
-        matches!(self, Self::Answer | Self::SendBack | Self::Sort | Self::Plan(_) | Self::Document | Self::New | Self::Filter | Self::Fields)
+        matches!(
+            self,
+            Self::Answer | Self::SendBack | Self::Sort | Self::Plan(_) | Self::Document | Self::New | Self::NewMilestone | Self::Filter | Self::Fields
+        )
     }
 }
 

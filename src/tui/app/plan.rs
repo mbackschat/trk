@@ -1,5 +1,5 @@
 //! Planning on the screen: choosing several issues, changing what is planned about them, new issues, and what is stored at once.
-use super::{App, Effect, Item, Storing, Undoable};
+use super::{About, App, Effect, Item, Storing, Undoable};
 use crate::{
     rules::{Action, Category, Issue, LabelMode, Reason, State, Waits},
     tracker::{Collected, Decided, Standing},
@@ -192,6 +192,7 @@ impl App {
                     Means::State(key) if open && category(key) == Some(crate::rules::Category::Completed) => {
                         return self.next_question(issues, What::Unfinished(key.clone()));
                     }
+                    Means::Closed(_) | Means::Archived => return self.end_milestone(&means.clone()),
                     Means::Field(field) => return self.values(*field),
                     Means::Value(field, value) => return self.show_only(*field, value.as_slice()),
                     Means::Later => return self.next_question(issues, What::Later),
@@ -237,9 +238,9 @@ impl App {
     /// The text that is being written, if it is not kept yet as it is now.
     fn unkept(&self) -> Option<(String, String)> {
         let Some(Dialog::Write { what, input, .. }) = &self.dialog else { return None };
-        let place = what.place(&self.asked_about)?;
+        let place = self.place_for(&self.asked_about, what)?;
         // What is written already and has not been touched is no unfinished text.
-        let before = if matches!(what, What::Title | What::Text) {
+        let before = if matches!(what, What::Title | What::Text) || self.goal_place(what).is_some() {
             self.beginning(&self.asked_about, what)
         } else {
             self.drafts.get(&place).cloned().unwrap_or_default()
@@ -290,6 +291,10 @@ impl App {
             let numbers = place.split(' ').next().unwrap_or_default();
             let name = if numbers == "new" {
                 "a new issue".to_owned()
+            } else if numbers == "milestone" {
+                "a new milestone".to_owned()
+            } else if numbers.starts_with('M') {
+                numbers.to_owned()
             } else {
                 numbers.split(',').filter_map(|number| number.parse().ok()).map(|number| shown.tracker.name(number)).collect::<Vec<_>>().join(", ")
             };
@@ -305,7 +310,9 @@ impl App {
     /// While the title is written, issues that may be about the same appear below it.
     pub(super) fn look_alike(&self) -> Vec<Effect> {
         match &self.dialog {
-            Some(Dialog::Write { what: What::Title, input, .. }) if self.asked_about.is_empty() => vec![Effect::Alike(input.value().to_owned())],
+            Some(Dialog::Write { what: What::Title, input, .. }) if self.asked_about.is_empty() && self.form_about == About::Issue => {
+                vec![Effect::Alike(input.value().to_owned())]
+            }
             _ => Vec::new(),
         }
     }
@@ -454,6 +461,10 @@ impl App {
             Ok(said) => {
                 if let Order::Undo { changes } = order {
                     self.stored.retain(|one| !changes.iter().any(|(issue, _)| one.decision.issue == Some(*issue)));
+                }
+                if let Order::Milestone { number, edit } = order {
+                    effects.extend(self.forget_goal(*number));
+                    self.begun = edit.title.clone().filter(|_| number.is_none());
                 }
                 if let Order::Ask { issue, .. } = order {
                     let place = format!("{issue} ask");

@@ -60,6 +60,13 @@ impl App {
         if act == Act::Open && self.shown.is_some() && !self.opened.is_empty() && !self.links().is_empty() {
             return Some(format!("{} chooses an issue that is named here, and {} opens it", sign(Act::NextLink), sign(Act::Open)));
         }
+        if let (Some(Item::Milestone(_)), true) = (
+            self.subject(),
+            matches!(act, Act::Accept | Act::SendBack | Act::Answer | Act::Plan(_) | Act::Mark | Act::Copy | Act::Document | Act::Release | Act::Ask),
+        ) {
+            let (edit, sort, only) = (sign(Act::Edit), sign(Act::Sort), sign(Act::Only));
+            return Some(format!("that key is for issues. On a milestone {edit} edits it, {sort} closes it and {only} shows only its issues"));
+        }
         let words = match act {
             _ if self.shown.is_none() => "the tracker is still being read",
             Act::View(_) => "you are here already",
@@ -78,7 +85,6 @@ impl App {
             Act::Right => "this is the last column",
             _ => match self.subject() {
                 Some(Item::Earlier) => "this leads to the closed issues, and that key is for one of them",
-                Some(Item::Milestone(_)) => "this is a milestone, and that key is for issues",
                 Some(Item::Issue(_)) if self.about().is_none() => "this issue is still being read. Press the key again",
                 _ => "there is nothing to do",
             },

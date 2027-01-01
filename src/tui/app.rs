@@ -26,11 +26,13 @@ use tui_input::Input;
 mod answer;
 mod filter;
 mod form;
+mod milestones;
 mod order;
 mod plan;
 
 pub use filter::Field;
 pub use form::Part;
+pub use milestones::About;
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -218,6 +220,12 @@ pub struct App {
     pub dialog: Option<Dialog>,
     /// The issue of the dialog as it was when that was opened. What is decided there is bound to it, whatever has been loaded since (UI-03).
     asked_about: Vec<Issue>,
+    /// What a form is about, if that is no issue.
+    pub form_about: About,
+    /// The milestone as its author has read it when they began to write.
+    goal_was: Option<serde_json::Value>,
+    /// The title of a new milestone, until it is there.
+    begun: Option<String>,
     /// Texts that are not finished, as they are kept on this computer.
     drafts: BTreeMap<String, String>,
     /// Since when the present text differs from that.
@@ -298,6 +306,9 @@ impl Default for App {
             screen: String::new(),
             dialog: None,
             asked_about: Vec::new(),
+            form_about: About::default(),
+            goal_was: None,
+            begun: None,
             drafts: BTreeMap::new(),
             typed: None,
             restored: false,
@@ -484,6 +495,7 @@ impl App {
                 }
                 // An issue that has left the list gives its place to the next one.
                 self.choose_arrived();
+                self.choose_new_milestone();
                 let items = self.items();
                 // Nobody who has accepted something wants to be taken to the end of the list, where it stands now.
                 let has_closed = before.is_some_and(|item| !was_closed && self.is_recent(item));
@@ -598,6 +610,9 @@ impl App {
 
     fn act(&mut self, act: Act) -> Vec<Effect> {
         let page = self.height.saturating_sub(1).max(1);
+        if let Some(effects) = self.on_milestone(act) {
+            return effects;
+        }
         match act {
             Act::Quit => {
                 // Once more means it.
@@ -648,6 +663,8 @@ impl App {
             Act::Raise => return self.shift(true),
             Act::Lower => return self.shift(false),
             Act::New => return self.begin_new(),
+            Act::NewMilestone => return self.begin_milestone(),
+            Act::Only => return self.only_milestone(),
             Act::Copy => return self.copy(),
             Act::Document => return self.document(),
             Act::Release => return self.release(),
@@ -703,7 +720,7 @@ impl App {
             Act::Down | Act::Up if matches!(self.dialog, Some(Dialog::Write { .. })) => return self.along_rows(act == Act::Down),
             Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
-                Some(Item::Milestone(_)) => self.message = Some("a milestone has no text to edit here. trk milestone M1 --description changes it".into()),
+                Some(Item::Milestone(_)) => self.message = Some(format!("{} edits a milestone", sign(Act::Edit))),
                 Some(Item::Earlier) | None => {}
             },
             Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),

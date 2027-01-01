@@ -207,6 +207,35 @@ pub fn milestones(args: Milestones) -> Result<String, Exit> {
     present(age + &line(&tracker, &issues, found, today.as_deref()) + &description + &lines)
 }
 
+/// What a person has planned on the screen, where the description is bound to the one that was shown.
+pub(super) fn planned(number: Option<u64>, edit: &MilestoneEdit) -> Result<String, Exit> {
+    let mut s = Session::open()?;
+    let Some(number) = number else {
+        let (title, text) = (edit.title.as_deref().unwrap_or_default(), edit.description.as_ref().map(|description| description.text.as_str()));
+        let new = s.change(
+            |copy, context| rules::create_milestone(copy, context, title, text, edit.due.as_deref(), None),
+            |milestone| format!("{} created", milestone.name()),
+        )?;
+        return Ok(format!("{} {} is stored", new.name(), new.title));
+    };
+    let words = super::intent::milestone(number, edit, &s.context.by());
+    let (changed, attempt) = s.once_on(
+        &format!("milestone M{number}"),
+        &words,
+        |copy, context| rules::edit_milestone(copy, context, number, edit),
+        |milestone| format!("{} changed", milestone.name()),
+    )?;
+    attempt.done();
+    let name = changed.map_or_else(|| format!("M{number}"), |milestone| format!("{} {}", milestone.name(), milestone.title));
+    Ok(match edit {
+        MilestoneEdit { archived: Some(true), .. } => format!("{name} is archived. trk milestone M{number} --restore brings it back"),
+        MilestoneEdit { closed: Some(true), .. } => format!("{name} is closed"),
+        MilestoneEdit { closed: Some(false), .. } => format!("{name} is open again"),
+        MilestoneEdit { before: Some(_), .. } => format!("{name} has its new place"),
+        _ => format!("{name} is changed"),
+    })
+}
+
 /// Every milestone with its work, in the order in which it is given out (MI-12).
 fn schedule(s: &Session, tracker: &Tracker, issues: &[Issue], found: &[&Milestone], today: Option<&str>) -> Result<String, Exit> {
     let mut open: Vec<Issue> = issues.to_vec();

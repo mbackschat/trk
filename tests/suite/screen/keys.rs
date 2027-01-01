@@ -106,7 +106,7 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
     }
     let mut app = App::default();
     app.over = Some((Over::Help, 0));
-    let mut terminal = Terminal::new(TestBackend::new(80, 160)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(80, 200)).unwrap();
     terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
     let help = terminal.backend().to_string();
     for binding in KEYS {
@@ -394,7 +394,8 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
             for width in [100, 120, 240] {
                 let shown = foot(&mut app, (width, 30));
                 assert_eq!(shown.len(), if width == 240 { 1 } else { 2 }, "{width} {shown:?}");
-                for key in at(place).filter(|key| key.foot) {
+                // The two of a milestone stand there on one or in its tab (UI-40).
+                for key in at(place).filter(|key| key.foot && !matches!(key.act, trk::tui::Act::Only | trk::tui::Act::NewMilestone)) {
                     assert!(shown.join(" ").contains(&format!(" {} {}", key.sign, key.words)), "{} at {width}: {shown:?}", key.sign);
                 }
             }
@@ -431,6 +432,8 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("K", &[Raise]),
         ("J", &[Lower]),
         ("n", &[New]),
+        ("N", &[NewMilestone]),
+        ("v", &[Only]),
         ("y", &[Copy]),
         ("d", &[Document]),
         ("x", &[Release]),
