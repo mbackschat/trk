@@ -1,0 +1,196 @@
+//! What the screen has read, and the lists of the tabs made from it.
+use crate::{
+    rules::{self, Issue, SCHEDULED, Time, Tracker},
+    tracker::Collected,
+    tui::keys::View,
+    work::{By, Page, Progress, Row, Section},
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One state of the tracker, as the views need it.
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub tracker: Tracker,
+    pub now: Time,
+    pub decisions: Page,
+    pub claims: Page,
+    /// All open issues by state, and then what was closed a short time ago.
+    pub work: Page,
+    /// What the next claim of this member takes.
+    pub next: Option<u64>,
+    /// What agents can be given, by priority and in the order that people have given it.
+    pub order: Page,
+    pub sprints: Page,
+    pub milestones: Vec<Progress>,
+    /// Open issues in no milestone.
+    pub loose: Vec<Row>,
+    /// Which day it is where the tracker plans, if a date is shown.
+    pub today: Option<String>,
+    /// Why something that waits here is missing in it.
+    pub remark: String,
+    /// What was decided and is not stored yet, also on other screens of this clone.
+    pub collected: Vec<Collected>,
+    /// All of them, to choose from.
+    pub issues: Vec<Known>,
+    /// Texts that were not finished, by what they are for.
+    pub drafts: BTreeMap<String, String>,
+    /// The program that opens a whole issue.
+    pub editor: String,
+    /// What was searched, and all issues that fit, also closed ones if they were asked for.
+    pub filter: String,
+    pub fits: Page,
+    /// What each tab shows of that while a search is active. Empty until it has been read.
+    pub found: Option<Box<Found>>,
+    /// The place of each issue if the search asks for an order, and otherwise nothing.
+    pub rank: BTreeMap<u64, usize>,
+    /// Who looks at it.
+    pub member: String,
+    /// Why nothing could be searched with it.
+    pub wrong: Option<String>,
+    /// What can be written there.
+    pub options: crate::tui::complete::Known,
+}
+
+impl Shown {
+    /// What somebody has begun and not finished: it is held or waits for a person.
+    pub fn begun(&self) -> Vec<&Issue> {
+        let rows = [&self.claims, &self.decisions].into_iter().flat_map(|page| &page.sections).flat_map(|section| &section.rows);
+        let all: BTreeMap<u64, &Issue> = rows.map(|row| (row.issue.number, &row.issue)).collect();
+        rules::begun(&all.into_values().collect::<Vec<_>>())
+    }
+
+    /// The issues of a tab. None for the milestones, which have a list of their own.
+    pub fn list(&self, view: View) -> Option<&Page> {
+        let (decisions, claims, work, order, sprints) = match &self.found {
+            Some(found) => (&found.decisions, &found.claims, &found.work, &found.order, &found.sprints),
+            None => (&self.decisions, &self.claims, &self.work, &self.order, &self.sprints),
+        };
+        Some(match view {
+            View::You => decisions,
+            View::Agents => claims,
+            View::Work | View::Board => work,
+            View::Order => order,
+            View::Sprint => sprints,
+            View::Milestones => return None,
+        })
+    }
+
+    /// The same without the search.
+    pub fn whole(&self, view: View) -> Option<&Page> {
+        Some(match view {
+            View::You => &self.decisions,
+            View::Agents => &self.claims,
+            View::Work | View::Board => &self.work,
+            View::Order => &self.order,
+            View::Sprint => &self.sprints,
+            View::Milestones => return None,
+        })
+    }
+
+    /// The open issues without a milestone.
+    pub fn loose(&self) -> &[Row] {
+        self.found.as_ref().map_or(&self.loose, |found| &found.loose)
+    }
+
+    /// How many rows a tab has, and how many without the search.
+    pub fn count(&self, view: View) -> (usize, usize) {
+        let rows = |page: &Page| page.sections.iter().filter(|section| section.by != By::Closed).map(|section| section.rows.len()).sum();
+        let now = self.list(view).map_or_else(|| self.schedule().map(|(_, rows)| rows.len()).sum::<usize>() + self.loose().len(), rows);
+        let all = self.whole(view).map_or_else(
+            || {
+                let open = self.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
+                open.map(|progress| progress.open.len().min(SCHEDULED)).sum::<usize>() + self.loose.len()
+            },
+            rows,
+        );
+        (now, all)
+    }
+
+    /// Keeps in every tab only what fits, or everything without a search.
+    pub(super) fn sift(&mut self, filter: &str) {
+        let is_read = self.filter == filter;
+        let numbers: BTreeSet<u64> = self.fits.sections.iter().filter(|_| is_read).flat_map(|section| &section.rows).map(|row| row.issue.number).collect();
+        let fitting = |rows: &[Row]| rows.iter().filter(|row| numbers.contains(&row.issue.number)).cloned().collect::<Vec<_>>();
+        // Within its section, which says what belongs together.
+        let some = |rows: &[Row]| {
+            let mut rows = fitting(rows);
+            rows.sort_by_key(|row| self.rank.get(&row.issue.number));
+            rows
+        };
+        let part = |page: &Page| {
+            let sections = page.sections.iter().map(|section| Section { by: section.by.clone(), rows: some(&section.rows) });
+            Page { sections: sections.filter(|section| !section.rows.is_empty()).collect() }
+        };
+        self.found = (!filter.is_empty()).then(|| {
+            let milestones = self.milestones.iter().map(|progress| Progress { open: some(&progress.open), ..progress.clone() });
+            Box::new(Found {
+                decisions: part(&self.decisions),
+                claims: part(&self.claims),
+                // Here also closed issues can be found.
+                work: part(&self.fits),
+                // That tab is about the order in which agents take the work, so no other one is put over it.
+                order: Page {
+                    sections: self
+                        .order
+                        .sections
+                        .iter()
+                        .map(|section| Section { by: section.by.clone(), rows: fitting(&section.rows) })
+                        .filter(|section| !section.rows.is_empty())
+                        .collect(),
+                },
+                sprints: part(&self.sprints),
+                milestones: milestones.filter(|progress| !progress.open.is_empty()).collect(),
+                loose: some(&self.loose),
+            })
+        });
+    }
+
+    /// How many closed issues are not in sight, if the list of the work leads to them.
+    pub fn earlier(&self, view: View) -> Option<usize> {
+        let in_sight: usize = self.work.sections.iter().filter(|section| section.by == By::Closed).map(|section| section.rows.len()).sum();
+        let all = self.issues.iter().filter(|issue| !issue.open).count();
+        (view == View::Work && self.found.is_none()).then(|| all.saturating_sub(in_sight)).filter(|count| *count > 0)
+    }
+
+    /// Whether the search has asked for closed issues too. They belong to no count of the open ones.
+    pub fn finds_closed(&self) -> bool {
+        let rows = self.found.iter().flat_map(|found| &found.work.sections).flat_map(|section| &section.rows);
+        rows.into_iter().any(|row| !row.issue.is_open())
+    }
+
+    /// The last closed one first. A search is about issues and leaves them out.
+    pub fn closed_milestones(&self) -> impl Iterator<Item = &Progress> {
+        let all = if self.found.is_some() { &[][..] } else { &self.milestones };
+        let mut closed: Vec<_> = all.iter().filter(|progress| progress.milestone.closed.is_some()).collect();
+        closed.sort_by_key(|progress| std::cmp::Reverse(progress.milestone.closed));
+        closed.into_iter()
+    }
+
+    /// Each open milestone with the first of its issues, as `trk milestone --steps` lists them.
+    pub fn schedule(&self) -> impl Iterator<Item = (&Progress, &[Row])> {
+        let all = self.found.as_ref().map_or(&self.milestones, |found| &found.milestones);
+        let open = all.iter().filter(|progress| progress.milestone.closed.is_none());
+        open.map(|progress| (progress, &progress.open[..progress.open.len().min(SCHEDULED)]))
+    }
+}
+
+/// The lists of all tabs with only what fits the search.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub decisions: Page,
+    pub claims: Page,
+    pub work: Page,
+    pub order: Page,
+    pub sprints: Page,
+    pub milestones: Vec<Progress>,
+    pub loose: Vec<Row>,
+}
+
+/// An issue to choose from a list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Known {
+    pub number: u64,
+    pub title: String,
+    pub open: bool,
+    pub state: String,
+}

@@ -1,0 +1,179 @@
+//! Which row, card or link is chosen, and how the choice moves.
+use super::{App, Effect, Item, Shown};
+use crate::{
+    tui::{
+        decide::Dialog,
+        keys::{Act, View, sign},
+    },
+    work::{By, Page, Progress, Row},
+};
+use std::collections::BTreeMap;
+
+impl App {
+    /// The tabs that this project needs.
+    pub fn tabs(&self) -> impl Iterator<Item = View> {
+        let sprints = self.shown.as_ref().is_some_and(|shown| !shown.tracker.sprints().is_empty());
+        View::TABS.into_iter().filter(move |tab| *tab != View::Sprint || sprints)
+    }
+
+    /// The page of the present list. The schedule has a list of its own.
+    pub fn page(&self) -> Option<&Page> {
+        self.shown.as_ref()?.list(self.view)
+    }
+
+    /// The issues of the present list, from the first row to the last.
+    pub(super) fn rows(&self) -> Vec<&Row> {
+        match self.page() {
+            Some(page) => page.sections.iter().flat_map(|section| &section.rows).collect(),
+            None => self.shown.iter().flat_map(|shown| shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose())).collect(),
+        }
+    }
+
+    /// What the rows are about, each with how many before it are about the same.
+    pub fn items(&self) -> Vec<(Item, usize)> {
+        let issue = |row: &Row| Item::Issue(row.issue.number);
+        let items: Vec<_> = match self.page() {
+            Some(_) => {
+                let earlier = self.shown.as_ref().and_then(|shown| shown.earlier(self.view)).map(|_| Item::Earlier);
+                self.rows().into_iter().map(issue).chain(earlier).collect()
+            }
+            None => {
+                let part = |(progress, rows): (&Progress, &[Row])| {
+                    std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
+                };
+                let closed = |shown: &Shown| shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number)).collect::<Vec<_>>();
+                self.shown.iter().flat_map(|shown| shown.schedule().flat_map(part).chain(shown.loose().iter().map(issue)).chain(closed(shown))).collect()
+            }
+        };
+        let mut counted = BTreeMap::new();
+        let mut before = |item: &Item| {
+            let seen = counted.entry(*item).or_insert(0);
+            *seen += 1;
+            *seen - 1
+        };
+        items.into_iter().map(|item| (item, before(&item))).collect()
+    }
+
+    /// The chosen row by its place in the list.
+    pub fn row(&self) -> usize {
+        self.place_of(&self.items())
+    }
+
+    /// Whether it stands among what was closed a short time ago.
+    pub(super) fn is_recent(&self, item: Item) -> bool {
+        let sections = self.page().into_iter().flat_map(|page| &page.sections).filter(|section| section.by == By::Closed);
+        sections.flat_map(|section| &section.rows).any(|row| Item::Issue(row.issue.number) == item)
+    }
+
+    /// A new issue is in sight in each tab that has it, and otherwise it is said where it is.
+    pub(super) fn choose_arrived(&mut self) {
+        let Some(number) = self.arrived.filter(|number| self.shown.iter().any(|shown| shown.issues.iter().any(|issue| issue.number == *number))) else {
+            return;
+        };
+        self.arrived = None;
+        let here = self.view;
+        for view in View::TABS {
+            self.view = view;
+            if self.items().contains(&(Item::Issue(number), 0)) {
+                self.chosen[view as usize] = Some((Item::Issue(number), 0));
+            }
+        }
+        self.view = here;
+        let Some(shown) = self.shown.as_ref().filter(|_| !self.items().contains(&(Item::Issue(number), 0))) else { return };
+        let name = shown.tracker.name(number);
+        let hidden = self.rows().is_empty()
+            || shown.list(View::Work).is_some_and(|page| !page.sections.iter().any(|section| section.rows.iter().any(|row| row.issue.number == number)));
+        self.message = Some(if hidden && shown.found.is_some() {
+            format!("{name} is stored, and your search does not show it. {} shows all", sign(Act::Clear))
+        } else {
+            format!("{name} is stored and chosen in {}", sign(Act::View(View::Work)))
+        });
+    }
+
+    fn place_of(&self, items: &[(Item, usize)]) -> usize {
+        items.iter().position(|item| Some(*item) == self.chosen[self.view as usize]).unwrap_or_default()
+    }
+
+    /// What the page beside or over the list is about.
+    pub fn subject(&self) -> Option<Item> {
+        match self.opened.last() {
+            Some(opened) => Some(opened.item),
+            None => {
+                let items = self.items();
+                items.get(self.place_of(&items)).map(|(item, _)| *item)
+            }
+        }
+    }
+
+    /// The issues named on the present page, in the order in which they are drawn.
+    pub fn links(&self) -> Vec<u64> {
+        match self.subject() {
+            Some(Item::Milestone(number)) => {
+                let progress = self.shown.iter().flat_map(|shown| &shown.milestones).find(|progress| progress.milestone.number == number);
+                progress.iter().flat_map(|progress| &progress.open).map(|row| row.issue.number).collect()
+            }
+            Some(Item::Issue(number)) => {
+                let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
+                detail.iter().flat_map(|detail| &detail.relations).filter(|one| one.issue.is_some()).map(|one| one.number).collect()
+            }
+            Some(Item::Earlier) | None => Vec::new(),
+        }
+    }
+
+    pub(super) fn link_number(&self) -> Option<u64> {
+        self.links().get(self.opened.last()?.link?).copied()
+    }
+
+    /// Asks for what the page needs and the lists do not have.
+    pub(super) fn look(&self) -> Vec<Effect> {
+        match self.subject() {
+            Some(Item::Issue(number)) => vec![Effect::Issue(number)],
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn link(&mut self, step: isize) {
+        let count = self.links().len();
+        let Some(opened) = self.opened.last_mut().filter(|_| count > 0) else { return };
+        opened.link = Some(match opened.link {
+            None if step > 0 => 0,
+            None => count - 1,
+            Some(now) => (now as isize + step).rem_euclid(count as isize) as usize,
+        });
+    }
+
+    /// Moves the chosen row, or scrolls the text that has the keys.
+    pub(super) fn go(&mut self, by: isize) -> Vec<Effect> {
+        let moved = |now: usize, last: usize| (now as isize).saturating_add(by).clamp(0, last as isize) as usize;
+        let last = self.length.saturating_sub(self.height);
+        if let Some((_, scroll)) = &mut self.over {
+            *scroll = moved(*scroll, last);
+            return Vec::new();
+        }
+        match &mut self.dialog {
+            Some(Dialog::Points { own, row, .. }) => {
+                *row = moved(*row, own.len().saturating_sub(1));
+                return Vec::new();
+            }
+            Some(dialog @ (Dialog::Choose { .. } | Dialog::Check { .. })) => {
+                let last = dialog.visible().len().saturating_sub(1);
+                if let Dialog::Choose { row, .. } | Dialog::Check { row, .. } = dialog {
+                    *row = moved(*row, last);
+                }
+                return Vec::new();
+            }
+            _ => {}
+        }
+        if let Some(opened) = self.opened.last_mut() {
+            opened.scroll = moved(opened.scroll, last);
+            opened.link = None;
+            return Vec::new();
+        }
+        let items = self.items();
+        if items.is_empty() {
+            return Vec::new();
+        }
+        self.chosen[self.view as usize] = Some(items[moved(self.place_of(&items), items.len() - 1)]);
+        self.look()
+    }
+}

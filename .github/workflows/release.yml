@@ -16,27 +16,33 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            mdrun: x86_64-unknown-linux-musl
-            sha256: 0dd689183e20a7a60fe5038726e3c00eae0b404b374e2dd85e7cd70ab5ca2c25
+            target: x86_64-unknown-linux-musl
+            mdrun: 0dd689183e20a7a60fe5038726e3c00eae0b404b374e2dd85e7cd70ab5ca2c25
+            locmetry: 57b93e6d5aef7626fc33a4615e792282b2d782d4a43e2423a85a802a100cca59
           - runner: macos-15
-            mdrun: aarch64-apple-darwin
-            sha256: 6995da124b7e218f3d0d7edfd9e3b08812d676b765e9ec21527fff7b4f8959ba
+            target: aarch64-apple-darwin
+            mdrun: 6995da124b7e218f3d0d7edfd9e3b08812d676b765e9ec21527fff7b4f8959ba
+            locmetry: 161f18472f3a520277a2b4f1933eda14727dcc8557a91dcff0ec85832aa0d4f3
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Rust and mdrun
+      - name: Rust, mdrun and LOCmetry
         run: |
           rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt --no-self-update
           rustup default "$RUST"
-          name=mdrun-v0.4.2-${{ matrix.mdrun }}
           cd "$RUNNER_TEMP"
-          curl -fsSLO "https://github.com/mbackschat/mdrun/releases/download/v0.4.2/$name.tar.gz"
-          echo "${{ matrix.sha256 }}  $name.tar.gz" | shasum -a 256 -c -
-          tar -xzf "$name.tar.gz"
-          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+          fetch() {
+              name="$1-v$2-${{ matrix.target }}"
+              curl -fsSLO "https://github.com/mbackschat/$1/releases/download/v$2/$name.tar.gz"
+              echo "$3  $name.tar.gz" | shasum -a 256 -c -
+              tar -xzf "$name.tar.gz"
+              echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+          }
+          fetch mdrun 0.4.2 ${{ matrix.mdrun }}
+          fetch locmetry 0.12.0 ${{ matrix.locmetry }}
       - run: scripts/check.sh
   build:
     # One Mac for all three, with the same linker and C library as in the builds that were examined. Four Macs at once were not to be had:

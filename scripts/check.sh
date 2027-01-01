@@ -25,6 +25,8 @@ fi
 
 quick() {
     cargo fmt --check
+    python3 -B scripts/file_sizes.py
+    nice -n 10 python3 -B scripts/test_file_sizes.py
     nice -n 10 python3 -B scripts/test_agent_tools.py
     nice -n 10 python3 -B scripts/test_proposals.py
     nice -n 10 python3 -B scripts/test_tidy.py

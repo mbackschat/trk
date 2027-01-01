@@ -1,6 +1,7 @@
 //! Shared progress and local notices for deciding what to reopen.
 
-use super::{Exit, Issue, Session, Shown, Tracker, family, remember_projection, show};
+use super::{Exit, Issue, Session, Shown, family, remember_projection, show};
+use crate::rules::Tracker;
 use serde_json::json;
 use std::{collections::BTreeMap, fmt::Write};
 

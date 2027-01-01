@@ -78,7 +78,7 @@ On 2027-01-01 a throwaway page used the present code from outside (TRK-312): all
 | Part | Lines | For the page |
 | --- | --- | --- |
 | Reading, keeping and sending (`Source` in `tui/worker.rs`, `cli/screen.rs`) | about 360 | As it is |
-| The lists of the tabs, search and counts (`Shown` in `tui/app.rs`), completing and the filter menu | about 300 | As it is |
+| The lists of the tabs, search and counts (`Shown` in `tui/app/shown.rs`), completing and the filter menu | about 300 | As it is |
 | What can be chosen and the decision that becomes of it (`tui/decide.rs`) | about 600 | As it is. Three sentences name keys and have to get them from outside |
 | The words for where an issue stands, in `tui/draw.rs` | about 120 | As it is, once moved out of the drawing |
 | Which earlier decision a new one replaces, when it is sent and what a refusal holds back, in `App` | about 250 | Mixed with messages and dialogs. The trial wrote the simplest case again. This is what really has to be separated |

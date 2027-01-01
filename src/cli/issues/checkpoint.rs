@@ -1,9 +1,9 @@
 //! Explicit confirmation of a local progress selection (NF-01 through NF-04).
 
-use super::{Exit, NoteInput, Session, validated};
+use super::{Exit, Session, handover::validated};
 use crate::{
     cli::session::here,
-    rules::progress::Outcome,
+    rules::{NoteInput, progress::Outcome},
     tracker::{self, Checkpoint, Pending},
 };
 use std::fmt::Write;

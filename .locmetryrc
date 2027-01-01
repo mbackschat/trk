@@ -1,0 +1,13 @@
+# What counts as the product for LOCmetry. It finds src/ and tests/ by itself. scripts/file_sizes.py reads the result.
+version = 1
+
+[categories]
+tooling = "Programs that check, pack or connect trk and are kept with it"
+
+[[rules]]
+id = "tooling"
+match = ["scripts/**", "packaging/**", "integrations/**"]
+kind = ["source"]
+purpose = "production"
+category = "tooling"
+reason = "Maintained like the program itself, so the same size limits apply"
