@@ -61,6 +61,7 @@ impl Open {
     fn new(session: Session) -> Result<Self, Exit> {
         let mut open = Self { decisions: Decisions::open(&session.own, &session.context.member)?, session, seen: (0, 0, 0) };
         open.seen = open.stamps()?;
+        open.session.release();
         Ok(open)
     }
 
@@ -134,7 +135,7 @@ impl Open {
 
 impl Commands {
     fn open(&mut self, anew: bool) -> Result<&mut Open, Exit> {
-        if anew {
+        if anew || self.open.as_ref().is_some_and(|open| open.session.is_outdated()) {
             self.open = None;
         }
         if self.open.is_none() {
@@ -312,7 +313,7 @@ impl Source for Commands {
         let read = |project: project::Project| {
             let entry = project.trackers.get(project.active()?).ok_or("no tracker")?;
             let beside = commits::Beside::of(&project.root, entry, BTreeSet::new());
-            let others = Shared::known(&project.local_folder(&entry.key));
+            let others = Shared::repositories(&project.local_folder(&entry.key));
             Ok((commits::read_all(&project.root, &entry.key, &others)?.0, beside.elsewhere(None), beside.unmerged()))
         };
         let (all, elsewhere, unmerged) = here().and_then(read).unwrap_or_default();

@@ -115,7 +115,7 @@ impl Session {
         let entry = project.trackers.get(name).cloned().ok_or_else(|| format!("there is no tracker \"{name}\". Available: {}", project.names()))?;
         let backend = Arc::from(project.open(name, &entry.settings)?);
         let (own, context) = (project.local_folder(&entry.key), context(&project)?);
-        let shared = Shared::of(&own, (&project.clone_folder(), &project.root), &entry.settings, &context.member, &project::data_folder());
+        let shared = Shared::of(&own, (&project.clone_folder(), &project.root), &entry.settings, &project::data_folder());
         let pending = Pending::open(&shared.folder)?;
         // Missing figures must not stop any work.
         let context = Context { used: pending.used().unwrap_or_default(), ..context };
@@ -128,9 +128,19 @@ impl Session {
         self.shared.waits.as_ref().map(|why| format!(". {why}")).unwrap_or_default()
     }
 
+    /// For a session that stays open and only reads in between: no other command waits for it.
+    pub fn release(&mut self) {
+        self.shared.release();
+    }
+
+    /// Whether claims and waiting notes lie elsewhere by now.
+    pub fn is_outdated(&self) -> bool {
+        self.shared.is_outdated()
+    }
+
     /// The other repositories of this computer whose sessions share their claims with this one.
     pub fn repositories(&self) -> Vec<Repository> {
-        Shared::repositories(&self.own, &self.folder)
+        Shared::repositories(&self.own)
     }
 
     pub fn issue_name(&self, number: u64) -> String {
@@ -723,7 +733,7 @@ impl Session {
         let (name, tracker, issue) = (self.issue_name(number), self.tracker()?, self.issue(number)?);
         let now = tracker.state_name(&issue.state);
         Ok(match issue.state.as_str() {
-            state::TODO => format!("{name} is not claimed. Claim it with trk next {name}"),
+            state::TODO => format!("{name} is not claimed. Claim it with trk next {name}{}", self.alone()),
             state::BACKLOG => format!(
                 "{name} is in {now}, so nobody works on it yet. A person reads it before planning it: put questions there with trk set {name} --description"
             ),

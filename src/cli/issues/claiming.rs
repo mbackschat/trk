@@ -367,7 +367,8 @@ pub fn take_over(ids: &[String]) -> Result<String, Exit> {
 
 pub(super) fn forget_ended(s: &mut Session, current: &str) -> Result<(), Exit> {
     for held in s.pending.held()? {
-        let ended = s.known(held.issue)?.is_none_or(|i| i.run().is_none_or(|r| r.id != held.run));
+        // A copy that does not know the run may only be behind, for example after a claim in another repository.
+        let ended = s.known(held.issue)?.is_some_and(|i| i.runs.iter().any(|run| run.id == held.run && run.ended.is_some()));
         if held.run != current && ended && s.pending.of(&held.run)?.is_empty() {
             s.pending.let_go(&held.run)?;
         }

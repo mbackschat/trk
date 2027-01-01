@@ -94,7 +94,12 @@ pub fn read_all(root: &Path, key: &str, others: &[Repository]) -> Result<(Vec<Co
     let mut unread = Vec::new();
     for other in others {
         match read(&other.root, key, &Where::Everywhere) {
-            Ok(commits) => found.extend(commits.into_iter().map(|commit| Commit { repository: Some(other.name.clone()), ..commit })),
+            // Two clones of one project have the same commits.
+            Ok(commits) => {
+                let known: BTreeSet<String> = found.iter().map(|commit| commit.hash.clone()).collect();
+                let more = commits.into_iter().filter(|commit| !known.contains(&commit.hash));
+                found.extend(more.map(|commit| Commit { repository: Some(other.name.clone()), ..commit }));
+            }
             Err(_) => unread.push(other.name.clone()),
         }
     }

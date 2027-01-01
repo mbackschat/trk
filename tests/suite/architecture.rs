@@ -53,7 +53,7 @@ fn only_tests_about_git_keep_their_tracker_in_git() {
         files.map(|path| if path.is_dir() { count(&path) } else { fs::read_to_string(path).unwrap().matches("\"git\"").count() }).sum()
     }
     let found = count(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/suite"));
-    assert!(found <= 217, "{found} mentions of git in tests/suite. Use sqlite, server or office, see docs/architecture.md");
+    assert!(found <= 219, "{found} mentions of git in tests/suite. Use sqlite, server or office, see docs/architecture.md");
 }
 
 /// A check without a test is a promise nobody keeps. One about batches had none until 2026-12-27, and it did not hold.

@@ -315,16 +315,28 @@ fn plain(url: &str) -> String {
     rest.trim_end_matches('/').trim_end_matches(".git").trim_start_matches('/').to_owned()
 }
 
+/// The same for two addresses that differ in more: the port of ssh, `/scm/` with which a Bitbucket server begins its paths over https, and
+/// capitals in the name of the host. Capitals in the path count, because they can mean another repository.
+fn host_and_path(url: &str) -> String {
+    let secure = url.starts_with("ssh://");
+    let plain = plain(url);
+    let Some((host, path)) = plain.split_once('/') else { return plain };
+    let host = if secure { host.split(':').next().unwrap_or(host) } else { host };
+    format!("{}/{}", host.to_lowercase(), path.strip_prefix("scm/").unwrap_or(path))
+}
+
 /// Where a tracker lies, in a form that two repositories can compare. Nothing for one that belongs to a single checkout, or if it cannot be told.
 pub fn whereabouts(settings: &Map<String, Value>, place: &Place) -> Option<String> {
     match kind(settings) {
         "git-folder" => None,
         // Opening it would need the token.
-        "server" => settings.get("url").and_then(Value::as_str).map(plain),
+        "server" => settings.get("url").and_then(Value::as_str).map(host_and_path),
         _ => {
-            let place = open(settings, place).ok()?.place().ok()?;
-            let (address, branch) = place.rsplit_once(", branch ").unwrap_or((&place, ""));
-            let address = std::path::Path::new(address).canonicalize().map_or_else(|_| plain(address), |path| path.display().to_string());
+            let said = open(settings, place).ok()?.place().ok()?;
+            let (address, branch) = said.rsplit_once(", branch ").unwrap_or((&said, ""));
+            // Git understands a path from the repository, wherever somebody stands.
+            let path = place.directory.join(address).canonicalize();
+            let address = path.map_or_else(|_| host_and_path(address), |path| path.display().to_string());
             Some(format!("{address}\n{branch}"))
         }
     }
@@ -377,5 +389,24 @@ fn text<'a>(settings: &'a Map<String, Value>, name: &str) -> Result<Option<&'a s
         None => Ok(None),
         Some(Value::String(value)) if !value.is_empty() => Ok(Some(value)),
         Some(_) => Err(Error::Denied(format!("the tracker setting \"{name}\" must be a text"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mr_08_two_ways_to_the_same_repository_are_one_place() {
+        let one = host_and_path("ssh://git@Git.example.invalid:7999/shop/issues.git");
+        assert_eq!(one, "git.example.invalid/shop/issues");
+        for other in
+            ["https://git.example.invalid/scm/shop/issues.git", "git@git.example.invalid:shop/issues.git", "https://anna@git.example.invalid/shop/issues/"]
+        {
+            assert_eq!(host_and_path(other), one, "{other}");
+        }
+        for other in ["https://git.example.invalid:8443/shop/issues", "git@git.example.invalid:shop/Issues.git", "git@example.invalid:shop/issues.git"] {
+            assert_ne!(host_and_path(other), one, "{other}");
+        }
     }
 }
