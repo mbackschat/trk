@@ -71,11 +71,27 @@ Learned while building and reviewing `trk tui`, on 2026-12-31:
 | A command that prints its reply cannot be used by a screen. Three had to be split into the change and its words. | The page needs outcomes as data. That is still open for these three. |
 | Tests of a real program in a small terminal found faults that tests of single parts did not: text over the screen, a lost line, a wrong warning. | The page needs tests in a real browser from the first day. |
 
+## What a trial has shown
+
+On 2027-01-01 a throwaway page used the present code from outside (TRK-312): all seven tabs with their numbers, the search, the filter menu, an issue with its text and points, one decision that was stored and one that was refused. It took 102 lines of Rust and 10 of page. In the existing code 17 lines changed in six files, nearly all of them only to make something public. With 48 issues all tabs together came in 0.05 s and 36 KB, an issue in 0.01 s and a stored decision in 0.1 s, on SQLite and in a build without optimization.
+
+| Part | Lines | For the page |
+| --- | --- | --- |
+| Reading, keeping and sending (`Source` in `tui/worker.rs`, `cli/screen.rs`) | about 360 | As it is |
+| The lists of the tabs, search and counts (`Shown` in `tui/app.rs`), completing and the filter menu | about 300 | As it is |
+| What can be chosen and the decision that becomes of it (`tui/decide.rs`) | about 600 | As it is. Three sentences name keys and have to get them from outside |
+| The words for where an issue stands, in `tui/draw.rs` | about 120 | As it is, once moved out of the drawing |
+| Which earlier decision a new one replaces, when it is sent and what a refusal holds back, in `App` | about 250 | Mixed with messages and dialogs. The trial wrote the simplest case again. This is what really has to be separated |
+| Keys, dialogs, scrolling and drawing | about 2,500 | Stays with the terminal |
+
+**Chosen way:** nothing is split in advance. When the page is built, its first step moves the first four parts into a module of their own, unchanged, and separates the fifth, with the existing tests as the guard. Splitting everything now would have touched most files of the screen without a use. Until then the [rules for new parts](../specs/screen.md#one-layer-below-all-screens) keep that step small.
+
 ## What it costs after the terminal view
 
 | Part | State then |
 | --- | --- |
-| What is ready, allowed or waiting. Collecting, sending, taking back, conflicts, lost replies. Noticing changes. | Reused |
+| What is ready, allowed or waiting. The tabs with their lists, search and filter. Storing, taking back, conflicts, lost replies. Noticing changes. | Reused, [tried](#what-a-trial-has-shown) |
+| Which decision replaces another, and when they are sent | Reused once it is separated from the terminal |
 | Reading Markdown | Reused, the output as HTML is new |
 | Requests and live changes between page and program | New |
 | Protection | New, with a review of its own |

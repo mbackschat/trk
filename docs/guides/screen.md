@@ -33,6 +33,8 @@ The tab in brackets at the top is where you are, and each always shows the same 
 | See the work as a board, and the list again | `6` `3` | `Todo ·` |
 | Show only some work, in every tab | `/` `--st` `Tab` `in` `Tab` `Enter` | `Search: --state 'In Progress'   1 of` |
 | Show everything again | `Esc` | `PAY-4` |
+| Choose a filter from the menu | `f` `prio` `Enter` `hi` `Enter` | `Search: --priority high` |
+| Show everything again | `Esc` | `PAY-4` |
 | Write down an idea | `n` `Export` | `Perhaps it is there already` |
 | Close it without storing. The text waits for the next `n` | `Esc` | `Enter open` |
 | See how far the milestone is | `4` | `Refunds work` |

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1002 489" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="14">
+<rect x=".5" y=".5" width="1001" height="488" rx="9" fill="#0d1117" stroke="#30363d"/>
+<circle cx="20" cy="18" r="5.5" fill="#ff5f57"/><circle cx="38" cy="18" r="5.5" fill="#febc2e"/><circle cx="56" cy="18" r="5.5" fill="#28c840"/>
+<text x="501" y="23" fill="#8b949e" text-anchor="middle">trk tui</text>
+<text x="22.4" y="54.0" fill="#e6edf3" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">trk · PAY</text>
+<text x="131.6" y="54.0" fill="#e6edf3" textLength="92.4" lengthAdjust="spacingAndGlyphs">1 For you 2</text>
+<text x="249.2" y="54.0" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs">2 Agents 1</text>
+<text x="358.4" y="54.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">3 Work 4</text>
+<text x="450.8" y="54.0" fill="#e6edf3" textLength="117.6" lengthAdjust="spacingAndGlyphs">4 Milestones 4</text>
+<text x="593.6" y="54.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">5 Order 4</text>
+<rect x="686.0" y="40.0" width="92.4" height="19" fill="#79c0ff"/>
+<text x="686.0" y="54.0" fill="#0d1117" textLength="92.4" lengthAdjust="spacingAndGlyphs">[6 Board 4]</text>
+<path d="M14.0 68.5H988.4" stroke="#30363d"/>
+<text x="14.0" y="92.0" fill="#56d4dd" font-weight="bold" textLength="67.2" lengthAdjust="spacingAndGlyphs">Todo · 1</text>
+<text x="341.6" y="92.0" fill="#56d4dd" font-weight="bold" textLength="126.0" lengthAdjust="spacingAndGlyphs">In Progress · 1</text>
+<text x="669.2" y="92.0" fill="#56d4dd" font-weight="bold" textLength="176.4" lengthAdjust="spacingAndGlyphs">Needs Attention · 1 ›</text>
+<rect x="14.0" y="97.0" width="319.2" height="19" fill="#79c0ff"/>
+<text x="14.0" y="111.0" fill="#0d1117" textLength="58.8" lengthAdjust="spacingAndGlyphs">> PAY-4</text>
+<text x="89.6" y="111.0" fill="#0d1117" textLength="184.8" lengthAdjust="spacingAndGlyphs">Send a receipt by mail</text>
+<text x="358.4" y="111.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">PAY-6</text>
+<text x="417.2" y="111.0" fill="#e6edf3" textLength="226.8" lengthAdjust="spacingAndGlyphs">Keep the cart after a login</text>
+<text x="686.0" y="111.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">PAY-1</text>
+<text x="744.8" y="111.0" fill="#e6edf3" textLength="134.4" lengthAdjust="spacingAndGlyphs">Round half cents</text>
+<text x="47.6" y="130.0" fill="#8b949e" textLength="126.0" lengthAdjust="spacingAndGlyphs">waits for PAY-2</text>
+<text x="375.2" y="130.0" fill="#8b949e" textLength="134.4" lengthAdjust="spacingAndGlyphs">anna works on it</text>
+<text x="702.8" y="130.0" fill="#8b949e" textLength="109.2" lengthAdjust="spacingAndGlyphs">question open</text>
+<path d="M14.0 410.5H988.4" stroke="#30363d"/>
+<rect x="14.0" y="420.0" width="75.6" height="19" fill="#79c0ff"/>
+<text x="22.4" y="434.0" fill="#0d1117" font-weight="bold" textLength="58.8" lengthAdjust="spacingAndGlyphs">Search:</text>
+<rect x="89.6" y="420.0" width="898.8" height="19" fill="#79c0ff"/>
+<text x="89.6" y="434.0" fill="#0d1117" textLength="126.0" lengthAdjust="spacingAndGlyphs">--priority high</text>
+<text x="240.8" y="434.0" fill="#0d1117" textLength="184.8" lengthAdjust="spacingAndGlyphs">4 of 8 · Esc shows all</text>
+<text x="22.4" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">a</text>
+<text x="39.2" y="453.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">accept</text>
+<text x="114.8" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">b</text>
+<text x="131.6" y="453.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">send back</text>
+<text x="232.4" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">r</text>
+<text x="249.2" y="453.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">reply</text>
+<text x="316.4" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">s</text>
+<text x="333.2" y="453.0" fill="#e6edf3" textLength="201.6" lengthAdjust="spacingAndGlyphs">sort: into another state</text>
+<text x="560.0" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">n</text>
+<text x="576.8" y="453.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">new issue</text>
+<text x="677.6" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">u</text>
+<text x="694.4" y="453.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">take back</text>
+<text x="795.2" y="453.0" fill="#e6edf3" font-weight="bold" textLength="42.0" lengthAdjust="spacingAndGlyphs">Enter</text>
+<text x="845.6" y="453.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">open</text>
+<text x="22.4" y="472.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">←</text>
+<text x="39.2" y="472.0" fill="#e6edf3" textLength="142.8" lengthAdjust="spacingAndGlyphs">the column before</text>
+<text x="207.2" y="472.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">→</text>
+<text x="224.0" y="472.0" fill="#e6edf3" textLength="126.0" lengthAdjust="spacingAndGlyphs">the next column</text>
+<text x="375.2" y="472.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">Tab</text>
+<text x="408.8" y="472.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">next view</text>
+<text x="509.6" y="472.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">e</text>
+<text x="526.4" y="472.0" fill="#e6edf3" textLength="168.0" lengthAdjust="spacingAndGlyphs">edit the whole issue</text>
+<text x="719.6" y="472.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">R</text>
+<text x="736.4" y="472.0" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs">refresh</text>
+<text x="820.4" y="472.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">?</text>
+<text x="837.2" y="472.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">all keys</text>
+<text x="929.6" y="472.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">q</text>
+<text x="946.4" y="472.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">quit</text>
+</svg>

@@ -15,6 +15,7 @@ use std::{fmt::Write, fs, path::Path};
 use trk::{
     rules::Time,
     tui::{App, Message, Theme, draw},
+    work::Split,
 };
 
 const SIZE: (u16, u16) = (116, 23);
@@ -42,6 +43,7 @@ fn picture_of_the_screen() {
     for issue in issues {
         anna.ok(&[&["new", "--state", "todo", "--milestone", "M1"][..], issue].concat());
     }
+    anna.ok(&["set", "1", "2", "4", "6", "--priority", "high"]);
     claude.ok(&["next", "1"]);
     claude.ok(&["ask", "1", "Up or down? I advise up, as the tax office does.", "--blocking"]);
     claude.ok(&["next", "2"]);
@@ -75,11 +77,24 @@ fn picture_of_the_screen() {
             app.update(Message::Issue(2, Ok(desk.issue(2).unwrap().map(Box::new))));
             let mut terminal = Terminal::new(TestBackend::new(SIZE.0, SIZE.1)).unwrap();
             terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
-            let picture = svg(terminal.backend().buffer());
-            assert!(picture.contains("PAY-2") && picture.len() < 40_000, "{} bytes", picture.len());
-            fs::write(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/media/screen.svg"), picture).unwrap();
+            keep("screen.svg", terminal.backend().buffer(), "PAY-2");
+            // The board while a filter is active.
+            super::screen::deciding::press(&mut app, "6");
+            super::screen::deciding::press(&mut app, "/--priority high\n");
+            let Message::Loaded(Ok(mut shown)) = loaded(desk, now, Vec::new()) else { unreachable!() };
+            shown.filter = "--priority high".into();
+            shown.fits = desk.issues(|issue| issue.is_open() && issue.priority == 2, Split::State).unwrap();
+            app.update(Message::Loaded(Ok(shown)));
+            terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
+            keep("board.svg", terminal.backend().buffer(), "Esc shows all");
         },
     );
+}
+
+fn keep(name: &str, buffer: &Buffer, says: &str) {
+    let picture = svg(buffer);
+    assert!(picture.contains(says) && picture.len() < 40_000, "{} bytes", picture.len());
+    fs::write(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/media").join(name), picture).unwrap();
 }
 
 /// Every time in the record that much earlier.

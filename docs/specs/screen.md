@@ -128,6 +128,7 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 - **Rows:** Each names its tracker, what it waits for, what waits for it, its step and what can be done with it. Sections and their order are data. Projects, sprints or an order by hand add a kind of section, not a second layer.
 - **What can be done:** For each action, such as accepting or sending back, a row says that it is possible or why not, as data: held by whom since when, blocked by which issues, which points are open. The commands put the same reason into a sentence.
 - **Stricter than the commands in two cases:** An issue that somebody holds is not moved to another state in passing, because that would end the claim. It has to be released first. And only finished work can be accepted or sent back.
+- **New parts of the screen** are written so that a [browser](../proposals/browser-view.md#what-a-trial-has-shown) can use them later. A fact about an issue, such as how many of its parts are done, is a field of `work`. What a list holds, how it is sorted and what a row says is a function of the facts, which knows neither keys nor widths. What a person decides becomes a decision in a function without a dialog. Only keys, dialogs, scrolling and drawing know the terminal.
 - **Texts:** Markdown arrives as headings, paragraphs, lists, tables and code. HTML in it is shown as written and never interpreted.
 
 ## Checks
