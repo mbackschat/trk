@@ -16,8 +16,9 @@ pub(crate) fn flush() -> Result<String, Exit> {
     let entry = project.trackers.get(&name).ok_or_else(|| format!("unknown tracker {name}"))?;
     // Opening a session can already consult the backend or ask Git for a default member.
     let own = project.local_folder(&entry.key);
-    if Pending::quiet(&own, None)? && Shared::last(&own).map_or(Ok(true), |folder| Pending::quiet(&folder, None))? {
-        return Ok(EMPTY.into());
+    let quiet = Pending::quiet(&own, None)? && Shared::last(&own).map_or(Ok(true), |folder| Pending::quiet(&folder, None))?;
+    if quiet && Shared::is_settled(&own, &entry.settings) {
+        return Ok(EMPTY.to_owned() + &Shared::left_behind(&own).map_or_else(String::new, |why| why + "\n"));
     }
     let mut s = Session::of(project, &name)?;
     deliver(&mut s, None)
@@ -54,7 +55,7 @@ pub(super) fn deliver(s: &mut Session, input: Option<NoteInput>) -> Result<Strin
         let only = prepared.as_ref().map(|(held, _)| held.run.as_str());
         let append = prepared.as_ref().map(|(held, note)| (held, note));
         let stored = s.pending.freeze(&key, None, append, || s.queued_for(only)).map_err(before)?;
-        let Some(stored) = stored else { return Ok(EMPTY.into()) };
+        let Some(stored) = stored else { return Ok(EMPTY.to_owned() + &Shared::left_behind(&s.own).map_or_else(String::new, |why| why + "\n")) };
         stored
     };
     confirm(s, &checkpoint, combined).map_err(|mut error| {

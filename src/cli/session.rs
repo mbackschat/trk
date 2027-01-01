@@ -115,12 +115,34 @@ impl Session {
         let entry = project.trackers.get(name).cloned().ok_or_else(|| format!("there is no tracker \"{name}\". Available: {}", project.names()))?;
         let backend = Arc::from(project.open(name, &entry.settings)?);
         let (own, context) = (project.local_folder(&entry.key), context(&project)?);
-        let shared = Shared::of(&own, (&project.clone_folder(), &project.root), &entry.settings, &project::data_folder());
+        let shared = Shared::of(&own, (&project.clone_folder(), &project.root), &entry.settings, &project::data_folder())?;
         let pending = Pending::open(&shared.folder)?;
         // Missing figures must not stop any work.
         let context = Context { used: pending.used().unwrap_or_default(), ..context };
         let copy = Copy::open(&project.copy_folder(&entry))?;
-        Ok(Self { copy, pending, name: name.into(), project, entry, backend, context, folder: shared.folder.clone(), own, shared })
+        if shared.moved {
+            copy.outdate()?;
+        }
+        let mut s = Self { copy, pending, name: name.into(), project, entry, backend, context, folder: shared.folder.clone(), own, shared };
+        if let Some(newest) = s.shared.unchecked() {
+            s.sort_out(newest)?;
+        }
+        Ok(s)
+    }
+
+    /// After a change of the address: a tracker that has moved knows the claims that were copied along, and another one does not.
+    fn sort_out(&mut self, newest: i64) -> Result<(), Exit> {
+        // Out of reach, the next command tries it again.
+        if self.copy.sync(&*self.backend).is_err() {
+            return Ok(());
+        }
+        for held in self.pending.held()? {
+            if !self.known(held.issue)?.is_some_and(|issue| issue.runs.iter().any(|run| run.id == held.run)) {
+                self.pending.leave_out(&held.run, newest)?;
+            }
+        }
+        self.shared.checked();
+        Ok(())
     }
 
     /// Why a claim of another repository does not count here yet, as a further sentence.
@@ -827,8 +849,9 @@ impl Session {
         }
         if let Some(other) = all.last() {
             let (claimed, issue) = (self.issue_name(other.issue), other.issue);
-            let reason =
-                format!("{claimed} is claimed by another session in this clone. Stop working on it. If that session has ended: trk next {claimed} --take-over");
+            let reason = format!(
+                "{claimed} is claimed by another session on this computer. Stop working on it. If that session has ended: trk next {claimed} --take-over"
+            );
             if let Some(run) = self.issue(issue)?.run() {
                 return Err(self.claim_notice(issue, run.id.clone(), reason));
             }
@@ -837,7 +860,7 @@ impl Session {
         let name = self.issue_name(number);
         Err(match self.issue(number)?.run() {
             Some(run) if self.interrupted(&run.id, None).is_some() => format!(
-                "{name} was claimed by a trk next in this clone that was interrupted. Repeat it, or if its session has ended: trk next {name} --take-over"
+                "{name} was claimed by a trk next on this computer that was interrupted. Repeat it, or if its session has ended: trk next {name} --take-over"
             )
             .into(),
             Some(run) => format!("{name} is held by {} on {}, not from this clone{}", run.member, run.machine, self.alone()).into(),

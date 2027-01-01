@@ -128,6 +128,11 @@ impl Copy {
         Ok(u64::try_from(now() - synced).ok().filter(|_| synced > 0).map(Duration::from_millis))
     }
 
+    /// Forgets when it was synced, because the tracker is somewhere else now. The next read asks there.
+    pub fn outdate(&self) -> Result<()> {
+        self.checked(self.file.execute("UPDATE state SET synced = 0", []).map(drop))
+    }
+
     /// Adds our own accepted change, so that the next read shows it without a sync.
     pub(super) fn accepted(&mut self, base: &Revision, changes: &[Change], revision: &Revision) -> Result<()> {
         // If another process has moved the copy since, it already contains our change: nobody else's can follow directly on `base`.

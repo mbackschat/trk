@@ -239,6 +239,16 @@ impl Pending {
         Ok(notes == 0 && checkpoints == 0)
     }
 
+    /// The number of the note that was stored last in this folder, delivered or not.
+    pub(super) fn newest(folder: &Path) -> Result<i64> {
+        let path = folder.join("pending.db");
+        let read = || {
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?
+                .query_row("SELECT number FROM last WHERE only=1", [], |row| row.get(0))
+        };
+        read().map_err(|e| describe(&path, &e, "Its notes stay where they are"))
+    }
+
     /// Takes the claims along to the folder that several repositories share. Notes stay, and with them everything else, until they are delivered:
     /// each is bound to this file. Returns what waits. Doing it twice changes nothing.
     pub(super) fn hand_over(own: &Path, home: &Path) -> Result<Option<&'static str>> {
@@ -661,6 +671,19 @@ impl Pending {
             let seen = serde_json::to_string(&merged).expect("a map of numbers");
             self.checked(tx.execute("UPDATE held SET seen=?1 WHERE run=?2", params![seen, held.run]))?;
         }
+        self.checked(tx.commit())
+    }
+
+    /// Leaves out a claim that was copied along and its notes up to this number, because this tracker does not know it. They are kept where they
+    /// were copied from.
+    pub fn leave_out(&self, run: &str, newest: i64) -> Result<()> {
+        let tx = self.checked(rusqlite::Transaction::new_unchecked(&self.file, TransactionBehavior::Immediate))?;
+        let sealed: bool = self.checked(tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='note_seals')", [], |row| row.get(0)))?;
+        if sealed {
+            self.checked(tx.execute("DELETE FROM note_seals WHERE run = ?1 AND number <= ?2", params![run, newest]))?;
+        }
+        self.checked(tx.execute("DELETE FROM notes WHERE run = ?1 AND number <= ?2", params![run, newest]))?;
+        self.checked(tx.execute("DELETE FROM held WHERE run = ?1 AND NOT EXISTS (SELECT 1 FROM notes WHERE run = ?1)", [run]))?;
         self.checked(tx.commit())
     }
 

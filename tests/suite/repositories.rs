@@ -176,7 +176,7 @@ fn mr_08_a_repository_that_leaves_takes_no_note_of_the_others() {
     assert!(why.contains("PAY-2 is not claimed"), "{why}");
 }
 
-/// A tracker that moves house: every repository follows, and the last one brings what is waiting.
+/// A tracker that moves house: whoever gets there first brings along what waits, of all of them.
 #[test]
 fn mr_08_claims_follow_a_tracker_to_its_new_place() {
     let (world, core) = World::new("sqlite");
@@ -190,14 +190,86 @@ fn mr_08_claims_follow_a_tracker_to_its_new_place() {
     let new = copied(&world, &core);
     for desk in [&core, &client, &research] {
         points_at(desk, Some(&new));
-        desk.ok(&["ls"]);
     }
-    assert!(
-        refused(&core, "s1", &["finish", "1", "Too early"]).contains("research does not share its claims yet: a note waits there. Deliver it with trk flush")
-    );
-    works(&research, "s1", &["flush"]);
     works(&core, "s1", &["finish", "1", "After the move"]);
+    assert_eq!(works(&client, "s1", &["flush"]), "No pending notes\n");
     assert!(progress(&research, "1").contains("Before the move"));
+}
+
+/// Two go to the new address one after the other, and the second has stored something in between. It is named and is there again.
+#[test]
+fn mr_08_a_note_for_the_former_address_is_named_and_kept() {
+    let (world, core) = World::new("sqlite");
+    let client = beside(&core, "client");
+    core.ok(&["new", "One", "--state", "todo"]);
+    client.ok(&["ls"]);
+    works(&client, "s1", &["next", "1"]);
+    let new = copied(&world, &core);
+    points_at(&core, Some(&new));
+    core.ok(&["ls"]);
+    works(&client, "s1", &["note", "1", "Too late"]);
+    points_at(&client, Some(&new));
+    let hint = "For the former address of this tracker a note waits. It is there again as soon as this repository has that address\n";
+    assert_eq!(works(&client, "s1", &["flush"]), format!("No pending notes\n{hint}"));
+    points_at(&client, None);
+    assert!(works(&client, "s1", &["flush"]).contains("1 confirmed"));
+    assert!(progress(&client, "1").contains("Too late"));
+}
+
+/// What was done in a trial stays there and keeps nobody from the real work.
+#[test]
+fn mr_08_coming_back_from_a_trial_finds_everything_as_it_was() {
+    let (world, core) = World::new("sqlite");
+    let client = beside(&core, "client");
+    core.ok(&["new", "One", "--state", "todo"]);
+    core.ok(&["new", "Two", "--state", "todo"]);
+    client.ok(&["ls"]);
+    works(&client, "s1", &["next", "1"]);
+    let trial = copied(&world, &core);
+    points_at(&client, Some(&trial));
+    works(&client, "s1", &["next", "2"]);
+    works(&client, "s1", &["note", "2", "Only a trial"]);
+    points_at(&client, None);
+    works(&client, "s1", &["note", "1", "Real again"]);
+    works(&core, "s1", &["finish", "1", "Done"]);
+    assert!(progress(&core, "1").contains("Real again") && !progress(&core, "2").contains("Only a trial"));
+    points_at(&client, Some(&trial));
+    assert!(works(&client, "s1", &["flush"]).contains("1 confirmed"));
+}
+
+/// Several commands meet a changed address at once. Each either works in the right folder or says that it has to be repeated.
+#[test]
+fn mr_08_commands_at_the_moment_of_a_move_lose_nothing() {
+    let (world, core) = World::new("sqlite");
+    let client = beside(&core, "client");
+    for title in ["One", "Two", "Three"] {
+        core.ok(&["new", title, "--state", "todo"]);
+    }
+    client.ok(&["ls"]);
+    let new = copied(&world, &core);
+    points_at(&client, Some(&new));
+    let all: Vec<_> = ["s1", "s2", "s3"].iter().map(|one| (one, client.command(&["next"]).env("TRK_SESSION", one).spawn().unwrap())).collect();
+    for (session, child) in all {
+        let output = child.wait_with_output().unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success(), "{text}");
+        works(&client, session, &["finish", &text[4..5], "Done"]);
+    }
+}
+
+/// The process ended after it had noted where everything goes, and before it was there.
+#[test]
+fn mr_08_an_interrupted_join_is_done_again_with_everything() {
+    let (_world, core) = World::new("sqlite");
+    core.ok(&["new", "One", "--state", "todo"]);
+    works(&core, "s1", &["next", "1"]);
+    works(&core, "s1", &["note", "1", "Only copy"]);
+    let own = fs::read_dir(core.home.join("data/trk/copies")).unwrap().next().unwrap().unwrap().path();
+    fs::write(own.join("joined"), "pay-000000000000").unwrap();
+    fs::create_dir_all(core.home.join("data/trk/shared/draft-left")).unwrap();
+    let client = beside(&core, "client");
+    works(&client, "s1", &["finish", "1", "Done"]);
+    assert!(progress(&client, "1").contains("Only copy") && !core.home.join("data/trk/shared/draft-left").exists());
 }
 
 /// A repository that has used its own folder for longer changes nothing for those that share already.
@@ -243,6 +315,14 @@ fn mr_09_the_commits_of_an_issue_are_found_in_every_repository() {
     }
     let found: Value = serde_json::from_str(&client.ok(&["commits", "1", "--json"])).unwrap();
     assert!(found.as_array().unwrap().iter().any(|commit| commit["repository"] == "client"), "{found}");
+    // A hash is found wherever it is, and the release notes count the work in every repository.
+    let hash = git(&client.folder, &["rev-parse", "HEAD"]);
+    assert!(core.ok(&["commits", &hash[..9]]).contains(" client names feat: use the guards"));
+    core.fails(1, &["commits", "abcdef1234"], &["git log: "]);
+    core.ok(&["milestone", "Saving"]);
+    let person = core.at(core.folder.clone(), core.home.clone()).person();
+    person.ok(&["set", "1", "--milestone", "M1", "--state", "done"]);
+    assert!(!research.ok(&["changelog", "M1"]).contains("Without a summary"));
     // Another clone of one of them has the same commits and the same name, and adds neither.
     let again = beside(&client, "again/client");
     fs::remove_dir_all(&again.folder).unwrap();
@@ -295,10 +375,7 @@ fn mr_07_mr_08_an_interrupted_command_goes_on_elsewhere_and_a_running_one_is_lef
         all.into_iter().find(|folder| fs::read_to_string(folder.join("place.json")).unwrap().contains(name)).unwrap()
     };
     // As if it had not joined yet.
-    let card = of("research").join("place.json");
-    let mut text: Value = serde_json::from_str(&fs::read_to_string(&card).unwrap()).unwrap();
-    text.as_object_mut().unwrap().remove("joined").unwrap();
-    fs::write(&card, text.to_string()).unwrap();
+    fs::remove_file(of("research").join("joined")).unwrap();
     let lock = fs::File::open(of("research").join("used.lock")).unwrap();
     lock.lock_shared().unwrap();
     running.fails(1, &["note", "1", "Too early"], &["Another trk command is running in this repository"]);
@@ -361,4 +438,45 @@ fn mr_08_the_same_relative_address_in_two_places_means_two_trackers() {
         works(desk, "s1", &["flush"]);
     }
     assert!(!desk.home.join("data/trk/shared").exists());
+}
+
+/// The code that somebody needs next can wait on a branch of another repository.
+#[test]
+fn mr_09_a_claim_names_finished_work_that_another_repository_has_not_merged() {
+    let (_world, core) = World::new("sqlite");
+    let client = beside(&core, "client");
+    core.ok(&["new", "Endpoint", "--state", "todo"]);
+    core.ok(&["new", "Button", "--state", "todo", "--blocked-by", "1"]);
+    for desk in [&core, &client] {
+        git(&desk.folder, &["init", "-q", "-b", "main"]);
+        named(&desk.folder);
+        git(&desk.folder, &["commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "chore: begin"]);
+    }
+    client.ok(&["ls"]);
+    works(&core, "s1", &["next", "1"]);
+    git(&core.folder, &["checkout", "-q", "-b", "endpoint"]);
+    git(&core.folder, &["commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "feat: endpoint", "-m", "Refs PAY-1"]);
+    works(&core, "s1", &["finish", "1", "Endpoint is there"]);
+    core.at(core.folder.clone(), core.home.clone()).person().ok(&["set", "1", "--state", "done"]);
+    git(&core.folder, &["checkout", "-q", "main"]);
+    let text = works(&client, "s1", &["next", "2"]);
+    let name = core.folder.canonicalize().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+    assert!(text.contains(&format!("PAY-1 is Done, but its commit is not in the branch checked out in {name}: ")) && text.contains(" on endpoint\n"), "{text}");
+    works(&client, "s1", &["release", "2"]);
+    git(&core.folder, &["merge", "-q", "endpoint"]);
+    assert!(!works(&client, "s1", &["next", "2"]).contains("but its commit"));
+}
+
+/// A recent copy says nothing about another tracker.
+#[test]
+fn mr_08_the_first_look_after_a_move_asks_the_new_tracker() {
+    let (world, core) = World::new("sqlite");
+    core.ok(&["new", "One", "--state", "todo"]);
+    let trial = copied(&world, &core);
+    core.ok(&["new", "Two", "--state", "todo"]);
+    assert!(core.ok(&["ls"]).contains("PAY-2"));
+    points_at(&core, Some(&trial));
+    assert!(!core.ok(&["ls"]).contains("PAY-2"));
+    points_at(&core, None);
+    assert!(core.ok(&["ls"]).contains("PAY-2"));
 }

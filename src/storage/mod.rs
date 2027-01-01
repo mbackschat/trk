@@ -409,4 +409,36 @@ mod tests {
             assert_ne!(host_and_path(other), one, "{other}");
         }
     }
+
+    /// A tracker in the checkout has no address to share, and what waits for the other tracker is neither used for it nor lost.
+    #[test]
+    fn mr_08_a_tracker_in_the_checkout_keeps_its_notes_apart() {
+        use crate::tracker::{Pending, Shared};
+        use serde_json::json;
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("trk-shared-{}", uuid::Uuid::new_v4()));
+        let data = root.join("data");
+        let settings = |value: Value| value.as_object().unwrap().clone();
+        let common = settings(json!({"backend": "sqlite", "path": root.join("pay.db")}));
+        let inside = settings(json!({"backend": "git-folder"}));
+        let of = |name: &str, settings: &Map<String, Value>| {
+            let (repository, own) = (root.join(name), data.join("copies").join(format!("pay-{name}")));
+            fs::create_dir_all(&repository).unwrap();
+            let shared = Shared::of(&own, (&repository, &repository), settings, &data).unwrap();
+            drop(Pending::open(&shared.folder).unwrap());
+            shared.folder.clone()
+        };
+        let own = of("a", &common);
+        let together = of("b", &common);
+        assert!(own != together && of("a", &common) == together);
+        fs::create_dir_all(together.join("drafts")).unwrap();
+        fs::write(together.join("drafts/1"), "text").unwrap();
+        let apart = of("b", &inside);
+        assert!(apart != together && apart != data.join("copies/pay-b") && of("b", &inside) == apart);
+        fs::write(apart.join("drafts/2"), "only here").unwrap();
+        assert_eq!(of("b", &common), together);
+        assert!(together.join("drafts/1").exists() && !together.join("drafts/2").exists());
+        assert!(of("b", &inside) == apart && apart.join("drafts/2").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 }
