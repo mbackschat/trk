@@ -991,6 +991,17 @@ fn bu_03_a_claim_that_ends_with_accepted_work_was_handed_over() {
     board.apply(|v| rules::release(v, &context, returned, None)).unwrap();
     let found = rules::stats(&board.tracker(), &board.all(), start, board.now, |_| true);
     assert_eq!((found.handed_over, found.released), (1, 2));
+    let reviewed = board.todo("moved to Review");
+    board.take(reviewed, "r4");
+    board.state(reviewed, "review").unwrap();
+    // Two events of one second: somebody gives an issue up and somebody else closes it.
+    let both = board.todo("given up and closed");
+    board.take(both, "r5");
+    let now = board.now;
+    board.apply(|v| rules::release(v, &rules::Context { now, ..context.clone() }, both, None)).unwrap();
+    board.apply(|v| rules::edit(v, &rules::Context { now, ..context.clone() }, both, &Edit { state: Some("done".into()), ..Edit::default() })).unwrap();
+    let found = rules::stats(&board.tracker(), &board.all(), start, board.now.plus(60), |_| true);
+    assert_eq!((found.handed_over, found.released), (2, 3));
 }
 
 /// BU-03 and the figures of `trk stats`. Every command of the board takes a minute.

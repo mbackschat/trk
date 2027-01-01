@@ -116,18 +116,44 @@ fn cl_76_a_name_of_the_other_form_is_understood_or_answered_and_no_tip_says_the_
     assert!(issue["criteria"].as_array().unwrap().iter().any(|point| point["text"] == "Shown"), "{issue}");
     assert!(!desk.ok(&["set", "--help"]).contains("add-label"));
 
-    // Only these two pairs of words are near enough for the parser.
-    for typed in ["--labled", "--add-blocks", "--with-label", "--unblocks", "--do-label"] {
-        let (code, refusal) = desk.run(&["set", "1", typed, "x"]);
-        let opposite = refusal.contains("--not-") || typed == "--unblocks" && refusal.contains("--blocks");
-        assert!(code == 2 && !opposite, "{typed}: {refusal}");
+    // Found by a review: the parser advised the opposite or something else, and a filter for that dropped right tips (2027-01-01).
+    let advice = |command: &[&str], typed: &str| {
+        let (code, refusal) = desk.run(&[command, &[typed, "x"]].concat());
+        assert_eq!(code, 2, "{refusal}");
+        refusal.lines().find(|line| line.contains("tip:")).map(|line| line.rsplit("'--").next().unwrap().trim_end_matches('\'').to_owned())
+    };
+    for (typed, right) in [
+        ("--rm-label", "not-label"),
+        ("--not_label", "not-label"),
+        ("--remov-label", "not-label"),
+        ("--rm-blocks", "not-blocks"),
+        ("--unblocks", "not-blocks"),
+        ("--not_blocked_by", "not-blocked-by"),
+        ("--remove-blocked-by", "not-blocked-by"),
+        ("--remove-criterion", "not-criterion"),
+        ("--rm-related", "not-relates"),
+        ("--append-criteria", "criterion"),
+        ("--with-label", "label"),
+        ("--add-blocks", "blocks"),
+        ("--notlabel", "not-label"),
+        ("--priorty", "priority"),
+    ] {
+        assert_eq!(advice(&["set", "1"], typed).as_deref(), Some(right), "{typed}");
     }
-    desk.fails(2, &["set", "1", "--priorty", "low"], &["--priority"]);
+    for typed in ["--do-label", "--add-file", "--rm-priority"] {
+        assert_eq!(advice(&["set", "1"], typed), None, "{typed}");
+    }
+    assert_eq!(advice(&["settings"], "--del-member").as_deref(), Some("remove-member"));
+    assert_eq!(advice(&["ls"], "--udner").as_deref(), Some("under"));
+    assert_eq!(advice(&["ls"], "--ulabeled").as_deref(), Some("unlabeled"));
+    assert_eq!(advice(&["milestone", "1"], "--remov").as_deref(), Some("remove"));
 
     for (typed, right) in [("label", "add_labels"), ("criteria", "add_criteria"), ("not-label", "remove_labels"), ("relates", "related")] {
         write(&desk, "names", &json!([{"id": 1, typed: ["x"]}]));
         let (_, refusal) = desk.run(SUBMIT);
         assert!(refusal.contains(&format!("unknown field \"{typed}\". Use {right}")) && !refusal.contains("Valid"), "{refusal}");
+        // `trk set --criteria` replaces them all.
+        assert_eq!(refusal.contains("keeps the others"), typed == "criteria", "{refusal}");
     }
     let plan = json!({"request": "p", "issues": [{"ref": "a", "title": "Tax", "add_labels": ["bug"]}]}).to_string();
     std::fs::write(desk.folder.join("plan.json"), plan).unwrap();
@@ -152,7 +178,10 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
         assert!(refusal.len() <= 200 && refusal.contains("trk finish-many"), "{} {refusal}", refusal.len());
     }
     assert!(refused("create-many", json!({"request": "k", "edits": rows})).contains("trk set-many"));
-    assert!(refused("finish-many", json!({"edits": rows})).contains(r#"Expected {"issues":"#));
+    let refusal = refused("finish-many", json!({"edits": rows}));
+    assert!(refusal.len() <= 200 && refusal.contains("trk set-many") && refusal.contains(r#"{"issues":[{"id":17"#), "{} {refusal}", refusal.len());
+    let refusal = refused("set-many", json!({"request": "k", "edits": [{"id": 3, "summary": "Done"}]}));
+    assert!(refusal.len() <= 200 && refusal.contains("trk finish-many"), "{} {refusal}", refusal.len());
     // As the refusal says.
     std::fs::write(desk.folder.join("right.json"), json!({"request": "k", "edits": rows}).to_string()).unwrap();
     desk.ok(&["set-many", "right.json"]);
@@ -161,7 +190,8 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
     let refusal = refused("create-many", json!({"request": "n", "issues": plan}));
     assert!(refusal.contains(r#"unknown field "titel""#) && refusal.contains(r#"unknown field "colour""#), "{refusal}");
     assert!(refusal.matches("criteria").count() == 1 && refusal.contains("title, description, criteria"), "the names once: {refusal}");
-    assert!(refused("set-many", json!({"request": "n", "edits": [{"id": 3, "titel": "Tax"}]})).contains("Valid: id, title"));
+    let refusal = refused("set-many", json!({"request": "n", "edits": [{"id": 3, "titel": "Tax", "colour": "x"}, {"id": 2, "size": 3}]}));
+    assert!(refusal.contains(r#"unknown field "colour""#) && refusal.matches("Valid fields: id, title").count() == 1, "the names once: {refusal}");
     assert!(refused("finish-many", json!({"issues": [{"id": 3, "sumary": "Tax"}]})).contains("`summary`"));
 }
 

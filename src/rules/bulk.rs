@@ -146,10 +146,14 @@ fn meant(key: &str, fields: &[&'static str]) -> Option<&'static str> {
 fn existing(rows: &[Row], nothing: &str, place: &str) -> std::result::Result<(), String> {
     let Some(row) = rows.iter().find(|row| row.has("id")) else { return Ok(()) };
     Err(if row.has("summary") {
-        format!(r#"{nothing}. Handovers go to trk finish-many: {{"issues":[{{"id":17,"summary":"what changed and how you checked it"}}]}}"#)
+        handovers(nothing)
     } else {
         format!(r#"{nothing}. "id" names an existing issue, which {place}: {{"request":"key","edits":[{{"id":17,"priority":"high"}}]}}. A new one has "ref""#)
     })
+}
+
+fn handovers(nothing: &str) -> String {
+    format!(r#"{nothing}. Handovers go to trk finish-many: {{"issues":[{{"id":17,"summary":"what changed and how you checked it"}}]}}"#)
 }
 
 // Positions, unlike refs and their contents, are known before validating a retry with a different payload.
@@ -873,7 +877,13 @@ impl Finished {
 impl Handovers {
     pub fn read(text: &str) -> std::result::Result<Self, String> {
         let example = r#"Expected {"issues":[{"id":17,"summary":"what changed and how you checked it","met":[1,2]}]}"#;
-        let read = serde_json::from_str::<super::input::Object<Self>>(text).map_err(|e| format!("nothing handed over. {e}. {example}"))?.0;
+        let read = serde_json::from_str::<super::input::Object<Self>>(text)
+            .map_err(|e| match e.to_string() {
+                // The form alone would turn a change of the priority into a handover.
+                e if e.starts_with("unknown field `edits`") => format!("nothing handed over. \"edits\" are for trk set-many. For a handover: {example}"),
+                e => format!("nothing handed over. {e}. {example}"),
+            })?
+            .0;
         if !(1..=MAX).contains(&read.issues.len()) {
             return Err(format!("nothing handed over. Give 1 to {MAX} issues in one request"));
         }
@@ -898,6 +908,9 @@ impl Edits {
     pub fn read(text: &str) -> std::result::Result<Self, String> {
         let edits = serde_json::from_str::<super::input::Object<Self>>(text).map_err(|e| format!("{NO_CHANGE}. {e}"))?.0;
         existing(&edits.issues, NO_CHANGE, "belongs under \"edits\"")?;
+        if edits.edits.iter().any(|row| row.has("summary")) {
+            return Err(handovers(NO_CHANGE));
+        }
         if !(1..=MAX).contains(&(edits.edits.len() + edits.issues.len())) {
             return Err(format!("give 1 to {MAX} edits in one request"));
         }
@@ -990,8 +1003,12 @@ impl Fields<'_> {
         ];
         for key in self.row.0.keys().filter(|key| !FIELDS.contains(&key.as_str())) {
             match meant(key, &FIELDS) {
+                // `trk set --labels` replaces them all, and nothing here does.
+                Some(name) if matches!(key.as_str(), "criteria" | "labels" | "links") => {
+                    self.error(format!("unknown field {key:?}. Use {name}, which keeps the others"));
+                }
                 Some(name) => self.error(format!("unknown field {key:?}. Use {name}")),
-                None => self.error(format!("unknown field {key:?}. Valid: {}", FIELDS.join(", "))),
+                None => self.unknown("field", key, FIELDS.iter().map(ToString::to_string)),
             }
         }
         if !self.row.0.keys().any(|key| key != "id" && key != "was") {

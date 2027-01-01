@@ -58,7 +58,7 @@ A run without `changes` was not observed. A batch has them on the batch, not on 
 | Figure | Counts |
 | --- | --- |
 | Created, finished, canceled, open now | Issues. A batch is no issue of its own, its parts are. |
-| Runs | Those that ended: handed over, stuck, released or expired. Work accepted straight from In Progress was handed over. |
+| Runs | Those that ended: handed over, stuck, released or expired. Work that somebody moves from In Progress to Review, Merging or Done was handed over. |
 | Reviews | Accepted, or sent back to be worked on again. A batch counts once. |
 | With the agent | From claim to handover, all runs of an issue together. The time of a batch is shared among its finished parts, so that batches can be compared with single issues. |
 | Waiting for a person | In Review, Needs Attention or another state where a person has to act |

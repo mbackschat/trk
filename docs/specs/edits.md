@@ -61,7 +61,7 @@ echo '{"issues":[{"id":17,"summary":"Receipts show EUR, tested","met":[1,2]},{"i
 | BE-08 | Answers, returned work, acceptance with points or a reason, assignees, descriptions and new issues are one change with other edits, on every backend. One refusal stores nothing and names what somebody else has decided meanwhile. A repetition stores nothing twice, for each kind alone and from another clone. |
 | BE-09 | Such a request ends or takes over no claim of others. An agent cannot answer a blocking question or accept work with open points by it. |
 | BE-06 | Points that this session has not read are refused and shown, and the same request then suffices. An issue claimed by others keeps its state. |
-| BE-10 | A row that belongs to another of the three commands gets one refusal of at most 200 bytes, which names the command and its form. An unknown field is refused together with the valid ones, named once. |
+| BE-10 | A row that belongs to another of the three commands gets one refusal of at most 200 bytes, which names the command and its form. This includes `edits` given to `trk finish-many`. An unknown field is refused together with the valid ones, named once. |
 | HM-01 | Different evidence for several claims, or for the parts of a batch and the batch, is stored in one change on every backend. Waiting notes go along. `--check` stores nothing. |
 | HM-02 | A changed description, an open point, a foreign claim and an unknown issue are refused and nothing is stored. Marks never reach another issue. |
 | HM-03 | Repeating the request after a lost reply changes nothing, also if a reviewer has accepted one of the issues. |

@@ -54,13 +54,13 @@ pub fn stats(tracker: &Tracker, issues: &[Issue], from: Time, to: Time, wanted: 
             found.canceled += usize::from(issue.canceled.is_some_and(within));
             found.open += usize::from(issue.is_open());
         }
-        for run in issue.runs.iter().filter(|r| r.ended.is_some_and(within)) {
+        for (place, run) in issue.runs.iter().enumerate().filter(|(_, r)| r.ended.is_some_and(within)) {
             match run.end {
                 Some(End::Finished) => found.handed_over += 1,
                 Some(End::Stuck) => found.stuck += 1,
                 Some(End::Expired) => found.expired += 1,
                 // Accepted without a handover before, as `trk set-many` allows. The record says released, because nobody else took part.
-                Some(End::Released) | None if run.ended.is_some_and(|at| accepted(tracker, issue, at)) => found.handed_over += 1,
+                Some(End::Released) | None if accepted(tracker, issue, place) => found.handed_over += 1,
                 Some(End::Released) | None => found.released += 1,
             }
             match run.other.get("tokens").and_then(|tokens| Tokens::deserialize(tokens).ok()) {
@@ -98,12 +98,16 @@ pub fn stats(tracker: &Tracker, issues: &[Issue], from: Time, to: Time, wanted: 
     found
 }
 
-/// Whether its work was accepted at this instant, whatever has become of it since.
-fn accepted(tracker: &Tracker, issue: &Issue, at: Time) -> bool {
-    issue.history.iter().filter(|e| e.field == "state" && e.at == at).any(|e| {
-        let to = e.to.as_str().unwrap_or_default();
-        to == state::MERGING || tracker.state(to).is_some_and(|s| s.category == Category::Completed)
-    })
+/// Whether a claim ended because its issue went on from In Progress, to a person or as done, whatever has become of it since.
+fn accepted(tracker: &Tracker, issue: &Issue, place: usize) -> bool {
+    let ended = issue.runs[place].ended;
+    // Somebody else took it over, and may have been done within the same second.
+    let is_last = issue.runs.get(place + 1).is_none_or(|next| Some(next.started) != ended);
+    is_last
+        && issue.history.iter().filter(|e| e.field == "state" && Some(e.at) == ended && e.from == state::IN_PROGRESS).any(|e| {
+            let to = e.to.as_str().unwrap_or_default();
+            [state::REVIEW, state::MERGING].contains(&to) || tracker.state(to).is_some_and(|s| s.category == Category::Completed)
+        })
 }
 
 /// How long an issue was in states where a person has to act.

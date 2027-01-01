@@ -38,6 +38,7 @@ mod sprints;
 mod states;
 mod stats;
 mod templates;
+mod tip;
 mod triage;
 mod upgrade;
 mod views;
@@ -415,17 +416,6 @@ fn codex_rule() -> String {
 }
 
 /// What the parser says, without the lines that would only send an agent to the help.
-/// The parser compares letters only. For `--add-label` it advised `--not-label`, and whoever followed that removed a label (CL-76).
-fn suggests_the_opposite(error: &clap::Error) -> bool {
-    use clap::error::{ContextKind, ContextValue};
-    let negative = |name: &str| ["--not-", "--no-", "--un", "--remove", "--without", "--delete"].iter().any(|start| name.starts_with(start));
-    let Some(ContextValue::String(typed)) = error.get(ContextKind::InvalidArg) else { return false };
-    match error.get(ContextKind::SuggestedArg) {
-        Some(ContextValue::String(suggested)) => negative(typed) != negative(suggested),
-        _ => false,
-    }
-}
-
 fn misused(error: &clap::Error) -> String {
     if matches!(error.kind(), ErrorKind::InvalidValue | ErrorKind::ValueValidation)
         && error.get(clap::error::ContextKind::InvalidArg).is_some_and(|arg| arg.to_string().starts_with("--revise "))
@@ -436,14 +426,17 @@ fn misused(error: &clap::Error) -> String {
     if !text.starts_with("error: ") {
         return text;
     }
-    let opposite = suggests_the_opposite(error);
+    let tip = tip::tip(error);
     let useless = |line: &&str| {
-        opposite && (line.trim_start().starts_with("tip:") || line.starts_with("Usage:"))
+        !matches!(tip, tip::Tip::Theirs) && (line.trim_start().starts_with("tip:") || line.starts_with("Usage:"))
             || line.trim().is_empty()
             || line.starts_with("For more information")
             || line.ends_with("<COMMAND>")
     };
     let mut out = text.lines().filter(|l| !useless(l)).collect::<Vec<_>>().join("\n");
+    if let tip::Tip::Ours(tip) = &tip {
+        out = format!("{out}\n{tip}");
+    }
     if error.kind() == ErrorKind::InvalidSubcommand && !out.contains("tip:") {
         // CL-09 bounds the fallback independently of the command catalog and the mistyped word.
         const COMMON: &str = "\nTry: next, show, note, finish, stuck, new, create-many, ls, set, edit, comment, answer, batch, status, impact";
