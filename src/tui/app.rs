@@ -127,7 +127,7 @@ pub enum Message {
     /// Issues that may be about the same as this title, the most similar first.
     Alike(String, Vec<u64>),
     /// What the last change of this person was, or why it cannot be taken back.
-    Undoable(u64, Result<(Moment, String), String>),
+    Undoable(Result<Undoable, String>),
     Ran(Order, Result<String, String>),
     /// An unfinished text is safe on this computer.
     TextKept,
@@ -171,13 +171,22 @@ pub enum Effect {
         text: String,
     },
     Alike(String),
-    Undoable(u64),
+    Undoable(Vec<u64>),
     /// Stores something at once.
     Run(Order),
     /// Into the clipboard.
     Copy(String),
     Suspend,
     Quit,
+}
+
+/// What the last changes of this person to some issues were.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Undoable {
+    /// Each with its fields and its time in words.
+    pub changes: Vec<(u64, Moment, String)>,
+    /// Why the others cannot be taken back.
+    pub left: Vec<(u64, String)>,
 }
 
 /// What a person who has left has to know.
@@ -192,8 +201,10 @@ pub struct Left {
 /// A change on its way into the file that keeps decisions.
 #[derive(Default)]
 struct Storing {
-    /// What it takes back, by number and in words.
-    takes: Option<(u64, String)>,
+    /// What it takes back, by numbers and in words.
+    takes: Option<(Vec<u64>, String)>,
+    /// What it keeps was decided with one key.
+    together: bool,
     /// The texts it was made of, by place. If it is not kept, they are not finished again.
     texts: Vec<(String, String)>,
 }
@@ -266,6 +277,8 @@ pub struct App {
     storing: VecDeque<Storing>,
     /// Issues that were moved up or down while an earlier decision was still being kept.
     moves: Vec<(Vec<u64>, bool)>,
+    /// Decisions that were made with one key, by their numbers, so that they are also taken back with one.
+    together: Vec<Vec<u64>>,
     /// How many texts are on their way into that file.
     keeping: usize,
     /// Asked for with S, and waiting until the network is free.
@@ -331,6 +344,7 @@ impl Default for App {
             running: None,
             storing: VecDeque::new(),
             moves: Vec::new(),
+            together: Vec::new(),
             keeping: 0,
             wanted: false,
             later: false,
@@ -373,6 +387,7 @@ impl App {
             (_, Some(Dialog::Choose { .. }), _) => Place::Choose,
             (_, Some(Dialog::Check { .. }), _) => Place::Check,
             (_, Some(Dialog::Sure { .. }), _) => Place::Sure,
+            (_, Some(Dialog::Note(_)), _) => Place::Note,
             (.., false) => Place::Issue,
             _ if self.on_board() => Place::Board,
             _ => Place::List,
@@ -458,6 +473,14 @@ impl App {
                 if let Some(why) = self.unanswered(&before, act, key, &effects) {
                     self.message = Some(why);
                 }
+                // No other key of this place opens a box by itself, so nothing else can be lost here.
+                if act.is_some_and(Act::asks)
+                    && self.dialog.is_none()
+                    && effects.is_empty()
+                    && let Some(why) = self.message.take()
+                {
+                    self.dialog = Some(Dialog::Note(why));
+                }
                 effects
             }
             Message::Paste(text) => match self.dialog.as_mut().and_then(Dialog::typed) {
@@ -475,9 +498,13 @@ impl App {
                 let mut effects = Vec::new();
                 match (kept, &mut self.shown) {
                     (Ok(kept), Some(shown)) => {
-                        if let Some((number, words)) = stored.takes {
-                            let still = kept.iter().any(|one| one.number == number);
+                        if let Some((numbers, words)) = stored.takes {
+                            let still = kept.iter().any(|one| numbers.contains(&one.number));
                             self.message = Some(if still { "it is on its way and cannot be taken back now".into() } else { format!("taken back: {words}") });
+                        }
+                        if stored.together {
+                            let new = |one: &&Collected| one.screen == self.screen && shown.collected.iter().all(|old| old.number != one.number);
+                            self.together.push(kept.iter().filter(new).map(|one| one.number).collect());
                         }
                         shown.collected = kept;
                         self.arrange();
@@ -500,8 +527,8 @@ impl App {
                 self.alike = (title, numbers);
                 Vec::new()
             }
-            Message::Undoable(number, words) => {
-                self.undoable(number, words);
+            Message::Undoable(found) => {
+                self.undoable(found);
                 Vec::new()
             }
             Message::Ran(order, result) => self.ran(&order, result),
@@ -611,6 +638,10 @@ impl App {
         // A key in a dialog is about the issue of the dialog.
         let gone = self.gone.take_if(|_| self.dialog.is_none());
         let replaces = std::mem::take(&mut self.replaces);
+        // Only what belongs to a sentence stays in the box.
+        if matches!(self.dialog, Some(Dialog::Note(_))) && !matches!(key.code, KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Enter | KeyCode::Esc) {
+            self.dialog = None;
+        }
         let act = keys::act(self.place(), key);
         let decides =
             matches!(act, Some(Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Plan(_) | Act::Mark | Act::Copy | Act::Document | Act::Release));
@@ -916,7 +947,7 @@ impl App {
     fn single(&mut self) -> Option<Row> {
         let mut rows = self.meant();
         if rows.len() > 1 {
-            self.message = Some(format!("this goes one issue at a time. {} selects none", sign(Act::Clear)));
+            self.message = Some(format!("this goes one issue at a time, and {} are selected", rows.len()));
             return None;
         }
         rows.pop()
@@ -959,8 +990,11 @@ impl App {
     fn answer(&mut self) -> Vec<Effect> {
         let rows = self.meant();
         let [row] = rows.as_slice() else {
-            if !rows.is_empty() {
-                self.message = Some(format!("each question needs an answer of its own. {} selects none", sign(Act::Clear)));
+            let asks = |row: &Row| row.may(Action::Answer) || row.issue.questions().iter().any(|question| question.answers.is_empty());
+            if rows.iter().any(asks) {
+                self.message = Some(format!("each question needs an answer of its own, and {} issues are selected", rows.len()));
+            } else if !rows.is_empty() {
+                self.write(rows.into_iter().map(|row| row.issue).collect(), What::Comment);
             }
             return Vec::new();
         };
@@ -981,7 +1015,7 @@ impl App {
                     self.write(vec![row.issue], What::GoOn);
                 }
             }
-            None if asked.is_empty() => self.refuse(&Reason::NothingAsked, number),
+            None if asked.is_empty() => self.write(vec![row.issue], What::Comment),
             None => self.message = Some(format!("it is answered. {} takes the answer back", sign(Act::TakeBack))),
         }
         Vec::new()
@@ -1019,7 +1053,7 @@ impl App {
         let Some(shown) = &self.shown else { return Vec::new() };
         let tracker = &shown.tracker;
         let done = match self.dialog.clone() {
-            None => Ok(Vec::new()),
+            None | Some(Dialog::Note(_)) => Ok(Vec::new()),
             Some(Dialog::Choose { .. } | Dialog::Check { .. }) => Ok(self.chosen()),
             Some(Dialog::Sure { order, .. }) => Ok(self.run(order)),
             Some(Dialog::Write { what: What::Filter, input, .. }) => {
@@ -1094,10 +1128,19 @@ impl App {
         let found = last.clone().find(mine).or_else(|| last.clone().find(|one| one.screen == self.screen || matches!(one.standing, Standing::Refused(_))));
         let Some(shown) = &self.shown else { return Vec::new() };
         if let Some(one) = found {
-            let name = one.decision.issue.map_or_else(|| "the new issue".into(), |number| shown.tracker.name(number));
-            let (number, words) = (one.number, format!("{name} → {}", decide::words(&shown.tracker, &one.decision)));
-            self.storing.push_back(Storing { takes: Some((number, words)), texts: Vec::new() });
-            return vec![Effect::Decide { instead_of: vec![number], decided: Vec::new(), texts: Vec::new() }];
+            let group = self.together.iter().find(|group| group.contains(&one.number));
+            let those: Vec<&Collected> = self
+                .collected()
+                .iter()
+                .filter(free)
+                .filter(|other| other.number == one.number || group.is_some_and(|group| group.contains(&other.number)))
+                .collect();
+            let issues: Vec<u64> = those.iter().filter_map(|one| one.decision.issue).collect();
+            let name = if issues.is_empty() { "the new issue".into() } else { crate::tui::draw::names(&shown.tracker, &issues) };
+            let (numbers, words) =
+                (those.iter().map(|one| one.number).collect::<Vec<_>>(), format!("{name} → {}", decide::words(&shown.tracker, &one.decision)));
+            self.storing.push_back(Storing { takes: Some((numbers.clone(), words)), ..Storing::default() });
+            return vec![Effect::Decide { instead_of: numbers, decided: Vec::new(), texts: Vec::new() }];
         }
         if self.collected().is_empty() {
             return self.undo();

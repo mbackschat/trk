@@ -42,6 +42,8 @@ pub enum Dialog {
         order: Order,
         words: String,
     },
+    /// Why there is nothing to ask. A box and no message, so that a sentence that is typed all the same goes nowhere.
+    Note(String),
 }
 
 /// What a text is for.
@@ -51,6 +53,8 @@ pub enum What {
     Answer(usize),
     /// Work has stopped without a question.
     GoOn,
+    /// Nobody has asked.
+    Comment,
     SendBack,
     /// Accept although points are open, except these.
     Despite(Vec<Mark>),
@@ -137,7 +141,8 @@ pub enum Matter {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
     /// Takes back this change, if it is still the last one of this person.
-    Undo { issue: u64, change: Moment },
+    /// For each issue its own, and all of them or none.
+    Undo { changes: Vec<(u64, Moment)> },
     /// Ends this claim and no later one.
     Release { issue: u64, run: String },
     /// Makes an answer a proposed decision.
@@ -145,9 +150,11 @@ pub enum Order {
 }
 
 impl Order {
+    /// The first one, if there are several.
     pub fn issue(&self) -> u64 {
         match self {
-            Self::Undo { issue, .. } | Self::Release { issue, .. } | Self::Document { issue, .. } => *issue,
+            Self::Undo { changes } => changes.first().map_or(0, |(issue, _)| *issue),
+            Self::Release { issue, .. } | Self::Document { issue, .. } => *issue,
         }
     }
 }
@@ -224,6 +231,7 @@ impl What {
         match self {
             Self::Answer(question) => format!("Your answer to question {question} of {name}"),
             Self::GoOn => format!("What helps {name} to go on? It returns to the agents with this"),
+            Self::Comment => format!("A comment on {name}. It changes nothing else"),
             Self::SendBack => format!("What is missing in {name}? It returns to the agents with this"),
             Self::Despite(_) => format!("Why is {name} accepted with open points?"),
             Self::Unfinished(_) => format!("Nobody has handed {name} over. Why is it done?"),
@@ -244,6 +252,7 @@ impl What {
         let word = match self {
             Self::Answer(question) => format!("answer {question}"),
             Self::GoOn => "go on".into(),
+            Self::Comment => "comment".into(),
             Self::SendBack => "send back".into(),
             Self::Despite(_) => "despite".into(),
             Self::Unfinished(_) => "unfinished".into(),
@@ -267,6 +276,8 @@ impl What {
             // Whether somebody else has answered meanwhile is checked for each question, and what else has changed does not matter.
             Self::Answer(question) => Decided { issue: Some(issue.number), row: fields(json!({ "answers": { (format!("Q{question}")): text } })) },
             Self::GoOn | Self::SendBack => entry(tracker, issue, json!({"state": state::TODO, "comment": text})),
+            // Bound to nothing: it is as true after any other change.
+            Self::Comment => Decided { issue: Some(issue.number), row: fields(json!({ "comment": text })) },
             Self::Despite(met) => {
                 let mut decided = accept(tracker, issue, met);
                 decided.row.insert("despite".into(), json!(text));
@@ -544,7 +555,7 @@ pub fn words(tracker: &Tracker, decided: &Decided) -> String {
     said.extend(Some(list("not_blocked_by").join(", ")).filter(|names| !names.is_empty()).map(|names| format!("waits no longer for {names}")));
     said.extend(target(decided).map(|(number, after)| format!("{} {}", if after { "after" } else { "before" }, tracker.name(number))));
     said.extend(row.get("answers").and_then(Value::as_object).into_iter().flatten().filter_map(|(name, answer)| Some(format!("{name}: {}", answer.as_str()?))));
-    said.extend(["despite", "comment"].into_iter().filter_map(text).map(str::to_owned));
+    said.extend(["despite", "comment"].into_iter().filter_map(|field| Some(format!("{field}: {}", text(field)?))));
     said.join(", ")
 }
 
@@ -593,6 +604,9 @@ pub fn command(tracker: &Tracker, decided: &Decided) -> Vec<String> {
         ("after", "after"),
         ("within", "within"),
     ];
+    if let (1, Some(comment)) = (decided.row.len(), decided.row.get("comment")) {
+        return vec![format!("trk comment {name} {}", quoted(&plain(comment)))];
+    }
     let options = OPTIONS.into_iter().filter_map(|(field, option)| Some((option, decided.row.get(field)?)));
     let options: String = options
         .map(|(option, value)| {

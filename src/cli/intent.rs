@@ -93,9 +93,14 @@ pub fn comment_with(number: u64, text: &str, remark: &crate::rules::Remark, file
     AttemptKey::v1(by, json!(words), None)
 }
 
-pub fn undo(numbers: &[u64], only: Option<Moment>, by: &str) -> AttemptKey {
-    // Without it the words stay as earlier versions have written them.
-    AttemptKey::v1(by, only.map_or_else(|| json!(["undo", numbers]), |only| json!(["undo", numbers, only])), None)
+pub fn undo(numbers: &[u64], only: &[Moment], by: &str) -> AttemptKey {
+    // Without it, and with one, the words stay as earlier versions have written them.
+    let words = match only {
+        [] => json!(["undo", numbers]),
+        [only] => json!(["undo", numbers, only]),
+        several => json!(["undo", numbers, several]),
+    };
+    AttemptKey::v1(by, words, None)
 }
 
 /// What a new issue gets, apart from its title and sub-issues.

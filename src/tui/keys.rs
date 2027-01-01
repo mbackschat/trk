@@ -19,6 +19,8 @@ pub enum Place {
     Check,
     /// Something that is stored at once.
     Sure,
+    /// Why a key has nothing to ask here.
+    Note,
 }
 
 /// What is planned about an issue.
@@ -99,12 +101,13 @@ pub struct Binding {
 const NONE: KeyModifiers = KeyModifiers::NONE;
 const CONTROL: KeyModifiers = KeyModifiers::CONTROL;
 const EVERYWHERE: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help];
-const ALL: &[Place] = &[Place::List, Place::Board, Place::Issue, Place::Help, Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure];
+const ALL: &[Place] =
+    &[Place::List, Place::Board, Place::Issue, Place::Help, Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
 const PAGES: &[Place] = &[Place::List, Place::Board, Place::Issue];
 const LISTS: &[Place] = &[Place::List, Place::Board];
-const DIALOGS: &[Place] = &[Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure];
+const DIALOGS: &[Place] = &[Place::Write, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
 /// Every place with its title in the help.
-pub const PLACES: [(Place, &str); 9] = [
+pub const PLACES: [(Place, &str); 10] = [
     (Place::List, "In a list"),
     (Place::Board, "On the board, besides"),
     (Place::Issue, "On an opened page"),
@@ -113,6 +116,7 @@ pub const PLACES: [(Place, &str); 9] = [
     (Place::Choose, "While you choose"),
     (Place::Check, "While you choose several"),
     (Place::Sure, "Before something is stored at once"),
+    (Place::Note, "When a key has nothing to ask"),
     (Place::Help, "Here"),
 ];
 
@@ -125,7 +129,7 @@ macro_rules! key {
 pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Accept, "a", "accept", true, (KeyCode::Char('a'), NONE)),
     key!(PAGES, Act::SendBack, "b", "send back", true, (KeyCode::Char('b'), NONE)),
-    key!(PAGES, Act::Answer, "r", "answer", true, (KeyCode::Char('r'), NONE)),
+    key!(PAGES, Act::Answer, "r", "reply", true, (KeyCode::Char('r'), NONE)),
     key!(PAGES, Act::Sort, "s", "sort: into another state", true, (KeyCode::Char('s'), NONE)),
     key!(LISTS, Act::Mark, "Space", "choose several, the next key means all of them", false, (KeyCode::Char(' '), NONE)),
     key!(LISTS, Act::Clear, "Esc", "only the marked row again, or no search", false, (KeyCode::Esc, NONE)),
@@ -198,6 +202,7 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Write], Act::Forward, "Tab", "next step of a new issue, or the rest of an option of the filter", false, (KeyCode::Tab, NONE)),
     key!(&[Place::Write], Act::Backward, "Shift-Tab", "step before of a new issue", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
     key!(DIALOGS, Act::Close, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('c'), CONTROL)),
+    key!(&[Place::Note], Act::Close, "Enter", "close", false, (KeyCode::Enter, NONE)),
     key!(&[Place::List], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE), (KeyCode::Right, NONE)),
     key!(&[Place::Board], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Board], Act::Left, "←", "the column before", true, (KeyCode::Left, NONE)),
@@ -240,6 +245,13 @@ pub const KEYS: &[Binding] = &[
     key!(EVERYWHERE, Act::Leave, "Ctrl-C", "quit at once, what is not sent stays here", false, (KeyCode::Char('c'), CONTROL)),
     key!(PAGES, Act::Quit, "q", "quit", true, (KeyCode::Char('q'), NONE)),
 ];
+
+impl Act {
+    /// Whether it opens a box that letters go into. If it cannot, whoever types on must not press other keys with that (UI-26).
+    pub fn asks(self) -> bool {
+        matches!(self, Self::Answer | Self::SendBack | Self::Sort | Self::Plan(_) | Self::Document | Self::New | Self::Filter)
+    }
+}
 
 /// What this key does here.
 pub fn act(place: Place, key: KeyEvent) -> Option<Act> {

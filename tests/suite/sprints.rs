@@ -311,7 +311,7 @@ fn sp_03_an_undo_brings_back_a_sprint_that_has_ended() {
         board.now = at(&format!("2027-01-{day}T09:00:09Z"));
         let context = board.who("anna");
         // Repeating it would take back the change before.
-        let Decision::Change(changes, _) = rules::undo(&board, &context, &[number], &[], None).unwrap() else { panic!("{wanted}") };
+        let Decision::Change(changes, _) = rules::undo(&board, &context, &[number], &[], &[]).unwrap() else { panic!("{wanted}") };
         board.records.extend(changes.into_iter().map(|change| (change.path, change.record.unwrap())));
         assert_eq!((of(&board, number).unwrap(), board.get(number).sprint), ("S2".into(), Some(1)), "carried over as before");
     }

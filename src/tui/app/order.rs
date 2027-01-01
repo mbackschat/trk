@@ -3,7 +3,10 @@ use super::{Act, App, Effect, Shown, Storing, sign};
 use crate::{
     rules::{self, Within},
     tracker::{Collected, Decided, Standing},
-    tui::{decide, keys::Plan},
+    tui::{
+        decide::{self, Matter},
+        keys::Plan,
+    },
     work::Split,
 };
 use std::collections::BTreeSet;
@@ -80,6 +83,16 @@ impl App {
             }
         }
         let decided = decisions(&lists, &moved, within, &base(shown, within));
+        // The list still shows the old priority, in which the place would mean nothing once the new one is stored.
+        let changes = |number: u64| {
+            within == Within::Priority
+                && shown.collected.iter().any(|one| one.decision.issue == Some(number) && decide::matter(&one.decision) == Matter::Priority)
+        };
+        let beside = decided.iter().flat_map(|one| one.issue.into_iter().chain(decide::target(one).map(|(number, _)| number)));
+        if let Some(number) = beside.into_iter().find(|number| changes(*number)) {
+            self.message = Some(format!("{} gets another priority first. {} sends that", name(&[number]), sign(Act::SendNow)));
+            return Vec::new();
+        }
         // Of one that is not shown at the moment, nothing is known here.
         let shows = |one: &&&Collected| one.decision.issue.is_some_and(|number| lists.iter().flatten().any(|n| *n == number));
         let instead_of: Vec<u64> = own.iter().filter(shows).map(|one| one.number).collect();
@@ -93,6 +106,29 @@ impl App {
         self.later = self.wanted;
         self.problem = None;
         vec![Effect::Decide { instead_of, decided, texts: Vec::new() }]
+    }
+
+    /// Issues that get another priority give up a place in the old one, and what was moved beside them keeps its own (UI-27). The decisions to
+    /// take back, and those that come instead.
+    pub(super) fn without_place(&self, numbers: &[u64]) -> (Vec<u64>, Vec<Decided>) {
+        let Some(shown) = self.shown.as_ref().filter(|_| !numbers.is_empty()) else { return Default::default() };
+        let waits = |one: &&Collected| one.standing != Standing::Sent && decide::moved(&one.decision) == Some(Within::Priority);
+        let own: Vec<&Collected> = shown.collected.iter().filter(waits).collect();
+        let concerns = |one: &&Collected| {
+            let beside = decide::target(&one.decision).map(|(number, _)| number);
+            one.decision.issue.into_iter().chain(beside).any(|number| numbers.contains(&number))
+        };
+        if !own.iter().any(concerns) {
+            return Default::default();
+        }
+        let without = |lists: Lists| -> Lists { lists.into_iter().map(|list| list.into_iter().filter(|number| !numbers.contains(number)).collect()).collect() };
+        if self.split.within() != Some(Within::Priority) {
+            // That order is not on the screen, so nobody can say what comes beside what.
+            return (own.iter().filter(|one| concerns(one)).map(|one| one.number).collect(), Vec::new());
+        }
+        let moved = own.iter().filter_map(|one| one.decision.issue).filter(|number| !numbers.contains(number)).collect();
+        let decided = decisions(&without(lists(shown)), &moved, Within::Priority, &without(base(shown, Within::Priority)));
+        (own.iter().map(|one| one.number).collect(), decided)
     }
 
     /// Shows the list as it will be once everything decided is stored.

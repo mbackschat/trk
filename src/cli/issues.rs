@@ -2221,11 +2221,11 @@ pub(super) fn released(id: &str, run: Option<&str>) -> Result<(String, Attempt),
 }
 
 pub fn undo(ids: &[String]) -> Result<String, Exit> {
-    undone(ids, None).map(|(out, attempt)| super::reply(&out, attempt))
+    undone(ids, &[]).map(|(out, attempt)| super::reply(&out, attempt))
 }
 
 /// The reply, and the attempt that is over once somebody has read it.
-pub(super) fn undone(ids: &[String], only: Option<rules::Moment>) -> Result<(String, Attempt), Exit> {
+pub(super) fn undone(ids: &[String], only: &[rules::Moment]) -> Result<(String, Attempt), Exit> {
     let mut s = Session::open()?;
     let numbers = s.numbers(ids)?;
     let [number, ..] = numbers.as_slice() else { return Err(Exit::usage("name the issues")) };

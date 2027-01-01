@@ -18,7 +18,7 @@ The number in brackets at the top is the view you are in. The line at the bottom
 
 | To | Press | You see |
 | --- | --- | --- |
-| Answer the agent's question | `r` `Round up` `Enter` | `→ Todo, Round up`, and the next issue is chosen |
+| Answer the agent's question | `r` `Round up` `Enter` | `→ Todo, comment: Round up`, and the next issue is chosen |
 | Accept the finished work | `a` | `→ Done`, `not sent yet` |
 | Think again | `u` | `taken back` |
 | Accept it after all | `a` | `2 not sent` |
@@ -60,6 +60,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 
 | You want to | Do this |
 | --- | --- |
+| Say something about an issue | `r`. Without an open question your text becomes a comment and changes nothing else. |
 | Find an issue | `/` and a word of it, also for what is still in Backlog. `Esc` ends the search. |
 | Give a milestone to what has none | `4`, `Enter` on the last row, `Space` on each, then `m`. `Space` goes on to the next row by itself. |
 | Plan in peace | `H` holds everything until `S` |

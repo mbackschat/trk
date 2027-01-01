@@ -1,7 +1,7 @@
 //! Planning on the screen: choosing several issues, changing what is planned about them, new issues, and what is stored at once.
-use super::{App, Effect, Item, Storing};
+use super::{App, Effect, Item, Storing, Undoable};
 use crate::{
-    rules::{Action, Issue, LabelMode, Moment, Reason, Waits},
+    rules::{Action, Issue, LabelMode, Reason, Waits},
     tracker::{Collected, Decided, Standing},
     tui::{
         complete::complete,
@@ -374,7 +374,8 @@ impl App {
 
     /// Stored already, so it takes a change of its own. What was stored last from here is meant, unless a page is open.
     pub(super) fn undo(&mut self) -> Vec<Effect> {
-        let last = self.stored.iter().rev().find(|one| !decide::is_new(&one.decision)).and_then(|one| one.decision.issue).map(Item::Issue);
+        let stored = self.stored.iter().rev().find(|one| !decide::is_new(&one.decision));
+        let last = stored.and_then(|one| one.decision.issue).map(Item::Issue);
         if last.is_none() && !self.stored.is_empty() && self.opened.is_empty() {
             self.message = Some(format!("a new issue cannot be taken back once it is stored. {} closes it", sign(Act::Sort)));
             return Vec::new();
@@ -384,7 +385,13 @@ impl App {
             Some(Item::Issue(number)) => {
                 // Its answer or question takes the place of this.
                 self.message = Some("looking for your last change …".into());
-                vec![Effect::Undoable(number)]
+                let group = stored.and_then(|one| self.together.iter().find(|group| group.contains(&one.number)));
+                let with = |one: &&Collected| group.is_some_and(|group| group.contains(&one.number));
+                let mut numbers: Vec<u64> = self.stored.iter().filter(with).filter_map(|one| one.decision.issue).collect();
+                if !numbers.contains(&number) {
+                    numbers = vec![number];
+                }
+                vec![Effect::Undoable(numbers)]
             }
             _ => {
                 self.message = Some("there is nothing to take back".into());
@@ -393,13 +400,26 @@ impl App {
         }
     }
 
-    pub(super) fn undoable(&mut self, number: u64, found: Result<(Moment, String), String>) {
+    pub(super) fn undoable(&mut self, found: Result<Undoable, String>) {
+        // Its answer or question takes the place of the message that it is looked for.
+        self.message = None;
         match found {
             Err(why) => self.message = Some(why),
-            Ok((change, words)) if self.dialog.is_none() => {
+            Ok(Undoable { changes, left }) if self.dialog.is_none() => {
                 let Some(shown) = &self.shown else { return };
-                let words = format!("Take back your last change of {}: {words}? It is a change of its own that everybody sees", shown.tracker.name(number));
-                self.dialog = Some(Dialog::Sure { order: Order::Undo { issue: number, change }, words });
+                let name = |number: &u64| shown.tracker.name(*number);
+                let mut parts: Vec<(String, String)> = Vec::new();
+                for (number, _, words) in &changes {
+                    match parts.iter_mut().find(|(_, same)| same == words) {
+                        Some((names, _)) => *names += &format!(", {}", name(number)),
+                        None => parts.push((name(number), words.clone())),
+                    }
+                }
+                let parts = parts.into_iter().map(|(names, words)| format!("{names}: {words}")).collect::<Vec<_>>().join("; ");
+                let stays: String = left.iter().map(|(number, why)| format!(". {} stays as it is: {why}", name(number))).collect();
+                let words = format!("Take back your last change of {parts}? It is a change of its own that everybody sees{stays}");
+                let changes = changes.into_iter().map(|(number, change, _)| (number, change)).collect();
+                self.dialog = Some(Dialog::Sure { order: Order::Undo { changes }, words });
                 self.asked_about = Vec::new();
             }
             Ok(_) => {}
@@ -422,8 +442,8 @@ impl App {
         let mut effects = Vec::new();
         match result {
             Ok(said) => {
-                if let Order::Undo { issue, .. } = order {
-                    self.stored.retain(|one| one.decision.issue != Some(*issue));
+                if let Order::Undo { changes } = order {
+                    self.stored.retain(|one| !changes.iter().any(|(issue, _)| one.decision.issue == Some(*issue)));
                 }
                 self.message = Some(said.trim().lines().map(str::trim).collect::<Vec<_>>().join(". "));
                 effects = self.leave();
@@ -451,12 +471,17 @@ impl App {
                 |(matter, new): &(Matter, Decided)| *matter != Matter::New && one.decision.issue == new.issue && decide::matter(&one.decision) == *matter;
             one.standing != Standing::Sent && decided.iter().any(about)
         };
-        let instead_of: Vec<u64> = self.collected().iter().filter(same).map(|one| one.number).collect();
-        let decided: Vec<Decided> = decided.into_iter().map(|(_, decided)| decided).filter(|one| !one.row.is_empty()).collect();
+        let mut instead_of: Vec<u64> = self.collected().iter().filter(same).map(|one| one.number).collect();
+        let other: Vec<u64> = decided.iter().filter(|(matter, _)| *matter == Matter::Priority).filter_map(|(_, one)| one.issue).collect();
+        let mut decided: Vec<Decided> = decided.into_iter().map(|(_, decided)| decided).filter(|one| !one.row.is_empty()).collect();
+        let together = decided.len() > 1;
         if instead_of.is_empty() && decided.is_empty() {
             self.message = Some("nothing has changed".into());
             return Vec::new();
         }
+        let (places, moved) = self.without_place(&other);
+        instead_of.extend(places);
+        decided.extend(moved);
         let mut effects = Vec::new();
         let settles = |one: &Decided| matches!(decide::matter(one), Matter::State | Matter::Answer(_));
         let settled = decided.iter().any(settles);
@@ -469,7 +494,7 @@ impl App {
         }
         let places: Vec<String> = texts.iter().map(|(place, _)| place.clone()).collect();
         self.drafts.retain(|place, _| !places.contains(place));
-        self.storing.push_back(Storing { takes: None, texts });
+        self.storing.push_back(Storing { takes: None, together, texts });
         self.later = self.wanted;
         // Worth an attempt of its own, whatever has become of the last one.
         self.problem = None;

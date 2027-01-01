@@ -753,7 +753,7 @@ fn ui_02_a_question_reviews_and_an_arrival_are_decided_in_the_list_and_stored_in
     screen.press("\r");
     screen.shows("Why is PAY-3 accepted with open points?");
     screen.press("Next week\r");
-    screen.until("the arrival", |text| text.contains("→ Done, Next week") && text.contains("> sort    PAY-4"));
+    screen.until("the arrival", |text| text.contains("→ Done, despite: Next week") && text.contains("> sort    PAY-4"));
     screen.press("s");
     screen.shows("Where does PAY-4 go?");
     screen.press("todo\r");
@@ -1062,7 +1062,8 @@ fn ui_04_taken_back_is_said_only_when_it_is_so() {
     assert!(said.contains("on its way") && !said.contains("taken back:"), "{said}");
     // Nothing is decided on the state from before it.
     board.press("b");
-    assert!(board.app.dialog.is_none() && board.app.message.as_ref().unwrap().contains("on its way"));
+    assert!(matches!(&board.app.dialog, Some(trk::tui::Dialog::Note(why)) if why.contains("on its way")), "{:?}", board.app.dialog);
+    board.press("\u{1b}");
     board.kept[0].standing = Standing::Waiting;
     board.app.update(Message::Collected(Ok(board.kept.clone())));
     board.press("u");
@@ -1286,7 +1287,9 @@ fn ui_07_a_question_points_and_a_choice_fit_into_the_smallest_screen() {
     screen.press("\u{3}");
     screen.until("the list again", |text| !text.contains("Where does"));
     screen.press("r");
-    screen.shows("PAY-3 has no open question");
+    screen.shows("A comment on PAY-3");
+    screen.press("\u{3}");
+    screen.until("the list again", |text| !text.contains("A comment on"));
     screen.press("\u{3}");
     assert!(screen.ends().success());
 }
@@ -1412,6 +1415,8 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     let mut screen = opened(&anna, (120, 40));
     screen.press("3Ht");
     screen.shows("there are no sprints. Plan them with trk sprint --start");
+    screen.press("\u{1b}");
+    screen.until("the list", |text| !text.contains("there are no sprints"));
     screen.press("gg");
     screen.until("nothing about sprints", |text| text.contains("by step:"));
     screen.press("q");
@@ -1623,6 +1628,8 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     // Moving a claimed issue would end the claim.
     screen.press("\u{1b}[Cs");
     screen.shows("anna works on PAY-1. trk release 1 would end that");
+    screen.press("\u{1b}");
+    screen.until("the board without the note", |text| !text.contains("trk release 1"));
     screen.press("vv/");
     screen.shows("Search for words");
     // The options come from the command, and their values from the tracker.
@@ -1813,6 +1820,136 @@ fn ui_25_the_search_is_visible_from_the_start() {
     }
 }
 
+/// UI-26: A newcomer wanted to comment on a review. The key was refused, and "a good idea, but" accepted the work (TRK-279, 2027-01-01).
+#[test]
+fn ui_26_a_sentence_after_a_refused_key_decides_nothing() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for title in ["Finished", "Running", "Planned"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    claude.ok(&["next", "1"]);
+    claude.ok(&["finish", "1", "Look at the receipt"]);
+    claude.ok(&["next", "2"]);
+    let mut screen = opened(&anna, (100, 30));
+    // Without a question the key for an answer takes a comment, also on what an agent works on.
+    screen.press("r");
+    screen.shows("A comment on PAY-1. It changes nothing else");
+    screen.press("a good idea, but\r");
+    screen.shows("comment: a good idea, but");
+    screen.press("S");
+    screen.shows("1 decision stored");
+    screen.press("2r");
+    screen.shows("A comment on PAY-2");
+    screen.press("Mind the cents\rS");
+    screen.until("the second one", |text| text.contains("1 decision stored") && !text.contains("not sent"));
+    let issue = |number: &str| serde_json::from_str::<Value>(&anna.ok(&["show", number, "--json", "state,comments,assignee"])).unwrap();
+    let (first, second) = (issue("1"), issue("2"));
+    assert!(first["state"] == "Review" && first.to_string().contains("a good idea, but"), "{first}");
+    assert!(second["state"] == "In Progress" && second.to_string().contains("Mind the cents"), "{second}");
+    // A key that has nothing to ask says so in a box of its own. Letters do nothing there, and arrows go on.
+    for (key, why) in [("b", "nobody has handed PAY-3 over yet"), ("d", "PAY-3 has no open question"), ("t", "no sprint")] {
+        screen.press("3");
+        screen.press(key);
+        screen.shows(why);
+        screen.press("a sad plan, please");
+        screen.until(why, |text| text.contains(why) && text.contains("Esc close"));
+        screen.press("\u{1b}");
+        screen.until("the list", |text| !text.contains(why) && text.contains("all keys"));
+    }
+    screen.press("b");
+    screen.shows("nobody has handed PAY-3 over yet");
+    screen.press("\u{1b}[B");
+    screen.until("the next row", |text| text.contains("> PAY-2") && !text.contains("nobody has handed"));
+    assert!(screen.text().contains("PAY-1") && !screen.text().contains("not sent"), "{}", screen.text());
+    assert_eq!((issue("3")["state"].as_str(), issue("3")["assignee"].as_str()), (Some("Todo"), None));
+    screen.press("q");
+    assert!(screen.ends().success());
+}
+
+/// UI-27: A newcomer moved an issue and then made it urgent. The priority was refused, and only the move was stored (TRK-279, 2027-01-01).
+#[test]
+fn ui_27_a_new_priority_outlives_a_move_in_the_old_one() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for title in ["One", "Two", "Three", "Four"] {
+        anna.ok(&["new", title, "--state", "todo", "--priority", "high"]);
+    }
+    let order = || serde_json::from_str::<Value>(&anna.ok(&["ls", "--sort", "priority", "--json", "number,priority"])).unwrap();
+    let mut screen = opened(&anna, (120, 30));
+    screen.press("3");
+    for _ in 0..3 {
+        screen.press("g");
+    }
+    screen.shows("by priority");
+    // The third goes up by one and the fourth behind it. Then the third becomes urgent, so it gives its place up, and the fourth keeps its own.
+    screen.press("jjK");
+    screen.shows("→ after PAY-1");
+    screen.press("jjK");
+    screen.until("both", |text| text.contains("→ after PAY-3"));
+    screen.press("kpUrgent\r");
+    let text = screen.until("the priority", |text| text.contains("→ priority urgent") && !text.contains("→ after PAY-3"));
+    assert!(!text.contains("--within") && !text.contains("not kept") && text.contains("→ after PAY-1"), "{text}");
+    // The other way round it is said before anything is decided.
+    screen.press("K");
+    screen.shows("PAY-3 gets another priority first");
+    screen.press("S");
+    screen.shows("decisions stored");
+    assert_eq!(order().as_array().unwrap().iter().map(|row| row["number"].as_u64().unwrap()).collect::<Vec<_>>(), [3, 1, 4, 2], "{}", order());
+    screen.press("q");
+    assert!(screen.ends().success());
+}
+
+/// UI-28: Of two issues that got a priority with one key, taking back after the push returned one and was silent about the other (TRK-279).
+#[test]
+fn ui_28_what_was_decided_together_is_taken_back_together() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for title in ["One", "Two", "Three"] {
+        anna.ok(&["new", title, "--state", "todo", "--priority", "low"]);
+    }
+    const HIGH: u64 = 2;
+    const MEDIUM: u64 = 3;
+    const LOW: u64 = 4;
+    let priorities = || -> Vec<u64> {
+        let rows: Value = serde_json::from_str(&anna.ok(&["ls", "--json", "number,priority"])).unwrap();
+        let mut rows: Vec<_> = rows.as_array().unwrap().iter().map(|row| (row["number"].as_u64(), row["priority"].as_u64().unwrap())).collect();
+        rows.sort();
+        rows.into_iter().map(|(_, priority)| priority).collect()
+    };
+    let mut screen = opened(&anna, (120, 30));
+    // Before it is sent.
+    screen.press("3  pHigh\r");
+    screen.until("both", |text| text.matches("→ priority high").count() >= 2);
+    screen.press("u");
+    screen.until("neither", |text| text.contains("taken back: PAY-1, PAY-2 → priority high") && !text.contains("not sent"));
+    // After it.
+    screen.press("pHigh\rS");
+    screen.shows("2 decisions stored");
+    assert_eq!(priorities(), [HIGH, HIGH, LOW]);
+    screen.press("\u{1b}");
+    screen.until("nothing selected", |text| !text.contains("selected ──"));
+    screen.press("u");
+    screen.shows("Take back your last change of PAY-1, PAY-2: priority of ");
+    screen.press("\r");
+    screen.until("taken back", |text| text.contains("taken back: priority"));
+    assert_eq!(priorities(), [LOW, LOW, LOW]);
+    // What somebody has changed since is named and stays.
+    screen.press("\u{1b}[H  pUrgent\rS");
+    screen.shows("2 decisions stored");
+    world.joins(&claude, "ben", "").ok(&["set", "1", "--priority", "medium"]);
+    screen.press("\u{1b}");
+    screen.until("nothing selected", |text| !text.contains("selected ──"));
+    screen.press("u");
+    let text = screen.shows("Take back your last change of PAY-2: priority");
+    assert!(text.contains("was changed again by ben"), "{text}");
+    screen.press("\r");
+    screen.until("taken back", |text| text.contains("taken back: priority"));
+    assert_eq!(priorities(), [MEDIUM, LOW, LOW]);
+    screen.press("q");
+    assert!(screen.ends().success());
+}
+
 /// UI-15: The milestones with their work are the schedule of `trk milestone --steps`, in its order and with its numbers.
 #[test]
 fn ui_15_the_schedule_is_that_of_the_command() {
@@ -1870,6 +2007,9 @@ fn ui_15_the_schedule_is_that_of_the_command() {
     ] {
         assert!(shown.contains(part), "{part} is missing in:\n{shown}");
     }
+    // UI-29: The number stands before the bar, so that all bars end at the edge, however long the numbers are.
+    let bars: Vec<usize> = list.iter().filter_map(|line| line.chars().collect::<Vec<_>>().iter().rposition(|c| ['█', '░'].contains(c))).collect();
+    assert_eq!(bars, [89; 3], "{shown}");
     // Issues are chosen and planned here as in the other lists.
     screen.press("jpurgent\r");
     screen.shows("→ priority urgent");

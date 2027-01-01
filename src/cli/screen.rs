@@ -9,7 +9,7 @@ use crate::{
     project,
     rules::{self, Decision, Issue, Overlay, Time, View, progress, state},
     tracker::{Collected, Decided, Decisions, Standing},
-    tui::{self, Delivery, Evidence, Known, Order, Shown, Source, Theme},
+    tui::{self, Delivery, Evidence, Known, Order, Shown, Source, Theme, Undoable},
     work::{Commit, Desk, Detail, Split},
 };
 use std::{collections::BTreeSet, time::Duration};
@@ -245,15 +245,22 @@ impl Source for Commands {
         rules::alike(&all, title, None).iter().take(MOST).map(|one| one.number).collect()
     }
 
-    fn undoable(&mut self, number: u64) -> Result<(rules::Moment, String), String> {
+    fn undoable(&mut self, numbers: &[u64]) -> Result<Undoable, String> {
         let look = |open: &mut Open| {
-            let s = &open.session;
-            match rules::undo(&s.copy, &s.context, &[number], &s.runs()?, None)? {
-                Decision::Refuse(refusal) => Err(Exit::from(refusal.reason)),
-                Decision::Change(_, undone) | Decision::Nothing(undone) => {
-                    let one = undone.first().ok_or("there is nothing to take back")?;
-                    Ok((one.change, format!("{} of {}", one.fields.join(", "), super::show::Zone::Local.moment(one.change.0))))
+            let (s, mut found) = (&open.session, Undoable { changes: Vec::new(), left: Vec::new() });
+            let held = s.runs()?;
+            for number in numbers {
+                match rules::undo(&s.copy, &s.context, &[*number], &held, &[])? {
+                    Decision::Refuse(refusal) => found.left.push((*number, refusal.reason)),
+                    Decision::Change(_, undone) | Decision::Nothing(undone) => {
+                        let words = |one: &rules::Undone| format!("{} of {}", one.fields.join(", "), super::show::Zone::Local.moment(one.change.0));
+                        found.changes.extend(undone.iter().map(|one| (*number, one.change, words(one))));
+                    }
                 }
+            }
+            match found.left.first().filter(|_| found.changes.is_empty()) {
+                Some((_, why)) => Err(Exit::from(why.clone())),
+                None => Ok(found),
             }
         };
         self.open(false).and_then(look).map_err(|exit| exit.reason)
@@ -261,7 +268,10 @@ impl Source for Commands {
 
     fn run(order: &Order) -> Result<String, String> {
         let done = match order {
-            Order::Undo { issue, change } => issues::undone(&[issue.to_string()], Some(*change)),
+            Order::Undo { changes } => {
+                let (issues, only): (Vec<String>, Vec<rules::Moment>) = changes.iter().map(|(issue, change)| (issue.to_string(), *change)).unzip();
+                issues::undone(&issues, &only)
+            }
             Order::Release { issue, run } => issues::released(&issue.to_string(), Some(run)),
             Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
         };

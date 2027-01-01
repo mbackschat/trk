@@ -1,10 +1,10 @@
 //! Reads the tracker beside the screen, which therefore never waits for the network.
 use super::{
-    app::{MINUTE, Message, Shown},
+    app::{MINUTE, Message, Shown, Undoable},
     decide::Order,
 };
 use crate::{
-    rules::{Moment, Unmerged},
+    rules::Unmerged,
     tracker::{Collected, Decided, Sent},
     work::{Commit, Detail, Split},
 };
@@ -34,8 +34,8 @@ pub trait Source {
     fn keep(&mut self, place: &str, text: &str) -> Result<(), String>;
     /// Issues that may be about the same as this title.
     fn alike(&mut self, title: &str) -> Vec<u64>;
-    /// What the last change of this person to an issue was, or why it cannot be taken back.
-    fn undoable(&mut self, number: u64) -> Result<(Moment, String), String>;
+    /// What the last change of this person to each of these issues was, or why none of them can be taken back.
+    fn undoable(&mut self, numbers: &[u64]) -> Result<Undoable, String>;
     /// Stores something at once, in the thread that uses the network, and returns what the command says.
     fn run(order: &Order) -> Result<String, String>;
     /// Gets what others have stored, in a thread of its own, and returns what a person should know about it.
@@ -74,7 +74,7 @@ pub enum Ask {
     Load { anew: bool, split: Split, filter: String },
     Keep { place: String, text: String },
     Alike(String),
-    Undoable(u64),
+    Undoable(Vec<u64>),
     Issue(u64),
     Edit(u64),
     Decide { screen: String, instead_of: Vec<u64>, decided: Vec<Decided>, texts: Vec<String> },
@@ -124,7 +124,7 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                     let found = source.alike(&title);
                     Message::Alike(title, found)
                 }
-                Ask::Undoable(number) => Message::Undoable(number, source.undoable(number)),
+                Ask::Undoable(numbers) => Message::Undoable(source.undoable(&numbers)),
                 Ask::Issue(number) => Message::Issue(number, source.issue(number).map(|detail| detail.map(Box::new))),
                 Ask::Edit(number) => Message::Edited(source.edit(number)),
                 Ask::Decide { screen, instead_of, decided, texts } => Message::Collected(source.decide(&screen, &instead_of, &decided, &texts)),

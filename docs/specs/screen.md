@@ -34,7 +34,7 @@
 | --- | --- |
 | `a` | Accepts finished work. Each open point is confirmed with `Space`, or the rest needs a reason. |
 | `b` | Sends it back to the agents with what is missing |
-| `r` | Answers the question, or says how stopped work goes on |
+| `r` | Answers the question, or says how stopped work goes on. Where nobody has asked, the text becomes a comment |
 | `s` | Sorts: into another state, as the same as another issue, or off until later. An open issue that nobody has handed over can be closed as done with a reason. |
 | `x` | [Ends the claim](#planning) of somebody, after a question |
 | `d` | Makes the last answer of an issue a [proposed decision](decisions.md) in a file, once the answer is stored |
@@ -130,6 +130,10 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-14 | A claim shows agent, step, last note, last sign and tokens, or that they are unknown. It is ended only after a question that names what it holds, and a claim that began meanwhile stays. |
 | UI-15 | The milestones with their issues have the order and the numbers of `trk milestone --steps`, and say what waits for a person or for work elsewhere. |
 | UI-25 | Each view names the search without a key, also at 60 × 15 characters. While one is active, its words, the number found and the key that ends it stand there. Words find issues in Backlog too, and a list that leaves them out says how many. |
+| UI-26 | On an issue without a question the key for an answer writes a comment, which changes nothing else. A key that would open a box for text and cannot says why in a box that letters do not leave, so a sentence typed after it decides nothing. Arrows go on in the list. |
+| UI-27 | An issue that gets another priority gives up a place in the order of the old one, and what was moved beside it keeps its own. Moving it while the new priority is not stored is refused before anything is collected. |
+| UI-28 | What was decided with one key about several issues is taken back with one, before and after it is stored. An issue that cannot be taken back any more is named with the reason and stays. |
+| UI-29 | The bars of the milestones begin in one column and show tenths, whatever the numbers beside them. |
 | UI-24 | The row of the issues without a milestone counts as many as it lists once it is opened, in each open state of the project, with Backlog. They are planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. |
 | UI-17 | Selected issues go into a sprint or out of it in one push, also parts of the same batch, and the sections by sprint have the issues of `trk ls --sprint`. Without a calendar the key says how to plan one, and no section mentions sprints. |

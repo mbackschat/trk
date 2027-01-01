@@ -11,7 +11,7 @@ mod keys;
 pub(crate) mod page;
 mod worker;
 
-pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown};
+pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Shown, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::complete;
 use crossterm::{
@@ -232,7 +232,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
                 Effect::Load { anew, split, filter } => send(Ask::Load { anew, split, filter })?,
                 Effect::Keep { place, text } => send(Ask::Keep { place, text })?,
                 Effect::Alike(title) => send(Ask::Alike(title))?,
-                Effect::Undoable(number) => send(Ask::Undoable(number))?,
+                Effect::Undoable(numbers) => send(Ask::Undoable(numbers))?,
                 Effect::Run(order) => call(Call::Run(order))?,
                 Effect::Copy(text) => copy(&text).map_err(failed)?,
                 Effect::Fetch => {

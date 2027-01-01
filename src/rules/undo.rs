@@ -37,13 +37,13 @@ pub struct Undone {
     pub fields: Vec<String>,
 }
 
-/// All of the issues or none. Whatever others have added since stays. Somebody who was asked about a certain change means `only` that one.
-pub fn undo(view: &dyn View, context: &Context, numbers: &[u64], held: &[String], only: Option<Moment>) -> Result<Decision<Vec<Undone>>> {
+/// All of the issues or none. Whatever others have added since stays. Somebody who was asked about certain changes means `only` those, one for each issue.
+pub fn undo(view: &dyn View, context: &Context, numbers: &[u64], held: &[String], only: &[Moment]) -> Result<Decision<Vec<Undone>>> {
     decide(view, context, |work| {
         let mut found = Vec::new();
-        for number in numbers {
+        for (place, number) in numbers.iter().enumerate() {
             let last = one(work, *number, held)?;
-            if only.is_some_and(|only| only != last.1) {
+            if only.get(place).is_some_and(|only| *only != last.1) {
                 return refuse(format!("you have changed {} again since: {}. Nothing was taken back", work.name(*number), last.2.join(", ")));
             }
             found.push(last);

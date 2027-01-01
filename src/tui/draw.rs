@@ -404,7 +404,7 @@ fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, width: usize) 
                 lines.push(row(index == *chosen, &format!("{sign} {}{some}", checks[at].words)));
             }
         }
-        Dialog::Sure { words, .. } => lines.extend(page::wrap(vec![Span::styled(page::clean(words), theme.heading())], width)),
+        Dialog::Sure { words, .. } | Dialog::Note(words) => lines.extend(page::wrap(vec![Span::styled(page::clean(words), theme.heading())], width)),
     }
     if lines.len() == 1 && matches!(dialog, Dialog::Choose { .. } | Dialog::Check { .. }) {
         lines.push(Line::styled("  nothing contains that", theme.quiet()));
@@ -731,7 +731,7 @@ pub fn due(shown: &Shown, progress: &Progress) -> Option<String> {
 fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<(String, String, Style)> {
     let words = format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title));
     let bar = match progress.all {
-        0 => String::new(),
+        0 => "░".repeat(10),
         all => {
             let full = progress.done * 10 / all;
             format!("{}{}", "█".repeat(full), "░".repeat(10 - full))
@@ -741,7 +741,7 @@ fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<(String, S
     let asked: Vec<u64> = progress.open.iter().map(|row| row.issue.number).filter(|number| waiting.contains(number)).collect();
     let own: BTreeSet<u64> = progress.open.iter().map(|row| row.issue.number).collect();
     let others: BTreeSet<u64> = progress.open.iter().flat_map(|row| &row.waits_for).filter(|number| !own.contains(number)).copied().collect();
-    let mut lines = vec![(words, format!("{bar} {}/{}", progress.done, progress.all), theme.title())];
+    let mut lines = vec![(words, format!("{}/{} {bar}", progress.done, progress.all), theme.title())];
     lines.extend(due(shown, progress).map(|due| (format!("  {due}"), String::new(), theme.quiet())));
     for (what, numbers) in [("waits for a person", asked), ("waits for others", others.into_iter().collect())] {
         if !numbers.is_empty() {
