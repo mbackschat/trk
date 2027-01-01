@@ -119,8 +119,8 @@ fn cl_76_a_name_of_the_other_form_is_understood_or_answered_and_no_tip_says_the_
     // Found by a review: the parser advised the opposite or something else, and a filter for that dropped right tips (2027-01-01).
     let advice = |command: &[&str], typed: &str| {
         let (code, refusal) = desk.run(&[command, &[typed, "x"]].concat());
-        assert_eq!(code, 2, "{refusal}");
-        refusal.lines().find(|line| line.contains("tip:")).map(|line| line.rsplit("'--").next().unwrap().trim_end_matches('\'').to_owned())
+        assert!(code == 2 && !refusal.contains("a similar argument"), "{refusal}");
+        refusal.lines().find(|line| line.contains("tip: use")).map(|line| line.rsplit("'--").next().unwrap().trim_end_matches('\'').to_owned())
     };
     for (typed, right) in [
         ("--rm-label", "not-label"),
@@ -136,14 +136,29 @@ fn cl_76_a_name_of_the_other_form_is_understood_or_answered_and_no_tip_says_the_
         ("--with-label", "label"),
         ("--add-blocks", "blocks"),
         ("--notlabel", "not-label"),
+        ("--nto-label", "not-label"),
+        ("--detach-label", "not-label"),
+        ("--unset-label", "not-label"),
+        ("--clear-blocked-by", "not-blocked-by"),
+        ("--not-blocked", "not-blocked-by"),
         ("--priorty", "priority"),
+        ("--prio", "priority"),
     ] {
         assert_eq!(advice(&["set", "1"], typed).as_deref(), Some(right), "{typed}");
     }
-    for typed in ["--do-label", "--add-file", "--rm-priority"] {
+    for typed in ["--do-label", "--rmlabel", "--rmblocks", "--detach", "--clear-due", "--discard-parent", "--label-remove", "--remove", "--rm-priority"] {
         assert_eq!(advice(&["set", "1"], typed), None, "{typed}");
     }
     assert_eq!(advice(&["settings"], "--del-member").as_deref(), Some("remove-member"));
+    for (command, typed, right) in [
+        (["finish", "1"], "--add-file", Some("attach")),
+        (["comment", "1"], "--add-file", Some("attach")),
+        (["note", "1"], "--add-file", None),
+        (["ls", "x"], "--nolabel", None),
+        (["init", "x"], "--remote-url", Some("remote")),
+    ] {
+        assert_eq!(advice(&command, typed).as_deref(), right, "{command:?} {typed}");
+    }
     assert_eq!(advice(&["ls"], "--udner").as_deref(), Some("under"));
     assert_eq!(advice(&["ls"], "--ulabeled").as_deref(), Some("unlabeled"));
     assert_eq!(advice(&["milestone", "1"], "--remov").as_deref(), Some("remove"));
@@ -178,7 +193,8 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
         assert!(refusal.len() <= 200 && refusal.contains("trk finish-many"), "{} {refusal}", refusal.len());
     }
     assert!(refused("create-many", json!({"request": "k", "edits": rows})).contains("trk set-many"));
-    let refusal = refused("finish-many", json!({"edits": rows}));
+    // As it is meant for `trk set-many`, with a request.
+    let refusal = refused("finish-many", json!({"request": "k", "edits": rows}));
     assert!(refusal.len() <= 200 && refusal.contains("trk set-many") && refusal.contains(r#"{"issues":[{"id":17"#), "{} {refusal}", refusal.len());
     let refusal = refused("set-many", json!({"request": "k", "edits": [{"id": 3, "summary": "Done"}]}));
     assert!(refusal.len() <= 200 && refusal.contains("trk finish-many"), "{} {refusal}", refusal.len());

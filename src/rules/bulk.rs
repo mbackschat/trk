@@ -876,12 +876,13 @@ impl Finished {
 
 impl Handovers {
     pub fn read(text: &str) -> std::result::Result<Self, String> {
-        let example = r#"Expected {"issues":[{"id":17,"summary":"what changed and how you checked it","met":[1,2]}]}"#;
+        let example = r#"{"issues":[{"id":17,"summary":"what changed and how you checked it","met":[1,2]}]}"#;
         let read = serde_json::from_str::<super::input::Object<Self>>(text)
-            .map_err(|e| match e.to_string() {
+            .map_err(|e| {
                 // The form alone would turn a change of the priority into a handover.
-                e if e.starts_with("unknown field `edits`") => format!("nothing handed over. \"edits\" are for trk set-many. For a handover: {example}"),
-                e => format!("nothing handed over. {e}. {example}"),
+                let edits = serde_json::from_str::<Value>(text).is_ok_and(|body| body.get("edits").is_some());
+                let why = if edits { "\"edits\" are for trk set-many. For a handover:".into() } else { format!("{e}. Expected") };
+                format!("nothing handed over. {why} {example}")
             })?
             .0;
         if !(1..=MAX).contains(&read.issues.len()) {

@@ -1,51 +1,65 @@
 //! What to advise for an option that does not exist. The parser compares letters only: for `--add-label` it advised `--not-label`, and whoever
-//! followed that removed a label. Here the direction has to agree as well as the thing (CL-76).
+//! followed that removed a label. Its guesses for options are never passed on. Here a name has to be misspelled or shortened, or mean the same
+//! thing in the same direction (CL-76).
 use super::Arguments;
 use clap::{
     CommandFactory,
     error::{ContextKind, ContextValue, ErrorKind},
 };
 
-const AWAY: [&str; 8] = ["not", "no", "remove", "rm", "del", "delete", "drop", "without"];
+const AWAY: [&str; 11] = ["not", "no", "remove", "rm", "del", "delete", "drop", "without", "unset", "clear", "detach"];
 const TOWARD: [&str; 3] = ["add", "with", "append"];
 
 /// The part of the parser's text that follows from the name of an option.
 pub enum Tip {
-    /// The parser has nothing better, and it does no harm.
+    /// It is not about the name of an option, or the parser has no advice.
     Theirs,
-    /// Theirs would lead to something else.
+    /// Theirs is only a guess.
     None,
     Ours(String),
 }
 
 pub fn tip(error: &clap::Error) -> Tip {
-    let string = |kind| match error.get(kind) {
-        Some(ContextValue::String(text)) => Some(text.as_str()),
-        _ => None,
-    };
-    let Some(typed) = string(ContextKind::InvalidArg).filter(|typed| error.kind() == ErrorKind::UnknownArgument && typed.starts_with("--")) else {
-        return Tip::Theirs;
+    let typed = match error.get(ContextKind::InvalidArg) {
+        Some(ContextValue::String(typed)) if error.kind() == ErrorKind::UnknownArgument && typed.starts_with("--") => typed,
+        _ => return Tip::Theirs,
     };
     let options = options(&error.to_string());
-    let typed = Name::typed(typed, &options);
-    if typed.adds.is_some() {
-        // `--criterion` adds a point and `--criteria` replaces them all, so an option that names its direction comes first.
-        let same =
-            |known: &&(Name, String)| near(&known.0.thing, &typed.thing) && (known.0.adds == typed.adds || typed.adds == Some(true) && known.0.adds.is_none());
-        let best = options.iter().filter(same).min_by_key(|(name, _)| (name.adds != typed.adds, distance(&name.thing, &typed.thing)));
-        if let Some((_, shown)) = best {
-            return Tip::Ours(format!("  tip: use '--{shown}'"));
-        }
+    match advice(typed, &options) {
+        Some(shown) => Tip::Ours(format!("  tip: use '--{shown}'")),
+        None if error.get(ContextKind::SuggestedArg).is_some() => Tip::None,
+        None => Tip::Theirs,
     }
-    let Some(theirs) = string(ContextKind::SuggestedArg) else { return Tip::Theirs };
-    let theirs = Name::known(theirs);
-    let apart = distance(&typed.whole, &theirs.whole);
-    let harmless = match (typed.adds, theirs.adds) {
-        (Some(_), _) => apart <= 2 && typed.adds == theirs.adds,
-        (None, Some(false)) => theirs.is_meant_by(&typed.whole, apart),
-        (None, _) => true,
-    };
-    if harmless { Tip::Theirs } else { Tip::None }
+}
+
+fn advice<'a>(typed: &str, options: &'a [(Name, String)]) -> Option<&'a str> {
+    let typed = Name::of(typed, |verb| options.iter().any(|(name, _)| name.whole.split('-').next() == Some(verb)));
+    let (whole, thing) = (typed.whole.as_str(), typed.thing.as_str());
+    let misspelled = options.iter().filter_map(|(name, shown)| {
+        let (apart, length) = (distance(whole, &name.whole), whole.len().max(name.whole.len()));
+        (length > 3 && apart <= (length / 5).max(1) && (typed.adds == name.adds || typed.adds.is_none() || name.adds.is_none())).then_some((apart, shown))
+    });
+    // `--criterion` adds a point and `--criteria` replaces them all, so an option that names its direction comes first.
+    let same = options.iter().filter_map(|(name, shown)| {
+        let adds = typed.adds? && name.adds.is_none() && name.thing != "file";
+        (near(thing, &name.thing) && (name.adds == typed.adds || adds)).then_some(((name.adds != typed.adds, distance(thing, &name.thing)), shown))
+    });
+    // What `--file` reads is a text. A file is attached.
+    let attached = options.iter().filter(|(name, _)| typed.adds == Some(true) && ["file", "attachment"].contains(&thing) && name.whole == "attach");
+    // Only if it fits one: `--remove` could mean several. An exact beginning says more than a similar name, as `--not-blocked` and `--not-blocks`.
+    let begun = || options.iter().filter(|(name, _)| whole.len() > 2 && name.whole.starts_with(whole));
+    let shortest = begun().min_by_key(|(name, _)| name.whole.len());
+    let shortened = shortest.filter(|(short, _)| begun().all(|(name, _)| name.whole.starts_with(&short.whole))).map(|(_, shown)| shown);
+    let extended = options.iter().filter(|(name, _)| {
+        let more = whole.strip_prefix(name.whole.as_str()).and_then(|rest| rest.strip_prefix('-'));
+        more.is_some_and(|rest| !rest.split('-').any(|word| AWAY.contains(&word)))
+    });
+    shortened
+        .or_else(|| misspelled.min_by_key(|(apart, _)| *apart).map(|(_, shown)| shown))
+        .or_else(|| same.min_by_key(|(rank, _)| *rank).map(|(_, shown)| shown))
+        .or_else(|| attached.map(|(_, shown)| shown).next())
+        .or_else(|| extended.max_by_key(|(name, _)| name.whole.len()).map(|(_, shown)| shown))
+        .map(String::as_str)
 }
 
 /// Every name of an option of this command, also a hidden one, with the name that the help shows.
@@ -59,7 +73,7 @@ fn options(text: &str) -> Vec<(Name, String)> {
     let names = command.get_arguments().filter(|option| !option.is_hide_set()).filter_map(|option| {
         let shown = option.get_long()?.to_owned();
         let all = option.get_all_aliases().unwrap_or_default().into_iter().map(str::to_owned).chain([shown.clone()]);
-        Some(all.map(|name| (Name::known(&name), shown.clone())).collect::<Vec<_>>())
+        Some(all.map(|name| (Name::of(&name, |_| true), shown.clone())).collect::<Vec<_>>())
     });
     names.flatten().collect()
 }
@@ -72,34 +86,17 @@ struct Name {
 }
 
 impl Name {
-    fn known(name: &str) -> Self {
+    /// A long verb is recognized with a mistake in it, except if it is a word of its own, as in `--remote-url`.
+    fn of(name: &str, is_word: impl Fn(&str) -> bool) -> Self {
         let whole = name.trim_start_matches('-').to_lowercase().replace('_', "-");
         let split = whole.split_once('-').and_then(|(verb, thing)| {
-            // A long verb is still recognized with a mistake in it.
-            let is = |known: &str| verb == known || known.len() > 3 && distance(verb, known) == 1;
-            let adds = if AWAY.iter().any(|known| is(known)) { false } else { TOWARD.iter().any(|known| is(known)).then_some(true)? };
-            Some((adds, thing.to_owned()))
+            let is = |known: &&str| verb == *known || known.len() > 3 && distance(verb, known) == 1 && !is_word(verb);
+            let adds = if AWAY.iter().any(is) { Some(false) } else { TOWARD.iter().any(is).then_some(true) };
+            Some((adds?, thing.to_owned()))
         });
         let split = split.or_else(|| Some((false, whole.strip_prefix("un")?.to_owned())));
         let (adds, thing) = split.map_or_else(|| (None, whole.clone()), |(adds, thing)| (Some(adds), thing));
         Self { whole, adds, thing }
-    }
-
-    /// `--unblocks` means the opposite of an option, `--undr` is a mistake in one.
-    fn typed(name: &str, options: &[(Self, String)]) -> Self {
-        let name = Self::known(name);
-        let invented = name.whole.starts_with("un") && !options.iter().any(|(known, _)| near(&known.thing, &name.thing));
-        if invented { Self { adds: None, thing: name.whole.clone(), whole: name.whole } } else { name }
-    }
-
-    /// Whether a name without a direction is a mistake in this one, which takes something away.
-    fn is_meant_by(&self, typed: &str, apart: usize) -> bool {
-        let letters = |text: &str| text.replace('-', "");
-        let (typed, whole, thing) = (letters(typed), letters(&self.whole), letters(&self.thing));
-        match typed.strip_suffix(&thing) {
-            Some(verb) => !verb.is_empty() && distance(verb, whole.strip_suffix(&thing).unwrap_or_default()) <= 1,
-            None => apart <= distance(&typed, &thing),
-        }
     }
 }
 
@@ -108,16 +105,21 @@ fn near(a: &str, b: &str) -> bool {
     distance(a, b) <= a.len().max(b.len()) / 4
 }
 
-/// How many letters have to be added, removed or replaced.
+/// How many letters have to be added, removed, replaced or swapped with their neighbor.
 fn distance(a: &str, b: &str) -> usize {
-    let mut row: Vec<usize> = (0..=b.chars().count()).collect();
-    for (i, x) in a.chars().enumerate() {
-        let mut before = std::mem::replace(&mut row[0], i + 1);
-        for (j, y) in b.chars().enumerate() {
-            let replaced = before + usize::from(x != y);
-            before = row[j + 1];
-            row[j + 1] = replaced.min(before + 1).min(row[j] + 1);
+    let (a, b): (Vec<_>, Vec<_>) = (a.chars().collect(), b.chars().collect());
+    let mut table = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for i in 0..=a.len() {
+        for j in 0..=b.len() {
+            table[i][j] = if i == 0 || j == 0 {
+                i + j
+            } else {
+                let changed = table[i - 1][j - 1] + usize::from(a[i - 1] != b[j - 1]);
+                let best = changed.min(table[i - 1][j] + 1).min(table[i][j - 1] + 1);
+                let is_swapped = i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1];
+                if is_swapped { best.min(table[i - 2][j - 2] + 1) } else { best }
+            };
         }
     }
-    row[row.len() - 1]
+    table[a.len()][b.len()]
 }
