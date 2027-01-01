@@ -3288,6 +3288,9 @@ fn ui_38_the_page_of_an_issue_shows_everything_and_a_person_can_ask_there() {
     screen.shows("It needs some words");
     screen.press("By when?\r");
     screen.until("asked", |text| text.contains("Question 2 from anna") && text.contains("By when?"));
+    // It is for whoever works on it next, and no decision for the one who asks.
+    assert!(!anna.ok(&["mine"]).contains("waits for a person") && claude.ok(&["next", "6"]).contains("Contract"));
+    assert!(claude.ok(&["status"]).contains("1 question"), "the others can answer it");
     screen.press("Q");
     let text = screen.shows("What do you ask about PAY-1?");
     assert!(!text.lines().last().unwrap().contains("By when?") && text.matches("By when?").count() == 1, "the text is not offered again: {text}");

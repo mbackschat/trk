@@ -135,6 +135,10 @@ pub(super) fn items(work: &mut Work, proposed: &[Proposed], wanted: &dyn Fn(&Iss
         let mut asked = false;
         for (index, question) in issue.questions().iter().enumerate().filter(|(_, question)| question.answers.is_empty()) {
             asked |= question.blocking;
+            // Nobody has to decide what they have asked themselves. It is for whoever works on the issue next.
+            if !question.blocking && work.context.agent.is_none() && question.by == work.context.member {
+                continue;
+            }
             let kind = if question.blocking { Kind::Stopped } else { Kind::Question };
             let text = question.text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim().chars().take(100).collect();
             items.push(Item {

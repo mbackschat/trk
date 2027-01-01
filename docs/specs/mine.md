@@ -57,7 +57,7 @@ waiting for a person: 4
   PAY-3/Q1 4 days  Is the ISO code enough?
 ```
 
-1. The list has finished work, stopped agents, open questions also of issues in Backlog, and documents that came from an answer and still say Proposed, also of closed issues. A document that is not where its link says is not searched for here, but by `trk questions --review`. An issue that was stopped by its question appears once, as the question. What was [put off](states.md) stays out with its questions until its time comes.
+1. The list has finished work, stopped agents, open questions also of issues in Backlog, except for a person those that they have asked themselves and that stop nothing, and documents that came from an answer and still say Proposed, also of closed issues. A document that is not where its link says is not searched for here, but by `trk questions --review`. An issue that was stopped by its question appears once, as the question. What was [put off](states.md) stays out with its questions until its time comes.
 2. **Order:** what has stopped work, then what most other open issues wait for, then the oldest. The time is that of the question, the state or the answer. A name such as `PAY-2/Q1` works with `trk answer`.
 3. `trk mine` and `trk status` say in one line that something waits: `waits for a person: 1 stopped, 2 questions, 1 review, 1 document (trk status --problems)`. `trk status` says it instead of its number of waiting issues.
 4. It is the whole tracker, not only what is yours: a question has no addressee, and with a guess some would belong to nobody. `trk mine` keeps your own issues under its headings.
@@ -71,6 +71,6 @@ A command that waits for an answer is left out, because a blocking question ends
 | CL-52 | Each open issue of a member stands once under the first heading that fits, in the documented order with its reason, also what an agent has done for them. |
 | CL-53 | Two members of one clone have separate lists with their own names and order. Following, renaming, removing and following again change no issue and no shared file, on every backend. |
 | CL-54 | News are what others have changed since the last look of a person, and an issue that became free. A look by an agent or as data leaves them new. A missing issue or an outdated view is named and hides nothing else. |
-| WT-01 | Every open question, also in Backlog, every issue whose next step is a person's and every proposed document at its place is in the list exactly once, except what was put off. An answer or decision removes it. |
+| WT-01 | Every open question, also in Backlog, every issue whose next step is a person's and every proposed document at its place is in the list exactly once, except what was put off and a question of the person who looks at it. An answer or decision removes it. |
 | WT-02 | Stopped work comes first, then what most open issues wait for, then the oldest. |
 | WT-03 | The line in `trk mine` and `trk status` has at most 100 bytes and counts the same as the list. Without anything waiting, both replies are the same as before. |
