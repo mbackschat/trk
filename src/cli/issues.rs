@@ -690,8 +690,16 @@ fn claim_reply(s: &Session, claimed: &Claimed, shown: &mut Vec<(u64, Shown)>) ->
         let met = if first.criteria.is_empty() { "" } else { " --met 1" };
         // From three parts on, one request saves more pushes than its shape costs to read.
         if claimed.children.len() > 2 {
-            let request = handover_request(&s.tracker()?, claimed.children.iter().map(|part| (part, true)).chain([(&claimed.issue, false)]));
-            out += &format!("Hand over all parts and {batch} in one push, with the points you have checked: {request}\n");
+            let tracker = s.tracker()?;
+            let all = claimed.children.iter().map(|part| (part, true)).chain([(&claimed.issue, false)]);
+            let request = handover_request(&tracker, all);
+            // Their points are worth a complete request. Without any, one entry shows the shape, and the numbers stand above (BU-23).
+            let (points, request) = if request.contains("\"met\"") {
+                (", with the points you have checked", request)
+            } else {
+                ("", handover_request(&tracker, [(first, true)].into_iter()))
+            };
+            out += &format!("Hand over all parts and {batch} in one push{points}: {request}\n");
         } else {
             out += &format!("Finish each part with trk finish {part} \"summary\"{met}, and {batch} last.\n");
         }
