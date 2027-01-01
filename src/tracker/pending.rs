@@ -31,6 +31,9 @@ const USED: &str = "
     CREATE TABLE IF NOT EXISTS used (run TEXT PRIMARY KEY, input INTEGER NOT NULL, cached INTEGER NOT NULL, output INTEGER NOT NULL);
 ";
 
+/// From which folders notes were brought along, and the last one of each.
+const BROUGHT: &str = "CREATE TABLE IF NOT EXISTS brought (origin TEXT PRIMARY KEY, newest INTEGER NOT NULL);";
+
 fn check_version(version: u64) -> Result<()> {
     match version {
         1..=4 => Ok(()),
@@ -249,21 +252,24 @@ impl Pending {
         read().map_err(|e| describe(&path, &e, "Its notes stay where they are"))
     }
 
-    /// Takes the claims along to the folder that several repositories share. Notes stay, and with them everything else, until they are delivered:
-    /// each is bound to this file. Returns what waits. Doing it twice changes nothing.
-    pub(super) fn hand_over(own: &Path, home: &Path) -> Result<Option<&'static str>> {
-        let path = own.join("pending.db");
+    /// Takes claims and waiting notes along to another folder, in which nobody looks for them under their old numbers: a run counts its delivered
+    /// notes by the last number, so they get new ones. Of a folder that `home` is a copy of, only what came after that note. Doing it twice
+    /// changes nothing. Returns what keeps it from being done.
+    pub(super) fn bring(from: &Path, home: &Path, after: i64) -> Result<Option<&'static str>> {
+        let path = from.join("pending.db");
         if !path.exists() {
             return Ok(None);
         }
-        let (notes, _, checkpoints) = Self::inspect(own, None)?;
-        if notes > 0 || checkpoints > 0 {
-            return Ok(Some("a note waits here. Deliver it with trk flush"));
+        if Self::inspect(from, None)?.2 > 0 {
+            return Ok(Some("a delivery was interrupted there. Repeat trk flush there"));
         }
+        let origin = from.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let problem = |e: rusqlite::Error| describe(&path, &e, "Its claims stay where they are");
         let old = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(problem)?;
         let new = Self::open(home)?;
-        new.checked(new.file.execute_batch(WORKED).and_then(|()| new.file.execute_batch(USED)))?;
+        new.checked(new.file.execute_batch(WORKED).and_then(|()| new.file.execute_batch(USED)).and_then(|()| new.file.execute_batch(BROUGHT)))?;
+        let waiting = Self { file: old, path: path.clone() };
+        let old = &waiting.file;
         let tx = new.checked(rusqlite::Transaction::new_unchecked(&new.file, TransactionBehavior::Immediate))?;
         for (table, columns) in
             [("held", "run,issue,session,seen"), ("worked", "session,issue,at"), ("counted", "session,at"), ("used", "run,input,cached,output")]
@@ -283,6 +289,14 @@ impl Pending {
                 new.checked(tx.execute(&format!("INSERT OR IGNORE INTO {table} ({columns}) VALUES ({places})"), rusqlite::params_from_iter(row)))?;
             }
         }
+        let known: Option<i64> = new.checked(tx.query_row("SELECT newest FROM brought WHERE origin = ?1", [&origin], |row| row.get(0)).optional())?;
+        let (after, newest) = (known.unwrap_or(after), Self::newest(from)?);
+        for held in waiting.held()? {
+            for note in waiting.of(&held.run)?.into_iter().filter(|note| note.number.cast_signed() > after) {
+                new.save(&tx, &held, &note.note)?;
+            }
+        }
+        new.checked(tx.execute("INSERT OR REPLACE INTO brought VALUES (?1, ?2)", params![origin, newest]))?;
         new.checked(tx.commit())?;
         Ok(None)
     }
@@ -684,6 +698,12 @@ impl Pending {
         }
         self.checked(tx.execute("DELETE FROM notes WHERE run = ?1 AND number <= ?2", params![run, newest]))?;
         self.checked(tx.execute("DELETE FROM held WHERE run = ?1 AND NOT EXISTS (SELECT 1 FROM notes WHERE run = ?1)", [run]))?;
+        // An interrupted delivery of these notes belongs to the other tracker too.
+        if self.version()? == 4 {
+            for checkpoint in Self::checkpoints(&tx, None)?.iter().filter(|one| one.groups.iter().any(|(of, _)| of.id == run)) {
+                self.checked(tx.execute("DELETE FROM checkpoints WHERE intent = ?1", [&checkpoint.intent]))?;
+            }
+        }
         self.checked(tx.commit())
     }
 

@@ -116,9 +116,6 @@ fn mr_08_repositories_that_worked_alone_join_without_a_loss() {
     works(&client, "s1", &["next", "2"]);
     works(&client, "s1", &["note", "2", "Waits in the second"]);
     fs::rename(&hidden, &first).unwrap();
-    // A note is bound to its file, so only one of them can be taken along at once. The other repository is named with the way out.
-    assert!(refused(&client, "s1", &["note", "1", "Too early"]).contains("does not share its claims yet: a note waits there. Deliver it with trk flush"));
-    works(&core, "s1", &["flush"]);
     works(&client, "s1", &["note", "1", "From the second"]);
     works(&core, "s1", &["finish", "2", "Done from the first"]);
     works(&core, "s1", &["finish", "1", "Done"]);
@@ -196,24 +193,51 @@ fn mr_08_claims_follow_a_tracker_to_its_new_place() {
     assert!(progress(&research, "1").contains("Before the move"));
 }
 
-/// Two go to the new address one after the other, and the second has stored something in between. It is named and is there again.
+/// Two go to the new address one after the other, and the second has worked in between. That comes along too, and once.
 #[test]
-fn mr_08_a_note_for_the_former_address_is_named_and_kept() {
+fn mr_08_what_came_after_the_first_had_moved_follows() {
     let (world, core) = World::new("sqlite");
     let client = beside(&core, "client");
     core.ok(&["new", "One", "--state", "todo"]);
     client.ok(&["ls"]);
     works(&client, "s1", &["next", "1"]);
+    works(&client, "s1", &["note", "1", "In time"]);
     let new = copied(&world, &core);
     points_at(&core, Some(&new));
-    core.ok(&["ls"]);
+    works(&core, "s1", &["flush"]);
+    works(&core, "s1", &["note", "1", "From the new place"]);
     works(&client, "s1", &["note", "1", "Too late"]);
     points_at(&client, Some(&new));
-    let hint = "For the former address of this tracker a note waits. It is there again as soon as this repository has that address\n";
-    assert_eq!(works(&client, "s1", &["flush"]), format!("No pending notes\n{hint}"));
+    assert!(works(&client, "s1", &["flush"]).contains("2 confirmed"));
     points_at(&client, None);
+    client.ok(&["ls"]);
+    points_at(&client, Some(&new));
+    assert_eq!(works(&client, "s1", &["flush"]), "No pending notes\n");
+    let found = progress(&client, "1");
+    assert!(["In time", "From the new place", "Too late"].iter().all(|words| found.matches(words).count() == 1), "{found}");
+}
+
+/// A repository that was alone in a trial comes to others. What it did there stays in the trial and hinders nobody.
+#[test]
+fn mr_08_a_trial_of_one_repository_does_not_reach_the_others() {
+    let (world, core) = World::new("sqlite");
+    for title in ["One", "Two"] {
+        core.ok(&["new", title, "--state", "todo"]);
+    }
+    let client = beside(&core, "client");
+    let trial = copied(&world, &core);
+    points_at(&client, Some(&trial));
+    works(&client, "s1", &["next", "2"]);
+    works(&client, "s1", &["note", "2", "Only a trial"]);
+    works(&core, "s1", &["next", "1"]);
+    works(&core, "s1", &["note", "1", "Real"]);
+    points_at(&client, None);
+    works(&client, "s1", &["note", "1", "From the client"]);
+    works(&core, "s1", &["finish", "1", "Done"]);
+    let found = progress(&core, "1");
+    assert!(found.contains("Real") && found.contains("From the client") && core.ok(&["show", "2"]).starts_with("PAY-2 Todo"), "{found}");
+    points_at(&client, Some(&trial));
     assert!(works(&client, "s1", &["flush"]).contains("1 confirmed"));
-    assert!(progress(&client, "1").contains("Too late"));
 }
 
 /// What was done in a trial stays there and keeps nobody from the real work.
@@ -230,6 +254,8 @@ fn mr_08_coming_back_from_a_trial_finds_everything_as_it_was() {
     works(&client, "s1", &["next", "2"]);
     works(&client, "s1", &["note", "2", "Only a trial"]);
     points_at(&client, None);
+    let hint = "For the former address of this tracker a note waits. It is there again as soon as this repository has that address\n";
+    assert_eq!(works(&client, "s1", &["flush"]), format!("No pending notes\n{hint}"));
     works(&client, "s1", &["note", "1", "Real again"]);
     works(&core, "s1", &["finish", "1", "Done"]);
     assert!(progress(&core, "1").contains("Real again") && !progress(&core, "2").contains("Only a trial"));
@@ -267,6 +293,9 @@ fn mr_08_an_interrupted_join_is_done_again_with_everything() {
     let own = fs::read_dir(core.home.join("data/trk/copies")).unwrap().next().unwrap().unwrap().path();
     fs::write(own.join("joined"), "pay-000000000000").unwrap();
     fs::create_dir_all(core.home.join("data/trk/shared/draft-left")).unwrap();
+    // Two others meet at the same address before it goes on, and find what it has.
+    let research = beside(&core, "research");
+    research.ok(&["ls"]);
     let client = beside(&core, "client");
     works(&client, "s1", &["finish", "1", "Done"]);
     assert!(progress(&client, "1").contains("Only copy") && !core.home.join("data/trk/shared/draft-left").exists());
@@ -378,7 +407,7 @@ fn mr_07_mr_08_an_interrupted_command_goes_on_elsewhere_and_a_running_one_is_lef
     fs::remove_file(of("research").join("joined")).unwrap();
     let lock = fs::File::open(of("research").join("used.lock")).unwrap();
     lock.lock_shared().unwrap();
-    running.fails(1, &["note", "1", "Too early"], &["Another trk command is running in this repository"]);
+    running.fails(1, &["note", "1", "Too early"], &["Another trk command is running in research"]);
     lock.unlock().unwrap();
     running.ok(&["note", "1", "Now"]);
 }
@@ -414,6 +443,10 @@ fn mr_08_a_remote_with_another_address_shares_nothing() {
     works(&other, "s1", &["finish", "1", "Back again"]);
     let first: Value = serde_json::from_str(&here.ok(&["show", "1", "--json", "title,progress"])).unwrap();
     assert!(first["title"] == "First" && first.to_string().contains("Still mine") && !first.to_string().contains("Of the second"), "{first}");
+    // As long as nobody can tell which tracker it is, nothing is stored for either.
+    git(&other.folder, &["remote", "set-url", "--add", "--push", "issues", &address("one.git")]);
+    git(&other.folder, &["remote", "set-url", "--add", "--push", "issues", &address("two.git")]);
+    assert!(refused(&other, "s1", &["new", "Nowhere"]).contains("the address of the tracker has changed and cannot be read"));
 }
 
 /// Git reads a relative address from the repository, wherever the command is given.

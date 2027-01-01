@@ -124,21 +124,23 @@ impl Session {
             copy.outdate()?;
         }
         let mut s = Self { copy, pending, name: name.into(), project, entry, backend, context, folder: shared.folder.clone(), own, shared };
-        if let Some(newest) = s.shared.unchecked() {
-            s.sort_out(newest)?;
+        if let Some(copied) = s.shared.unchecked() {
+            s.sort_out(&copied)?;
         }
         Ok(s)
     }
 
     /// After a change of the address: a tracker that has moved knows the claims that were copied along, and another one does not.
-    fn sort_out(&mut self, newest: i64) -> Result<(), Exit> {
+    fn sort_out(&mut self, copied: &[(String, i64)]) -> Result<(), Exit> {
         // Out of reach, the next command tries it again.
         if self.copy.sync(&*self.backend).is_err() {
             return Ok(());
         }
         for held in self.pending.held()? {
+            // One that was made here since is newer than any copy.
+            let Some((_, newest)) = copied.iter().rfind(|(run, _)| *run == held.run) else { continue };
             if !self.known(held.issue)?.is_some_and(|issue| issue.runs.iter().any(|run| run.id == held.run)) {
-                self.pending.leave_out(&held.run, newest)?;
+                self.pending.leave_out(&held.run, *newest)?;
             }
         }
         self.shared.checked();

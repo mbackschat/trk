@@ -25,7 +25,7 @@ const JOINED: &str = "joined";
 const FORMER: &str = "former";
 /// In a shared folder: from which one it was copied, and the number of the last note there at that time.
 const COPIED: &str = "copied";
-/// Until somebody has asked the tracker which of the copied claims it knows. The number of the last copied note.
+/// The copied claims, until somebody has asked the tracker which of them it knows, each with the number of its last copied note.
 const UNCHECKED: &str = "unchecked";
 /// A folder that is being filled. Only whoever holds the gate has one.
 const DRAFT: &str = "draft-";
@@ -124,20 +124,23 @@ impl Card {
         hash(&format!("{}\n{written:?}", Value::Object(self.settings.clone())))
     }
 
-    /// Asks the backend only after a change, because that can start processes. A tracker in a checkout belongs to this repository alone.
-    fn address(&self, folder: &Path, data: &Path) -> Option<String> {
-        const AGAIN: u64 = 600;
+    /// Asks the backend, which can start processes. A tracker in a checkout belongs to this repository alone.
+    fn ask(&self, data: &Path) -> Option<String> {
         if storage::is_in_checkout(&self.settings) {
             return Some(format!("checkout {}", self.root.display()));
         }
-        let (known, stamp, now) = (Address::read(folder), self.stamp(), seconds());
-        if known.stamp.as_ref() == Some(&stamp) && (known.address.is_some() || known.failed.is_some_and(|at| now.saturating_sub(at) < AGAIN)) {
+        let directory = if self.worktree.exists() { &self.worktree } else { &self.root };
+        storage::whereabouts(&self.settings, &Place { tracker: "place".into(), directory: directory.clone(), data: data.to_owned() })
+    }
+
+    /// The address of another repository, which is asked for again only after a change.
+    fn address(&self, folder: &Path, data: &Path) -> Option<String> {
+        let (known, stamp) = (Address::read(folder), self.stamp());
+        if known.holds(&stamp) {
             return known.address;
         }
-        let directory = if self.worktree.exists() { &self.worktree } else { &self.root };
-        let address = storage::whereabouts(&self.settings, &Place { tracker: "place".into(), directory: directory.clone(), data: data.to_owned() });
-        let failed = address.is_none().then_some(now);
-        drop(Address { stamp: Some(stamp), address: address.clone(), failed }.write(folder));
+        let address = self.ask(data);
+        drop(Address::new(stamp, address.clone()).write(folder));
         address
     }
 }
@@ -145,6 +148,17 @@ impl Card {
 impl Address {
     fn read(folder: &Path) -> Self {
         fs::read(folder.join(ADDRESS)).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
+    }
+
+    fn new(stamp: String, address: Option<String>) -> Self {
+        let failed = address.is_none().then(seconds);
+        Self { stamp: Some(stamp), address, failed }
+    }
+
+    /// Whether it still says something. What could not be read is tried again after some minutes.
+    fn holds(&self, stamp: &String) -> bool {
+        const AGAIN: u64 = 600;
+        self.stamp.as_ref() == Some(stamp) && (self.address.is_some() || self.failed.is_some_and(|at| seconds().saturating_sub(at) < AGAIN))
     }
 
     fn write(&self, folder: &Path) -> std::io::Result<()> {
@@ -232,17 +246,73 @@ fn clear(folder: &Path) -> std::io::Result<()> {
     parts(folder).iter().try_for_each(fs::remove_file)
 }
 
-fn origin(folder: &Path) -> Result<String, String> {
-    let name = folder.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(format!("{name} {}", Pending::newest(folder).map_err(|error| error.to_string())?))
-}
-
 /// What waits in the folder of one repository and has to be settled there before its claims can go along.
 fn waiting(folder: &Path) -> Result<Option<&'static str>, String> {
     match Attempt::waiting(folder).map_err(|error| error.to_string())? {
         Some(why) => Ok(Some(why)),
-        None => Ok((!Pending::quiet(folder, None).map_err(|error| error.to_string())?).then_some("a note waits there. Deliver it with trk flush")),
+        None => Ok((!Pending::quiet(folder, None).map_err(|error| error.to_string())?).then_some("a note waits there")),
     }
+}
+
+/// Whether anything would be missed without this folder.
+fn holds(folder: &Path) -> bool {
+    folder.join("pending.db").exists()
+        && (waiting(folder).map_or(true, |why| why.is_some()) || Pending::open(folder).and_then(|own| own.held()).is_ok_and(|held| !held.is_empty()))
+}
+
+/// One process at a time decides what lies where. Each step can be interrupted and is then done again.
+struct Gate {
+    _lock: File,
+    all: PathBuf,
+}
+
+impl Gate {
+    fn enter(all: &Path) -> std::io::Result<Self> {
+        fs::create_dir_all(all)?;
+        let lock = File::options().create(true).truncate(false).write(true).open(all.join("gate.lock"))?;
+        lock.lock()?;
+        for entry in fs::read_dir(all)?.flatten().filter(|entry| entry.file_name().to_string_lossy().starts_with(DRAFT)) {
+            fs::remove_dir_all(entry.path())?;
+        }
+        Ok(Self { _lock: lock, all: all.to_owned() })
+    }
+
+    fn draft(&self) -> PathBuf {
+        self.all.join(format!("{DRAFT}{}", uuid::Uuid::new_v4()))
+    }
+
+    /// Makes a folder of this name from all that a repository has. Nobody may use its own.
+    fn found(&self, own: &Path, name: &str) -> std::io::Result<()> {
+        let draft = self.draft();
+        copy(own, &draft)?;
+        // Before the folder is there, so that from its first moment on only one of the two counts.
+        replace(&own.join(JOINED), name.as_bytes())?;
+        self.put(&draft, name)?;
+        clear(own)
+    }
+
+    fn put(&self, draft: &Path, name: &str) -> std::io::Result<()> {
+        let home = self.all.join(name);
+        if home.exists() {
+            fs::remove_dir_all(&home)?;
+        }
+        fs::rename(draft, home)
+    }
+}
+
+/// Every copied claim with the number of the last copied note, for a later look at what the tracker knows.
+fn remember(from: &Path, home: &Path) -> Result<(), String> {
+    let failed = |error: crate::storage::Error| error.to_string();
+    let path = home.join(UNCHECKED);
+    let mut all: Vec<(String, i64)> = fs::read(&path).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default();
+    let newest = Pending::newest(home).map_err(failed)?;
+    all.extend(Pending::open(from).and_then(|from| from.held()).map_err(failed)?.into_iter().map(|held| (held.run, newest)));
+    replace(&path, &serde_json::to_vec(&all).expect("names can be encoded")).map_err(|error| error.to_string())
+}
+
+fn name_of(own: &Path, address: &str) -> String {
+    let key = own.file_name().and_then(|name| name.to_str()).and_then(|name| name.rsplit_once('-')).map_or("", |(key, _)| key);
+    format!("{key}-{}", hash(address))
 }
 
 impl Shared {
@@ -256,42 +326,58 @@ impl Shared {
         let Ok(lock) = in_use(own) else { return Ok(Self::alone(own, None)) };
         let before = Card::read(own);
         let mut card = before.clone().unwrap_or_else(|| Card { root: root.to_owned(), worktree: worktree.to_owned(), settings: settings.clone() });
-        let changed = card.settings != *settings;
-        if changed {
+        if card.settings != *settings {
             card.settings = settings.clone();
             card.worktree = worktree.to_owned();
         }
-        let moved = Self::moved(own, &card, changed, data);
-        let found =
-            if before.as_ref() != Some(&card) && card.write(own).is_err() { Ok(Self::alone(own, Some(lock))) } else { Self::found(own, &card, data, lock) };
-        found.map(|shared| Self { moved, ..shared })
-    }
-
-    /// A repository alone is asked for its address only after a change of what the address is read from.
-    fn moved(own: &Path, card: &Card, changed: bool, data: &Path) -> bool {
-        let known = Address::read(own);
-        if known.stamp.is_none() {
-            drop(Address { stamp: Some(card.stamp()), ..known }.write(own));
-            return changed;
+        let (known, stamp) = (Address::read(own), card.stamp());
+        let mut address = known.address.clone();
+        let mut moved = false;
+        if !known.holds(&stamp) {
+            address = card.ask(data);
+            match (&known.address, &address) {
+                (Some(old), Some(new)) if old != new => {
+                    moved = true;
+                    Self::file_away(own, &data.join("shared"), &name_of(own, old), lock)?;
+                }
+                // With the folder of the former address, its notes would go to another tracker.
+                (Some(_), None) => return Err("the address of the tracker has changed and cannot be read. Check its remote, or repeat the command".into()),
+                _ => drop(lock),
+            }
+            if before.as_ref() != Some(&card) && card.write(own).is_err() || Address::new(stamp, address.clone()).write(own).is_err() {
+                return Ok(Self::alone(own, None));
+            }
+        } else {
+            drop(lock);
         }
-        changed || known.stamp != Some(card.stamp()) && card.address(own, data).is_some_and(|now| known.address != Some(now))
+        Self::found(own, &card, address.as_deref(), data).map(|shared| Self { moved, ..shared })
     }
 
-    fn found(own: &Path, card: &Card, data: &Path, lock: File) -> Result<Self, String> {
+    /// Before a repository alone goes to another address, what it has gets the folder of the former one, where it is found again.
+    fn file_away(own: &Path, all: &Path, name: &str, lock: File) -> Result<(), String> {
+        let failed = |error: std::io::Error| error.to_string();
+        drop(lock);
+        if joined(own).is_some() || !holds(own) {
+            return Ok(());
+        }
+        let gate = Gate::enter(all).map_err(failed)?;
+        let Some(_lock) = unused_soon(own).map_err(failed)? else { return Err("another trk command is running in this repository. Repeat this one".into()) };
+        match there(all, name) {
+            _ if joined(own).is_some() => Ok(()),
+            None => gate.found(own, name).map_err(failed),
+            Some(home) => match Pending::bring(own, &home, 0).map_err(|error| error.to_string())? {
+                Some(why) => Err(format!("the address of the tracker has changed, but {why}")),
+                None => replace(&own.join(JOINED), name.as_bytes()).and_then(|()| clear(own)).map_err(failed),
+            },
+        }
+    }
+
+    fn found(own: &Path, card: &Card, address: Option<&str>, data: &Path) -> Result<Self, String> {
+        let Ok(lock) = in_use(own) else { return Ok(Self::alone(own, None)) };
         let (mine, mut others, all) = (joined(own), beside(own), data.join("shared"));
-        if mine.is_none() && others.is_empty() {
-            return Ok(Self::alone(own, Some(lock)));
-        }
-        let Some(address) = card.address(own, data) else {
-            // As long as nobody knows better, it is where it was.
-            return match mine {
-                Some(name) => Self::enter(own, all.join(name), lock),
-                None => Ok(Self::alone(own, Some(lock))),
-            };
-        };
-        let key = own.file_name().and_then(|name| name.to_str()).and_then(|name| name.rsplit_once('-')).map_or("", |(key, _)| key);
-        let name = format!("{key}-{}", hash(&address));
-        others.retain(|other| other.card.address(&other.folder, data).as_ref() == Some(&address));
+        let Some(address) = address.filter(|_| mine.is_some() || !others.is_empty()) else { return Ok(Self::alone(own, Some(lock))) };
+        let name = name_of(own, address);
+        others.retain(|other| other.card.address(&other.folder, data).as_deref() == Some(address));
         // One that shares elsewhere comes along with its own next command.
         if mine.as_ref() == Some(&name) && others.iter().all(|other| other.joined.is_some()) {
             return Self::enter(own, all.join(&name), lock);
@@ -300,7 +386,7 @@ impl Shared {
             return Ok(Self::alone(own, Some(lock)));
         }
         drop(lock);
-        let problems = Self::settle(own, &all, &name, &others);
+        let problems = Self::settle(own, &all, &name, &others, card);
         let Ok(lock) = in_use(own) else { return Ok(Self::alone(own, None)) };
         let why = match problems {
             Ok(why) => why,
@@ -331,87 +417,88 @@ impl Shared {
         Some(format!("For the former address of this tracker {why}. It is there again as soon as this repository has that address"))
     }
 
-    /// Brings every repository with this address into the folder named here, one process at a time. Each step can be interrupted and is then
-    /// done again. Returns what still keeps a repository out.
-    fn settle(own: &Path, all: &Path, name: &str, others: &[Other]) -> Result<Option<String>, String> {
+    /// Brings every repository with this address into the folder named here. Returns what still keeps a repository out.
+    fn settle(own: &Path, all: &Path, name: &str, others: &[Other], card: &Card) -> Result<Option<String>, String> {
         let failed = |error: std::io::Error| error.to_string();
-        fs::create_dir_all(all).map_err(failed)?;
-        let gate = File::options().create(true).truncate(false).write(true).open(all.join("gate.lock")).map_err(failed)?;
-        gate.lock().map_err(failed)?;
-        for entry in fs::read_dir(all).map_err(failed)?.flatten().filter(|entry| entry.file_name().to_string_lossy().starts_with(DRAFT)) {
-            fs::remove_dir_all(entry.path()).map_err(failed)?;
-        }
+        let stored = |error: crate::storage::Error| error.to_string();
+        let gate = Gate::enter(all).map_err(failed)?;
         let home = all.join(name);
-        let called =
-            |folder: &Path| if folder == own { "this repository".into() } else { Card::read(folder).map_or_else(String::new, |card| called(&card.root)) };
+        let called = |other: Option<&Other>| other.map_or_else(|| called(&card.root), |other| called(&other.card.root));
+        if there(all, name).is_none() {
+            // Left by somebody who was interrupted. It would count from the moment when the folder is there, with all that is missing in it.
+            for folder in fs::read_dir(own.parent().unwrap_or(own)).map_err(failed)?.flatten().map(|entry| entry.path().join(JOINED)) {
+                if fs::read_to_string(&folder).is_ok_and(|other| other == name) {
+                    fs::remove_file(folder).map_err(failed)?;
+                }
+            }
+        }
         let mut problem = None;
-        let (mut open, mut elsewhere) = (Vec::new(), Vec::new());
-        for folder in std::iter::once(own).chain(others.iter().map(|other| other.folder.as_path())) {
+        let (mut open, mut former) = (Vec::new(), None);
+        for (folder, other) in std::iter::once((own, None)).chain(others.iter().map(|other| (other.folder.as_path(), Some(other)))) {
             match joined(folder) {
                 Some(now) if now == name => {}
-                Some(former) => elsewhere.push((folder, former)),
+                Some(now) if folder == own => former = Some(now),
+                // It comes here with its own next command.
+                Some(_) => {}
                 None => match unused(folder).map_err(failed)? {
-                    Some(lock) => open.push((folder, lock)),
-                    None => drop(problem.get_or_insert_with(|| format!("Another trk command is running in {}. Repeat this one", called(folder)))),
+                    Some(lock) => open.push((folder, other, lock)),
+                    None => drop(problem.get_or_insert_with(|| format!("Another trk command is running in {}. Repeat this one", called(other)))),
                 },
             }
         }
-        let fresh = there(all, name).is_none();
-        if fresh {
-            let draft = all.join(format!("{DRAFT}{}", uuid::Uuid::new_v4()));
-            // A tracker that moves and a copy of it for a trial look the same here. A copy of what waits is right for both: it goes along with
-            // the first and is still there after the second.
-            if let Some((_, former)) = elsewhere.first() {
-                let former = all.join(former);
-                let Some(_lock) = unused_soon(&former).map_err(failed)? else {
-                    return Err("another trk command is running with the former address. Repeat this one".into());
-                };
-                copy(&former, &draft).map_err(failed)?;
-                fs::write(draft.join(COPIED), origin(&former)?).map_err(failed)?;
-                fs::write(draft.join(UNCHECKED), Pending::newest(&former).map_err(|error| error.to_string())?.to_string()).map_err(failed)?;
-            }
-            // Otherwise the first one brings all that it has, so that a note that waits there is no obstacle.
-            let mut first = None;
-            for (at, (folder, _)) in open.iter().enumerate().filter(|_| !draft.exists()) {
-                if folder.join("pending.db").exists() && (first.is_none() || waiting(folder)?.is_some()) {
-                    first = Some(at);
-                    if waiting(folder)?.is_some() {
-                        break;
-                    }
-                }
-            }
-            if let Some(at) = first {
-                copy(open[at].0, &draft).map_err(failed)?;
-                // Before the folder is there, so that from its first moment on only one of the two counts.
-                replace(&open[at].0.join(JOINED), name.as_bytes()).map_err(failed)?;
-            } else if !draft.exists() {
-                drop(Pending::open(&draft).map_err(|error| error.to_string())?);
-            }
-            if home.exists() {
-                fs::remove_dir_all(&home).map_err(failed)?;
-            }
-            fs::rename(&draft, &home).map_err(failed)?;
-            if let Some(at) = first {
-                clear(open[at].0).map_err(failed)?;
+        if there(all, name).is_none() {
+            if let Some(at) = open.iter().position(|(folder, ..)| holds(folder)) {
+                // The first one brings all that it has, also an interrupted command.
+                gate.found(open[at].0, name).map_err(failed)?;
                 open.remove(at);
+            } else {
+                let draft = gate.draft();
+                // A tracker that moves and a copy of it for a trial look the same here. A copy of what waits is right for both: it goes along
+                // with the first and is still there after the second.
+                if let Some(former) = &former {
+                    let from = all.join(former);
+                    let Some(_lock) = unused_soon(&from).map_err(failed)? else {
+                        return Err("another trk command is running with the former address. Repeat this one".into());
+                    };
+                    copy(&from, &draft).map_err(failed)?;
+                    remember(&from, &draft)?;
+                    fs::write(draft.join(COPIED), format!("{former} {}", Pending::newest(&from).map_err(stored)?)).map_err(failed)?;
+                } else {
+                    drop(Pending::open(&draft).map_err(stored)?);
+                }
+                gate.put(&draft, name).map_err(failed)?;
             }
         }
-        if let Some((_, former)) = elsewhere.iter().find(|(folder, _)| *folder == own) {
-            // Commands that run here at this moment began with the former address and end there.
-            // What has gone along with the first one is not left behind.
-            if fs::read_to_string(home.join(COPIED)).is_ok_and(|from| origin(&all.join(former)).is_ok_and(|now| from == now)) {
-                drop(fs::remove_file(own.join(FORMER)));
+        if let Some(former) = former {
+            let copied = fs::read_to_string(home.join(COPIED)).ok();
+            let after = copied.as_deref().and_then(|text| text.split_once(' ')).filter(|(from, _)| *from == former).and_then(|(_, newest)| newest.parse().ok());
+            // What came after the copy follows with whoever comes later. Anything else belongs to a tracker that nobody has copied from.
+            let along = match after {
+                Some(after) => {
+                    remember(&all.join(&former), &home)?;
+                    let kept = Pending::bring(&all.join(&former), &home, after).map_err(stored)?;
+                    remember(&all.join(&former), &home)?;
+                    kept.is_none()
+                }
+                None => false,
+            };
+            if along {
+                drop(fs::remove_file(own.join(FORMER)))
             } else {
-                replace(&own.join(FORMER), former.as_bytes()).map_err(failed)?;
+                replace(&own.join(FORMER), former.as_bytes()).map_err(failed)?
             }
+            // Commands that run here at this moment began with the former address and end there.
             replace(&own.join(JOINED), name.as_bytes()).map_err(failed)?;
         }
-        for (folder, _lock) in &open {
-            if let Some(why) = waiting(folder)? {
-                problem.get_or_insert_with(|| format!("{} does not share its claims yet: {why}", called(folder)));
+        for (folder, other, _lock) in &open {
+            let why = match Attempt::waiting(folder).map_err(failed)? {
+                Some(why) => Some(why),
+                None => Pending::bring(folder, &home, 0).map_err(stored)?,
+            };
+            if let Some(why) = why {
+                problem.get_or_insert_with(|| format!("{} does not share its claims yet: {why}", called(*other)));
                 continue;
             }
-            Pending::hand_over(folder, &home).map_err(|error| error.to_string())?;
             replace(&folder.join(JOINED), name.as_bytes()).map_err(failed)?;
             clear(folder).map_err(failed)?;
         }
@@ -423,9 +510,9 @@ impl Shared {
         self.used.clear();
     }
 
-    /// The number of the last note that was copied from a former address, as long as nobody has checked what belongs here.
-    pub fn unchecked(&self) -> Option<i64> {
-        fs::read_to_string(self.folder.join(UNCHECKED)).ok()?.parse().ok()
+    /// The claims that were copied from a former address, as long as nobody has checked which of them belong here.
+    pub fn unchecked(&self) -> Option<Vec<(String, i64)>> {
+        serde_json::from_slice(&fs::read(self.folder.join(UNCHECKED)).ok()?).ok()
     }
 
     pub fn checked(&self) {
