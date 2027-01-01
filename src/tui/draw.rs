@@ -188,7 +188,10 @@ fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
         return Vec::new();
     }
     if app.filter.is_empty() {
-        return vec![Line::from(vec![label, Span::styled(format!("press {} to show only what fits", keys::sign(Act::Filter)), theme.quiet())])];
+        return vec![Line::from(vec![
+            label,
+            Span::styled(format!("press {} to type, {} to choose what to show", keys::sign(Act::Filter), keys::sign(Act::Fields)), theme.quiet()),
+        ])];
     }
     // Over the whole width, because a short list that hides something must not look complete.
     let found = match app.shown.as_ref().filter(|shown| shown.filter == app.filter).map(|shown| shown.count(app.view)) {

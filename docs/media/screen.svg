@@ -71,7 +71,7 @@
 <text x="954.8" y="396.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">Todo</text>
 <path d="M14.0 410.5H988.4" stroke="#30363d"/>
 <text x="22.4" y="434.0" fill="#e6edf3" font-weight="bold" textLength="58.8" lengthAdjust="spacingAndGlyphs">Search:</text>
-<text x="89.6" y="434.0" fill="#8b949e" textLength="252.0" lengthAdjust="spacingAndGlyphs">press / to show only what fits</text>
+<text x="89.6" y="434.0" fill="#8b949e" textLength="344.4" lengthAdjust="spacingAndGlyphs">press / to type, f to choose what to show</text>
 <text x="22.4" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">a</text>
 <text x="39.2" y="453.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">accept</text>
 <text x="114.8" y="453.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">b</text>

@@ -1,6 +1,9 @@
 //! What a person decides with a few keys, as entries of one request (`docs/specs/edits.md`), and the words for it. What is allowed is said by the
 //! rules: before in [`Row::can`](crate::work::Row), and in the end when it is stored.
-use super::keys::{Act, sign};
+use super::{
+    app::Field,
+    keys::{Act, sign},
+};
 use crate::{
     rules::{Category, Issue, Mark, Moment, PRIORITIES, Sprint, Time, Tracker, Within, state},
     tracker::{Collected, Decided, Standing},
@@ -32,7 +35,7 @@ pub enum Dialog {
     },
     /// Any of these.
     Check {
-        what: Set,
+        what: Ticks,
         checks: Vec<Check>,
         narrow: Input,
         row: usize,
@@ -80,12 +83,24 @@ pub enum Pick {
     Milestone,
     Sprint,
     Owner,
+    /// By what the lists are narrowed down, and then to which value.
+    Field,
+    Value(Field),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Set {
     Labels,
     Blockers,
+}
+
+/// What the ticks are for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ticks {
+    /// A change of issues.
+    Of(Set),
+    /// Only what the lists show.
+    Shown(Field),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -107,6 +122,9 @@ pub enum Means {
     Nowhere,
     Sprint(Option<u64>),
     Owner(Option<String>),
+    Field(Field),
+    /// None is all.
+    Value(Field, Option<String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -168,6 +186,17 @@ impl Pick {
             Self::Milestone => format!("Where does {name} belong?"),
             Self::Sprint => format!("In which sprint is {name}?"),
             Self::Owner => format!("Who is to work on {name}?"),
+            Self::Field => "Show only issues by".into(),
+            Self::Value(field) => format!("Show only this: {}", field.name()),
+        }
+    }
+}
+
+impl Ticks {
+    pub fn title(self, name: &str) -> String {
+        match self {
+            Self::Of(set) => set.title(name),
+            Self::Shown(field) => format!("Show only these: {}", field.name()),
         }
     }
 }
@@ -364,7 +393,7 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         Means::Sprint(wanted) => (Matter::Sprint, bound(json!({"sprint": sprint_name(*wanted)}), json!({"sprint": sprint_name(sprint)}))),
         Means::Owner(now) if *now == issue.assignee => (Matter::Owner, nothing),
         Means::Owner(now) => (Matter::Owner, bound(json!({"assignee": owner(now)}), json!({"assignee": owner(&issue.assignee)}))),
-        Means::Later | Means::Same => return None,
+        Means::Later | Means::Same | Means::Field(_) | Means::Value(..) => return None,
     })
 }
 

@@ -1486,6 +1486,61 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     assert!(screen.ends().success());
 }
 
+/// The menu and the typed options are one thing, so the menu must understand and keep what was typed (TRK-298).
+#[test]
+fn ui_31_a_value_is_replaced_in_the_search_and_the_rest_stays_as_written() {
+    let label = ["--any-label", "--label"];
+    for (line, options, found, new, after) in [
+        ("", &label[..], vec![], vec!["Backend"], "--any-label Backend"),
+        ("cart --state 'In Progress',Todo", &["--state"], vec!["In Progress", "Todo"], vec!["Todo"], "cart --state Todo"),
+        ("--label=api  \"two words\" --any-label a,b", &label, vec!["api", "a", "b"], vec!["a b", "c"], "\"two words\" --any-label 'a b,c'"),
+        ("--state todo round", &["--state"], vec!["todo"], vec![], "round"),
+        ("round --state", &["--state"], vec![], vec!["Todo"], "round --state --state Todo"),
+    ] {
+        assert_eq!(trk::tui::values(line, options), found, "{line}");
+        let new: Vec<String> = new.into_iter().map(str::to_owned).collect();
+        assert_eq!(trk::tui::with(line, options, &new), after, "{line}");
+    }
+}
+
+#[test]
+fn ui_31_a_filter_is_chosen_without_knowing_an_option() {
+    let (_world, _claude, anna) = waiting("sqlite");
+    for size in [(60, 15), (130, 40)] {
+        let mut screen = opened(&anna, size);
+        screen.press("3");
+        screen.until("the work", |text| text.contains("[3 ") && text.contains("Search: press / to type, f to choose"));
+        // One value takes f, the field and the value, each with Enter. The letters leave only what contains them.
+        screen.press("f");
+        let text = screen.shows("Show only issues by");
+        assert!(text.contains("> State") && text.contains("  Priority") && !text.contains("Sprint"), "{text}");
+        screen.press("prio\r");
+        screen.shows("Show only these: Priority");
+        screen.press("high\r");
+        screen.until("one value", |text| text.contains("Search: --priority High") || text.contains("Search: --priority high"));
+        // Several are ticked, a second field is added, and the menu says what holds.
+        screen.press("f");
+        screen.until("what holds", |text| text.contains("Priority   high"));
+        screen.press("state\r");
+        screen.shows("Show only these: State");
+        screen.press("todo review \r");
+        let both = screen.until("both", |text| text.contains("--priority high --state ") && text.contains(" · Esc shows all"));
+        assert!(size.0 < 80 || both.contains("Todo") && both.contains("Review"), "{both}");
+        // Esc goes one step back and changes nothing.
+        screen.press("fprio\r");
+        screen.shows("✔ high");
+        screen.press("\u{1b}");
+        screen.shows("Show only issues by");
+        // Taking the tick away gives up only that.
+        screen.press("prio\r");
+        screen.shows("✔ high");
+        screen.press(" \r");
+        screen.until("without it", |text| text.contains("Search: --state ") && !text.contains("--priority"));
+        screen.press("q");
+        assert!(screen.ends().success());
+    }
+}
+
 /// UI-30: The owner pressed Enter on a row, was in another tab in another mode, and the list was gone (TRK-295, 2027-01-01).
 #[test]
 fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
@@ -2653,6 +2708,7 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("d", &[Document]),
         ("x", &[Release]),
         ("/", &[Filter]),
+        ("f", &[Fields]),
         ("e", &[Edit]),
         ("u", &[TakeBack]),
         ("S", &[SendNow]),

@@ -5,7 +5,7 @@ use crate::{
     tracker::{Collected, Decided, Standing},
     tui::{
         complete::complete,
-        decide::{self, Check, Dialog, Matter, Means, Order, Pick, Set, What},
+        decide::{self, Check, Dialog, Matter, Means, Order, Pick, Set, Ticks, What},
         keys::{Act, Plan, View, sign},
     },
     work::Row,
@@ -106,7 +106,7 @@ impl App {
             })
             .collect();
         checks.sort_by_key(|check| check.now == Some(false));
-        Dialog::Check { what, checks, narrow: Input::default(), row: 0 }
+        Dialog::Check { what: Ticks::Of(what), checks, narrow: Input::default(), row: 0 }
     }
 
     fn unsent(&self) -> Vec<&Decided> {
@@ -115,10 +115,14 @@ impl App {
 
     pub(super) fn toggle(&mut self) {
         let Some(place) = self.pointed() else { return };
-        let Some(Dialog::Check { what, checks, .. }) = &mut self.dialog else { return };
+        let Some(Dialog::Check { what, checks, narrow, row }) = &mut self.dialog else { return };
+        // The next one is looked for from the start, and all ticks are in sight again.
+        if !narrow.value().is_empty() {
+            (*narrow, *row) = (Input::default(), place);
+        }
         let on = checks[place].now != Some(true);
         (checks[place].now, checks[place].touched) = (Some(on), true);
-        if let (true, Set::Labels, Some(shown)) = (on, *what, &self.shown) {
+        if let (true, Ticks::Of(Set::Labels), Some(shown)) = (on, *what, &self.shown) {
             // Of some labels an issue has only one, so choosing it means giving up the other.
             let key = checks[place].key.clone();
             for (_, group) in shown.tracker.groups().filter(|(_, group)| group.mode == LabelMode::Single && group.labels.contains(&key)) {
@@ -142,7 +146,11 @@ impl App {
         let Some(shown) = &self.shown else { return Vec::new() };
         let (tracker, issues) = (&shown.tracker, self.asked_about.clone());
         let decided: Vec<(Matter, Decided)> = match &self.dialog {
-            Some(Dialog::Check { what, checks, .. }) => {
+            Some(Dialog::Check { what: Ticks::Shown(field), .. }) => {
+                let field = *field;
+                return self.ticked(field);
+            }
+            Some(Dialog::Check { what: Ticks::Of(what), checks, .. }) => {
                 if !checks.iter().any(|check| check.touched) {
                     self.dialog = None;
                     return Vec::new();
@@ -166,6 +174,8 @@ impl App {
                     Means::State(key) if open && category(key) == Some(crate::rules::Category::Completed) => {
                         return self.next_question(issues, What::Unfinished(key.clone()));
                     }
+                    Means::Field(field) => return self.values(*field),
+                    Means::Value(field, value) => return self.show_only(*field, value.as_slice()),
                     Means::Later => return self.next_question(issues, What::Later),
                     Means::Same => {
                         let others = shown.issues.iter().filter(|other| issues.iter().all(|issue| issue.number != other.number));
@@ -192,6 +202,10 @@ impl App {
 
     /// Nothing is thrown away without a reason: a text comes back when the same is asked again, also after a crash.
     pub(super) fn close(&mut self) -> Vec<Effect> {
+        // One step back from the values.
+        if let Some(Dialog::Check { what: Ticks::Shown(_), .. } | Dialog::Choose { what: Pick::Value(_), .. }) = self.dialog {
+            return self.fields();
+        }
         let kept = self.keep();
         self.dialog = None;
         kept.into_iter().collect()

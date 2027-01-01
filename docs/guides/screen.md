@@ -68,7 +68,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |
 | Write down an idea | `n`. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
-| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. It holds in every tab until `Esc`, and the highlighted line says so. |
+| See only the work of one team | `f`, `label`, `Enter`, and then the label. It holds in every tab until `Esc`, and the highlighted line says so. A view that is kept in the project: `/` and `--view payments`. |
 | Say what agents do next | `5`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
 | Move work on a board | `6`. The arrows go through it, and `s` moves an issue. |
 | Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |

@@ -17,8 +17,11 @@ use std::{
 use tui_input::Input;
 
 mod answer;
+mod filter;
 mod order;
 mod plan;
+
+pub use filter::Field;
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -835,6 +838,7 @@ impl App {
             Act::Copy => return self.copy(),
             Act::Document => return self.document(),
             Act::Release => return self.release(),
+            Act::Fields => return self.fields(),
             Act::Filter => {
                 // As in the address bar of a browser: it can be refined, and typing begins another one.
                 self.replaces = !self.filter.is_empty();

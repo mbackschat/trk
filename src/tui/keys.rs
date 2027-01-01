@@ -68,6 +68,8 @@ pub enum Act {
     Document,
     Release,
     Filter,
+    /// The same from a menu.
+    Fields,
     Left,
     Right,
     TakeBack,
@@ -259,6 +261,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::View(View::Sprint), "7", "the sprints, if there are any", false, (KeyCode::Char('7'), NONE)),
     // Not in the footer, because the line above it names it.
     key!(LISTS, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
+    key!(LISTS, Act::Fields, "f", "choose what to show", false, (KeyCode::Char('f'), NONE)),
     key!(PAGES, Act::Edit, "e", "edit the whole issue", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Refresh, "R", "refresh", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
@@ -270,7 +273,7 @@ pub const KEYS: &[Binding] = &[
 impl Act {
     /// Whether it opens a box that letters go into. If it cannot, whoever types on must not press other keys with that (UI-26).
     pub fn asks(self) -> bool {
-        matches!(self, Self::Answer | Self::SendBack | Self::Sort | Self::Plan(_) | Self::Document | Self::New | Self::Filter)
+        matches!(self, Self::Answer | Self::SendBack | Self::Sort | Self::Plan(_) | Self::Document | Self::New | Self::Filter | Self::Fields)
     }
 }
 

@@ -57,6 +57,69 @@ pub fn complete(before: &str, known: &Known) -> (String, Vec<String>) {
     }
 }
 
+/// The words of a line as a shell reads them, each with its place.
+fn words(line: &str) -> Vec<(std::ops::Range<usize>, String)> {
+    let (mut found, mut quote, mut is_open) = (Vec::<(std::ops::Range<usize>, String)>::new(), None, false);
+    for (at, c) in line.char_indices() {
+        if quote.is_none() && c.is_whitespace() {
+            is_open = false;
+            continue;
+        }
+        if !is_open {
+            found.push((at..at, String::new()));
+            is_open = true;
+        }
+        let (place, word) = found.last_mut().expect("added above");
+        place.end = at + c.len_utf8();
+        match quote {
+            Some(end) if c == end => quote = None,
+            None if c == '"' || c == '\'' => quote = Some(c),
+            _ => word.push(c),
+        }
+    }
+    found
+}
+
+/// The places of these options with their values.
+fn given(line: &str, options: &[&str]) -> (Vec<std::ops::Range<usize>>, Vec<String>) {
+    let words = words(line);
+    let (mut places, mut values, mut at) = (Vec::new(), Vec::new(), 0);
+    while let Some((place, word)) = words.get(at) {
+        at += 1;
+        let value = if options.contains(&word.as_str()) {
+            at += 1;
+            words.get(at - 1).map(|(end, value)| (end.end, value.as_str()))
+        } else {
+            word.split_once('=').filter(|(name, _)| options.contains(name)).map(|(_, value)| (place.end, value))
+        };
+        if let Some((end, value)) = value {
+            places.push(place.start..end);
+            values.extend(value.split(',').map(str::trim).filter(|one| !one.is_empty()).map(str::to_owned));
+        }
+    }
+    (places, values)
+}
+
+/// What a search says with these options.
+pub fn values(line: &str, options: &[&str]) -> Vec<String> {
+    given(line, options).1
+}
+
+/// The search with these values for the first of the options instead of what it said with them. The rest stays as it was written.
+pub fn with(line: &str, options: &[&str], values: &[String]) -> String {
+    let (mut kept, mut from) = (Vec::new(), 0);
+    for place in given(line, options).0 {
+        kept.push(line[from..place.start].trim().to_owned());
+        from = place.end;
+    }
+    kept.push(line[from..].trim().to_owned());
+    if !values.is_empty() {
+        kept.push(format!("{} {}", options[0], quoted(&values.join(","))));
+    }
+    kept.retain(|part| !part.is_empty());
+    kept.join(" ")
+}
+
 fn quoted(word: &str) -> String {
     if !word.contains([' ', '\t', '"', '\'']) {
         return word.to_owned();
