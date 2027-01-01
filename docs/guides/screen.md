@@ -2,7 +2,7 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `7` or `Tab` go to a tab, `?` shows all keys, and `q` leaves.
+New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `7` or `Tab` go to a tab, `?` shows all keys, and `q` leaves. Or use the mouse: whatever you see can be clicked.
 
 ## Practice
 
@@ -43,9 +43,23 @@ The tab in brackets at the top is where you are, and each always shows the same 
 
 To remove it, run the command that `trk init` has printed as its last line.
 
+## With the mouse
+
+| You want to | Do this |
+| --- | --- |
+| Look at an issue | Click its row, and once more to open it |
+| Change something about it | Click its state, priority, label or milestone on its page |
+| Show only some work | Click a name in the line below the search, such as `State: all ▾`, and then what you want to see. A click beside the list takes it. |
+| Read on | Turn the wheel over the list or over the issue beside it |
+| Move a card of the board | Drag it to another column |
+| Select several issues | `Ctrl`-click, or `Alt`-click if your terminal opens its own menu |
+| Select text | Hold `Shift` and drag, in Terminal of macOS `Fn`, in iTerm `Option`. Or press `M`, and the mouse is that of the terminal until you press it again. `TRK_MOUSE=off trk tui` begins like that. |
+
+What the signs in front of the issues mean: `○` can be taken, `◐` is being worked on, `◆` waits for a person, `◌` waits for other work, `·` is an idea, `✔` is done and `✘` was dropped.
+
 ## A round in five minutes
 
-1. **`1` For you.** The first row has waited for you, and the issue with its evidence is beside it. Decide, and the next one is chosen by itself:
+1. **`1` For you.** The line at the top says how the project stands. The first row has waited for you, and the issue with its evidence is beside it. Decide, and the next one is chosen by itself:
 
    | It says | You press |
    | --- | --- |
@@ -82,7 +96,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | See only the work of one team | `f`, `label`, `Enter`, and then the label. It holds in every tab until `Esc`, and the highlighted line says so. A view that is kept in the project: `/` and `--view payments`. |
 | Say what agents do next | `5`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
 | Move work on a board | `6`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
-| Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |
+| Give chosen issues to an agent | `y` and `Enter` copy `trk next 3 8`. Paste it into the session. The same menu has their numbers and links. |
 | Repeat something in a script | `c` shows your decisions as commands |
 
 ## When something is refused

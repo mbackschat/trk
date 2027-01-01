@@ -211,7 +211,7 @@ fn ui_01_an_issue_with_two_open_questions_has_two_rows_to_choose() {
     claude.ok(&["ask", "2", "Which size?"]);
     let mut screen = terminal::Terminal::start(&anna, (120, 40), &[]);
     screen.until("the list", |text| text.contains("> answer  PAY-1") && !text.lines().next().unwrap().contains('…'));
-    let marked = |text: &str| text.lines().find(|line| line.starts_with("> ")).unwrap_or_default().to_owned();
+    let marked = |text: &str| text.lines().map(left).find(|line| line.starts_with("> ")).unwrap_or_default().to_owned();
     let mut seen = std::collections::BTreeSet::new();
     for _ in 0..8 {
         let now = marked(&screen.text());
@@ -474,13 +474,13 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
     }
     anna.ok(&["set", "3", "--met", "2"]);
     for (size, says, lacks) in [
-        ((99, 24), &["PAY-1↑ Export all refunds", "Api", "0/1 parts", " d late", "waits for a part", "1/2 done", "PAY-2↓ Keep"][..], &["…"][..]),
+        ((99, 24), &["PAY-1↑ Export all refunds", "Api", "0/1 parts", " d late", "waits for a part", "◑ 1/2", "PAY-2↓ Keep"][..], &["…"][..]),
         ((60, 15), &["PAY-1↑ Export all", " d late", "waits for a part"], &["Api"]),
         ((40, 12), &["PAY-1↑ Export all", "PAY-2↓ Keep the cart", "PAY-3", "PAY-4", "PAY-5"], &["Api", " d late"]),
         ((20, 6), &["PAY-1↑ Export"], &["needs"]),
     ] {
         let mut screen = terminal::Terminal::start(&anna, size, &[("SSH_CONNECTION", "test")]);
-        screen.until("the tracker", |text| text.contains("ou") && !text.contains("reading") && !text.contains('…'));
+        screen.until("the tracker", |text| text.contains("ou") && !text.contains("reading") && !text.lines().next().unwrap_or_default().contains('…'));
         screen.press("3");
         let text = screen.until("the rows", |text| text.contains("PAY-1↑"));
         for word in says {
@@ -495,7 +495,7 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
         // All rows end their columns at the same place.
         if size.0 == 99 {
             let end = |word: &str| text.lines().find_map(|line| line.find(word).map(|at| line[..at].chars().count() + word.chars().count())).unwrap();
-            assert_eq!(end("0/1 parts"), end("1/2 done"), "{text}");
+            assert_eq!(end("○ 0/1 parts"), end("◑ 1/2"), "{text}");
         }
         screen.press("6");
         let text = screen.until("the board", |text| text.contains("[6 Board"));

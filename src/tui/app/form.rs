@@ -267,6 +267,14 @@ impl App {
         Vec::new()
     }
 
+    /// The field that somebody has clicked.
+    pub(super) fn step_to(&mut self, part: Part) -> Vec<Effect> {
+        let mut effects = self.take();
+        self.ask(part);
+        effects.extend(self.look_alike());
+        effects
+    }
+
     /// The next field, and after the last one the first.
     pub(super) fn step(&mut self, forward: bool) -> Vec<Effect> {
         let Some(here) = self.part() else { return Vec::new() };

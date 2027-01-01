@@ -20,10 +20,10 @@ fn ui_05_the_work_of_an_agent_in_the_same_checkout_is_visible_without_git() {
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
     screen.press("j");
-    screen.shows("> PAY-2  Import");
+    screen.until("the chosen one", |text| chosen(text, "PAY-2  Import"));
     claude.ok(&["next", "1"]);
     let text = screen.until("the claim", |text| text.contains("works on it"));
-    assert!(text.contains("> PAY-2  Import"), "the choice follows its issue: {text}");
+    assert!(chosen(&text, "PAY-2  Import"), "the choice follows its issue: {text}");
     screen.press("2");
     let text = screen.until("the claim", |text| text.contains("[2 Agents 1]") && text.contains("PAY-1  Export"));
     assert!(!text.contains("last sign"), "nothing was said yet: {text}");
@@ -503,7 +503,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     let mut screen = opened(&anna, (130, 40));
     // Nobody has handed it over.
     screen.press("3/crash\r");
-    screen.until("one", |text| text.contains("Search: crash   1 of 4") && text.contains("> PAY-4"));
+    screen.until("one", |text| text.contains("Search: crash   1 of 4") && chosen(text, "PAY-4"));
     screen.press("sdone\r");
     screen.shows("Nobody has handed PAY-4 over. Why is it done?");
     screen.press("It was the cable\rS");
@@ -513,7 +513,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     screen.press("u");
     screen.shows("Take back your last change of PAY-4: ");
     screen.press("\r");
-    screen.until("it is there again", |text| text.contains("taken back:") && text.contains("> PAY-4"));
+    screen.until("it is there again", |text| text.contains("taken back:") && chosen(text, "PAY-4"));
     assert_eq!(state("4"), "Todo");
     // Somebody has gone on from there.
     screen.press("pu\r");
@@ -536,7 +536,7 @@ fn ui_13_what_is_stored_can_be_taken_back_and_unfinished_work_is_closed_with_a_r
     screen.press("S");
     screen.shows("1 decision stored");
     screen.press("3/round\r");
-    screen.until("one", |text| text.contains("Search: round   1 of ") && text.contains("> PAY-1"));
+    screen.until("one", |text| text.contains("Search: round   1 of ") && chosen(text, "PAY-1"));
     screen.press("d");
     screen.shows("docs/decisions/up-or-down.md");
     screen.press("\r");
@@ -569,7 +569,7 @@ fn ui_14_a_claim_shows_what_is_known_and_is_ended_only_after_a_question() {
     screen.press("3");
     screen.shows("PAY-2  Import");
     screen.press("/import\r");
-    screen.until("one", |text| text.contains("Search: import   1 of 2") && text.contains("> PAY-2  Import"));
+    screen.until("one", |text| text.contains("Search: import   1 of 2") && chosen(text, "PAY-2  Import"));
     screen.press("x");
     screen.shows("nobody works on PAY-2");
     screen.press("\u{1b}");
@@ -639,7 +639,7 @@ fn ui_28_what_was_decided_together_is_taken_back_together() {
     assert_eq!(priorities(), [LOW, LOW, LOW]);
     // What somebody has changed since is named and stays.
     screen.press("\u{1b}[H");
-    screen.until("the first, as it is stored now", |text| text.contains("> PAY-1") && text.contains("Todo · low"));
+    screen.until("the first, as it is stored now", |text| chosen(text, "PAY-1") && text.contains("─ ○ Todo ─") && text.contains("│ low"));
     screen.press("  pUrgent\rS");
     screen.shows("2 decisions stored");
     world.joins(&claude, "ben", "").ok(&["set", "1", "--priority", "medium"]);

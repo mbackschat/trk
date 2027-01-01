@@ -1,7 +1,7 @@
 //! What is asked and written: the boxes below the evidence, the form and the line that is typed.
 use super::{Theme, searched};
 use crate::tui::{
-    app::{About, App, Part, Shown},
+    app::{About, App, Part, Shown, Spot},
     decide::Dialog,
     page,
 };
@@ -27,8 +27,19 @@ pub(super) fn field(input: &Input, replaces: bool, theme: Theme, room: usize) ->
     vec![Span::styled(before[start..].to_owned(), others), Span::styled(under, theme.chosen()), Span::raw(after)]
 }
 
-/// A text with its cursor, and the line in which that is.
-fn writing(input: &Input, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
+/// What a box says.
+#[derive(Default)]
+pub(super) struct Asked {
+    pub title: String,
+    pub lines: Vec<Line<'static>>,
+    /// The line that has to be seen.
+    pub place: usize,
+    /// What can be clicked, by its line and the first column.
+    pub spots: Vec<(usize, usize, Spot)>,
+}
+
+/// A text with its cursor, the line in which that is, and the letters of each line.
+fn writing(input: &Input, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize, Vec<Spot>) {
     let letters: Vec<char> = input.value().chars().collect();
     let rows = page::laid(input.value(), width.saturating_sub(1));
     let here = rows.iter().rposition(|row| row.start <= input.cursor()).unwrap_or_default();
@@ -41,11 +52,11 @@ fn writing(input: &Input, theme: Theme, width: usize) -> (Vec<Line<'static>>, us
         let under = if at < row.end { text(at, at + 1) } else { " ".into() };
         Line::from(vec![Span::raw(text(row.start, at)), Span::styled(under, theme.chosen()), Span::raw(text((at + 1).min(row.end), row.end))])
     };
-    (rows.iter().enumerate().map(line).collect(), here)
+    (rows.iter().enumerate().map(line).collect(), here, rows.iter().map(|row| Spot::Letters(row.start, row.end)).collect())
 }
 
 /// All fields of a new issue below each other. The one that has the keys shows its whole text or its choices.
-fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
+fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, width: usize) -> Asked {
     const NAMES: usize = Part::ROOM;
     let room = width.saturating_sub(NAMES);
     let corrected = app.corrects();
@@ -62,7 +73,7 @@ fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, wid
         _ => part.name(),
     };
     let hint = |part: Part| if app.form_about != About::Issue && part == Part::Why { "what is reached with it, and how that is proven" } else { part.hint() };
-    let mut lines = vec![Line::styled(page::fit(&title, width), theme.heading())];
+    let (mut lines, mut spots) = (Vec::new(), Vec::new());
     if app.is_overtaken() {
         let words = "Somebody has changed it since you wrote this. Above is what it says now, and what you store takes its place";
         lines.extend(page::wrap(vec![Span::styled(words, theme.alarm())], width));
@@ -71,6 +82,7 @@ fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, wid
     for (part, value) in app.form() {
         let name = |sign: &str, style| Span::styled(format!("{:NAMES$}", format!("{sign} {}", called(part))), style);
         if part != here {
+            spots.push((lines.len(), 0, Spot::Part(part)));
             let value = if value.is_empty() { Span::styled(page::fit(hint(part), room), theme.quiet()) } else { Span::raw(page::fit(&value, room)) };
             lines.push(Line::from(vec![name(" ", theme.quiet()), value]));
             continue;
@@ -78,7 +90,8 @@ fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, wid
         place = lines.len();
         match dialog {
             Dialog::Write { input, wrong, .. } => {
-                let (text, cursor) = writing(input, theme, room);
+                let (text, cursor, letters) = writing(input, theme, room);
+                spots.extend(letters.into_iter().enumerate().map(|(index, spot)| (lines.len() + index, NAMES, spot)));
                 for (index, mut line) in text.into_iter().enumerate() {
                     line.spans.insert(0, if index == 0 { name(">", theme.title()) } else { indent() });
                     lines.push(line);
@@ -117,6 +130,7 @@ fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, wid
                     if chosen {
                         place = lines.len();
                     }
+                    spots.push((lines.len(), NAMES, Spot::Choice(index)));
                     lines.push(Line::from(vec![
                         sign,
                         Span::styled(page::fit(&page::clean(&words(at)), room), if chosen { theme.chosen() } else { Style::new() }),
@@ -130,26 +144,29 @@ fn form(app: &App, shown: &Shown, dialog: &Dialog, here: Part, theme: Theme, wid
             _ => {}
         }
     }
-    (lines, place)
+    Asked { title, lines, place, spots }
 }
 
-/// The lines of a dialog, and which of them has to be seen.
-pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, width: usize) -> (Vec<Line<'static>>, usize) {
+pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, width: usize) -> Asked {
     if let Some(part) = app.part() {
         return form(app, shown, dialog, part, theme, width);
     }
     let (tracker, name) = (&shown.tracker, app.asked_names());
-    let mut lines = Vec::new();
+    let (mut title, mut lines, mut spots) = (String::new(), Vec::new(), Vec::new());
     let mut place = 0;
     let row = |chosen: bool, text: &str| {
         let sign = if chosen { "> " } else { "  " };
-        Line::styled(page::fit(&format!("{sign}{}", page::clean(text)), width), if chosen { theme.chosen() } else { Style::new() })
+        let words = page::fit(&format!("{sign}{}", page::clean(text)), width);
+        // Over the whole width, as in every list.
+        let rest = if chosen { width.saturating_sub(Span::raw(words.as_str()).width()) } else { 0 };
+        Line::styled(format!("{words}{}", " ".repeat(rest)), if chosen { theme.chosen() } else { Style::new() })
     };
     match dialog {
         Dialog::Write { what, input, wrong } => {
-            lines.push(Line::styled(page::fit(&what.title(&name), width), theme.heading()));
-            let (text, cursor) = writing(input, theme, width);
-            place = lines.len() + cursor;
+            title = what.title(&name);
+            let (text, cursor, letters) = writing(input, theme, width);
+            place = cursor;
+            spots.extend(letters.into_iter().enumerate().map(|(index, spot)| (index, 0, spot)));
             lines.extend(text);
             if let Some(why) = wrong {
                 lines.extend(page::wrap(vec![Span::styled(why.clone(), theme.alarm())], width));
@@ -157,12 +174,12 @@ pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, wid
             }
         }
         Dialog::Points { own, parts, row: chosen } => {
-            let title = format!("Not confirmed yet in {name}. What stays open needs a reason");
-            lines.push(Line::styled(page::fit(&title, width), theme.heading()));
+            title = format!("Not confirmed yet in {name}. What stays open needs a reason");
             for (index, (mark, text, checked)) in own.iter().enumerate() {
                 if index == *chosen {
                     place = lines.len();
                 }
+                spots.push((lines.len(), 0, Spot::Point(index)));
                 lines.push(row(index == *chosen, &format!("{} {mark} {text}", if *checked { "✔" } else { "○" })));
             }
             for (part, points) in parts {
@@ -172,20 +189,22 @@ pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, wid
             }
         }
         Dialog::Choose { what, choices, narrow, row: chosen } => {
-            lines.push(Line::styled(page::fit(&searched(&what.title(&name), narrow.value()), width), theme.heading()));
+            title = searched(&what.title(&name), narrow.value());
             for (index, at) in dialog.visible().into_iter().enumerate() {
                 if index == *chosen {
                     place = lines.len();
                 }
+                spots.push((lines.len(), 0, Spot::Choice(index)));
                 lines.push(row(index == *chosen, &choices[at].words));
             }
         }
         Dialog::Check { what, checks, narrow, row: chosen } => {
-            lines.push(Line::styled(page::fit(&searched(&what.title(&name), narrow.value()), width), theme.heading()));
+            title = searched(&what.title(&name), narrow.value());
             for (index, at) in dialog.visible().into_iter().enumerate() {
                 if index == *chosen {
                     place = lines.len();
                 }
+                spots.push((lines.len(), 0, Spot::Choice(index)));
                 let sign = match checks[at].now {
                     Some(true) => "✔",
                     Some(false) => "○",
@@ -197,8 +216,8 @@ pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, wid
         }
         Dialog::Sure { words, .. } | Dialog::Note(words) => lines.extend(page::wrap(vec![Span::styled(page::clean(words), theme.heading())], width)),
     }
-    if lines.len() == 1 && matches!(dialog, Dialog::Choose { .. } | Dialog::Check { .. }) {
+    if lines.is_empty() && matches!(dialog, Dialog::Choose { .. } | Dialog::Check { .. }) {
         lines.push(Line::styled("  nothing contains that", theme.quiet()));
     }
-    (lines, place)
+    Asked { title, lines, place, spots }
 }

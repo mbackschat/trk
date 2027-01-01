@@ -15,7 +15,9 @@ fn ui_40_milestones_are_planned_corrected_ordered_and_ended_where_they_are_shown
     screen.shows("no milestones yet. N plans the first one");
     // One line and two keys are enough.
     screen.press("N");
-    screen.until("the form", |text| text.contains("A new milestone") && text.contains("Goal") && text.contains("Due") && !text.contains("Priority"));
+    screen.until("the form", |text| {
+        text.contains("A new milestone") && in_box(text).contains("Goal") && in_box(text).contains("Due") && !in_box(text).contains("Priority")
+    });
     screen.press("Alpha\r");
     screen.until("the first", |text| text.contains("M1 Alpha is stored") && text.contains("> M1  Alpha"));
     // What is missing is asked for where it belongs, and nothing that was typed is lost.
@@ -90,6 +92,7 @@ fn ui_40_a_goal_that_somebody_else_has_changed_is_not_overwritten_unseen() {
     screen.shows("M1 Alpha One is changed");
     assert_eq!((&stored(&anna)[0]["description"], &stored(&anna)[0]["title"]), (&json!("Half of it and more"), &json!("Alpha One")));
     // A text that is not finished is there again.
+    screen.until("it is read again", |text| text.contains("Half of it and more"));
     screen.press("e\t!");
     screen.shows("and more!");
     std::thread::sleep(std::time::Duration::from_millis(200));

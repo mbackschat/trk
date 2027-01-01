@@ -15,9 +15,11 @@ use crate::{
     tracker::{Collected, Decided, Standing},
     work::Detail,
 };
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+use ratatui::layout::{Position, Rect};
 pub use shown::{Known, Shown};
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet, VecDeque},
     time::{Duration, Instant},
 };
@@ -27,12 +29,14 @@ mod answer;
 mod filter;
 mod form;
 mod milestones;
+mod mouse;
 mod order;
 mod plan;
 
 pub use filter::Field;
 pub use form::Part;
 pub use milestones::About;
+pub use mouse::Spot;
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -81,6 +85,7 @@ impl Pace {
 
 pub enum Message {
     Key(KeyEvent),
+    Mouse(MouseEvent),
     Paste(String),
     /// What is kept on this computer after a decision.
     Collected(Result<Vec<Collected>, String>),
@@ -135,6 +140,8 @@ pub enum Effect {
     Undoable(Vec<u64>),
     /// Stores something at once.
     Run(Order),
+    /// Whether the terminal tells this screen about the mouse.
+    Mouse(bool),
     /// Into the clipboard.
     Copy(String),
     Suspend,
@@ -291,6 +298,17 @@ pub struct App {
     pub height: usize,
     pub length: usize,
     pub width: usize,
+    /// What the last drawing has put where. Drawing only reads the state, and this is the one thing that it finds out.
+    spots: RefCell<Vec<(Rect, Spot)>>,
+    /// The first visible line of each list, so that it stands still as long as the chosen row is in sight.
+    pub tops: RefCell<BTreeMap<(usize, usize), usize>>,
+    pointer: Option<Position>,
+    held: Option<mouse::Held>,
+    /// The chosen row has come from the mouse and stands where it is.
+    pub by_mouse: bool,
+    pub without_mouse: bool,
+    /// How far the page beside the list is scrolled, and which one.
+    beside: (Option<Item>, usize),
 }
 
 impl Default for App {
@@ -348,6 +366,13 @@ impl Default for App {
             height: 1,
             length: 0,
             width: 0,
+            spots: RefCell::default(),
+            tops: RefCell::default(),
+            pointer: None,
+            held: None,
+            by_mouse: false,
+            without_mouse: false,
+            beside: (None, 0),
         }
     }
 }
@@ -393,6 +418,7 @@ impl App {
                 }
                 effects
             }
+            Message::Mouse(event) => self.mouse(event),
             Message::Paste(text) => match self.dialog.as_mut().and_then(Dialog::typed) {
                 Some(input) => {
                     if std::mem::take(&mut self.replaces) {
@@ -565,6 +591,7 @@ impl App {
         self.message = None;
         self.arrived = None;
         self.unused = false;
+        self.by_mouse = false;
         (self.due, self.left) = (None, None);
         // A key in a dialog is about the issue of the dialog.
         let gone = self.gone.take_if(|_| self.dialog.is_none());
@@ -668,8 +695,13 @@ impl App {
             Act::Copy => return self.copy(),
             Act::Document => return self.document(),
             Act::Release => return self.release(),
-            Act::Fields => return self.fields(),
+            Act::Mouse => return self.switch_mouse(),
+            Act::Fields => {
+                self.opened.clear();
+                return self.fields();
+            }
             Act::Filter => {
+                self.opened.clear();
                 // As in the address bar of a browser: it can be refined, and typing begins another one.
                 self.replaces = !self.filter.is_empty();
                 let input = Input::new(self.filter.clone());

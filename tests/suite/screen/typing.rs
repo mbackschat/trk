@@ -216,7 +216,7 @@ fn ui_36_a_new_issue_is_written_in_one_form_and_chosen_afterwards() {
             text.contains("→ Todo, new: Round cents, priority urgent, M1, Web") || size.0 < 80 && text.contains("→ Todo, new: Round cents")
         });
         screen.press("S");
-        let text = screen.until("chosen", |text| text.contains(&format!("> PAY-{number}! Round cents")));
+        let text = screen.until("chosen", |text| chosen(text, &format!("PAY-{number}! Round cents")));
         assert!(text.contains(&format!("new: PAY-{number}")), "{text}");
         // Where a tab does not have it, or a search hides it, that is said.
         if size.0 == 80 {
@@ -225,7 +225,7 @@ fn ui_36_a_new_issue_is_written_in_one_form_and_chosen_afterwards() {
             screen.press("S");
             screen.shows("PAY-6 is stored and chosen in 3");
             screen.press("3");
-            screen.until("in Backlog", |text| text.contains("> PAY-6  Later"));
+            screen.until("in Backlog", |text| chosen(text, "PAY-6  Later"));
             anna.ok(&["set", "6", "--state", "canceled"]);
             break;
         }
@@ -276,7 +276,7 @@ fn ui_37_title_and_description_are_corrected_in_place_and_nobody_is_overwritten(
     screen.press("S");
     screen.shows("1 decision stored");
     assert_eq!(told("title"), json!({"title": "Export of refunds"}));
-    screen.shows("> PAY-1  Export of refunds");
+    screen.until("the chosen one", |text| chosen(text, "PAY-1  Export of refunds"));
 
     // The arrows end at the edge of the form. What was only begun is compared as well, also days later.
     screen.press("e now\u{1b}[B\u{1b}[B\u{1b}[B\u{1b}[B");

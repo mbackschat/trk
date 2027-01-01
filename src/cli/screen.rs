@@ -32,7 +32,9 @@ pub fn run(silent: bool) -> Result<String, Exit> {
     drop(s);
     // https://no-color.org: any value but an empty one.
     let color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
-    let left = tui::run(Commands::default, Theme { color }, silent)?;
+    // Whoever selects text more often than they click.
+    let without_mouse = std::env::var("TRK_MOUSE").is_ok_and(|value| matches!(value.to_lowercase().as_str(), "off" | "0" | "no" | "false"));
+    let left = tui::run(Commands::default, Theme { color }, silent, !without_mouse)?;
     let kept = match left.decisions {
         0 => String::new(),
         1 => format!("1 decision is not stored yet. It is kept here, and {} in trk tui sends it\n", tui::sign(tui::Act::SendNow)),

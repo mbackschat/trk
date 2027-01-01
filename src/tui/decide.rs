@@ -94,6 +94,8 @@ pub enum Pick {
     New(Part),
     /// What becomes of a milestone.
     End,
+    /// Into the clipboard.
+    Copy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +140,7 @@ pub enum Means {
     Field(Field),
     /// None is all.
     Value(Field, Option<String>),
+    Copy(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -210,6 +213,7 @@ impl Pick {
             Self::Value(field) => format!("Show only this: {}", field.name()),
             Self::New(part) => part.name().into(),
             Self::End => "What becomes of this milestone?".into(),
+            Self::Copy => format!("What to copy from {name}?"),
         }
     }
 }
@@ -462,7 +466,9 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         Means::Sprint(wanted) => (Matter::Sprint, bound(json!({"sprint": sprint_name(*wanted)}), json!({"sprint": sprint_name(sprint)}))),
         Means::Owner(now) if *now == issue.assignee => (Matter::Owner, nothing),
         Means::Owner(now) => (Matter::Owner, bound(json!({"assignee": owner(now)}), json!({"assignee": owner(&issue.assignee)}))),
-        Means::Later | Means::Same | Means::Closed(_) | Means::Archived | Means::Field(_) | Means::Value(..) => return None,
+        Means::Later | Means::Same | Means::Closed(_) | Means::Archived | Means::Field(_) | Means::Value(..) | Means::Copy(_) => {
+            return None;
+        }
     })
 }
 

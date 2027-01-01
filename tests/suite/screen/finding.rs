@@ -102,13 +102,14 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
     }
     for size in [(60, 15), (80, 24), (130, 40)] {
         let mut screen = opened(&anna, size);
-        let list = |text: &str| text.lines().skip(1).map(|line| line.split('│').next().unwrap().trim_end().to_owned()).collect::<Vec<_>>();
+        let list = |text: &str| text.lines().skip(1).map(|line| left(line).trim_end().to_owned()).collect::<Vec<_>>();
         let mut seen: Vec<Vec<String>> = Vec::new();
-        for tab in ["1", "2", "3", "4", "5", "6"] {
+        // The first one comes last, because it says so if somebody is there already.
+        for tab in ["2", "3", "4", "5", "6", "1"] {
             screen.press(tab);
             seen.push(list(&screen.until(tab, |text| text.contains(&format!("[{tab} ")))));
         }
-        for (tab, before) in ["1", "2", "3", "4", "5", "6"].into_iter().zip(&seen) {
+        for (tab, before) in ["2", "3", "4", "5", "6", "1"].into_iter().zip(&seen) {
             screen.press(tab);
             screen.until(tab, |text| text.contains(&format!("[{tab} ")) && list(text) == *before);
         }
@@ -130,9 +131,9 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
         screen.shows("an order needs the whole list. Esc ends the search");
         // What was found stays chosen, so that it is seen among the others.
         screen.press("3");
-        screen.until("the work", |text| text.contains("[3 ") && text.contains("> PAY-2"));
+        screen.until("the work", |text| text.contains("[3 ") && chosen(text, "PAY-2"));
         screen.press("\u{1b}");
-        let text = screen.until("all", |text| ["[3 ", "PAY-1", "> PAY-2", "PAY-3", "Search: press /"].iter().all(|part| text.contains(part)));
+        let text = screen.until("all", |text| ["[3 ", "PAY-1", "PAY-3", "Search: press /"].iter().all(|part| text.contains(part)) && chosen(text, "PAY-2"));
         // Beginning to type moves nothing and leaves no empty line.
         screen.press("/");
         let typing = screen.until("the field", |text| text.contains("Enter search"));
@@ -163,13 +164,13 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     assert!(head.contains("In Progress · 1"), "beside each other: {text}");
     // From one column to the next, and into an issue and out again. What it waits for can be opened too.
     screen.press("\r");
-    screen.shows("┃ Waits for");
+    screen.shows("Waits for");
     screen.press("\t\r");
-    screen.until("what it waits for", |text| text.contains("┃ PAY-1  Table") && text.contains("Waits for this one"));
+    screen.until("what it waits for", |text| text.contains("│ PAY-1  Table") && text.contains("Waits for this one"));
     screen.press("\u{1b}");
     std::thread::sleep(std::time::Duration::from_millis(200));
     screen.press("\u{1b}");
-    screen.until("the board again", |text| text.contains("> PAY-2") && !text.contains(['│', '┃']));
+    screen.until("the board again", |text| chosen(text, "PAY-2") && text.contains("─ ○ Todo · 1") && !text.contains("Open issues"));
     // Moving a claimed issue would end the claim.
     screen.press("\u{1b}[Cs");
     screen.shows("anna works on PAY-1. trk release 1 would end that");
@@ -198,6 +199,9 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     screen.press("/table\r");
     screen.until("one", |text| text.contains("Search: table   1 of 3"));
     screen.press("y");
+    screen.shows("> trk show 1");
+    assert!(in_box(&screen.text()).contains("PAY-1 Table"), "{}", screen.text());
+    screen.press("\r");
     screen.shows("copied: trk show 1");
     let copied = b"\x1b]52;c;dHJrIHNob3cgMQ==\x07";
     assert!(screen.bytes().windows(copied.len()).any(|part| part == copied));
@@ -257,8 +261,11 @@ fn ui_33_closed_issues_stay_in_sight_for_a_week_and_enter_leads_to_all() {
     anna.ok(&["set", "2", "--state", "done"]);
     anna.ok(&["set", "3", "--state", "canceled"]);
     let mut screen = opened(&anna, (80, 24));
-    screen.press("3");
+    // The first tab has them where its list leaves room.
     let text = screen.shows("Closed in the last seven days · 2");
+    assert!(text.contains("[1 You 0]") && text.contains("✔ PAY-2") && text.contains("✘ PAY-3"), "{text}");
+    screen.press("3");
+    let text = screen.until("the work", |text| text.contains("[3 Work 2]") && text.contains("Closed in the last seven days · 2"));
     assert!(text.contains("[3 Work 2]") && text.find("PAY-4") < text.find("PAY-2"), "{text}");
     assert!(text.contains("PAY-2") && text.contains("Done") && text.contains("Canceled") && !text.contains("closed earlier"), "{text}");
     // Whoever accepts work stays where they are.
@@ -306,8 +313,7 @@ fn ui_34_the_next_issue_is_marked_and_a_selection_outlives_a_search() {
     screen.press(" ");
     screen.shows("1 selected");
     screen.press("/cart\r");
-    screen
-        .until("one more to select", |text| text.contains("1 selected, 1 of them not in sight") && text.contains("> PAY-3") && text.contains("Esc shows all"));
+    screen.until("one more to select", |text| text.contains("1 selected, 1 of them not in sight") && chosen(text, "PAY-3") && text.contains("Esc shows all"));
     screen.press(" ");
     screen.shows("2 selected, 1 of them not in sight");
     // Esc ends the search first, as its line says.
@@ -336,7 +342,7 @@ fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
         anna.ok(&[&["new", title], more].concat());
     }
     let order = |text: &str| -> Vec<u32> {
-        let rows = text.lines().filter_map(|line| line.get(2..)?.strip_prefix("PAY-")?.chars().next()?.to_digit(10));
+        let rows = text.lines().filter_map(|line| line.split_once("PAY-").filter(|(before, _)| before.chars().count() == 4)?.1.chars().next()?.to_digit(10));
         rows.collect()
     };
     for size in [(60, 15), (80, 24), (99, 40)] {
@@ -355,7 +361,7 @@ fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
         // Whoever stops typing is where they were.
         screen.press("\u{1b}");
         let text = screen.until("all again", |text| order(text) == [1, 2, 3, 4] && text.contains("Search: press /"));
-        assert!(text.contains("> PAY-3"), "{text}");
+        assert!(chosen(&text, "PAY-3"), "{text}");
         // The menu says what each value would show.
         screen.press("fprio\r");
         let text = screen.shows("high · 2");

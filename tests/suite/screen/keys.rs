@@ -240,7 +240,7 @@ fn ui_26_a_sentence_after_a_refused_key_decides_nothing() {
     screen.press("b");
     screen.shows("nobody has handed PAY-3 over yet");
     screen.press("\u{1b}[B");
-    screen.until("the next row", |text| text.contains("> PAY-2") && !text.contains("nobody has handed"));
+    screen.until("the next row", |text| chosen(text, "PAY-2") && !text.contains("nobody has handed"));
     assert!(screen.text().contains("PAY-1") && !screen.text().contains("not sent"), "{}", screen.text());
     assert_eq!((issue("3")["state"].as_str(), issue("3")["assignee"].as_str()), (Some("Todo"), None));
     screen.press("q");
@@ -258,7 +258,7 @@ fn ui_18_it_is_visible_which_side_has_the_keys() {
         let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
         terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
         let screen = terminal.backend().buffer().clone();
-        // Above are the views and a rule, below a rule, the search and the keys.
+        // Above are the views, the search, its fields and the project, below an edge and the keys.
         let of = |columns: std::ops::Range<u16>, sign: Modifier| {
             (2..26).flat_map(|y| columns.clone().map(move |x| (x, y))).filter(|at| screen[*at].modifier.contains(sign) && screen[*at].symbol() != " ").count()
         };
@@ -267,7 +267,7 @@ fn ui_18_it_is_visible_which_side_has_the_keys() {
             of(0..half, Modifier::REVERSED) > 0,
             of(half..width, Modifier::REVERSED) > 0,
             of(0..half, Modifier::DIM) > of(0..half, Modifier::empty()) / 2,
-            screen[(half, 5)].symbol() == "┃",
+            screen[(half, 12)].symbol() == "┃",
         )
     };
     deciding::press(&mut board.app, "1");
@@ -384,9 +384,9 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
             terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme { color: false })).unwrap();
             let text = terminal.backend().to_string();
             let lines: Vec<&str> = text.lines().map(|line| line.trim_matches('"').trim_end()).collect();
-            // Everything below the last rule, without the search.
-            let below = &lines[lines.iter().rposition(|line| line.starts_with('─')).unwrap() + 1..];
-            below.iter().filter(|line| !line.starts_with(" Search:")).map(|line| (*line).to_owned()).collect::<Vec<_>>()
+            // Everything below the last edge.
+            let below = &lines[lines.iter().rposition(|line| line.starts_with(['─', '╰', '┗'])).unwrap() + 1..];
+            below.iter().map(|line| (*line).to_owned()).collect::<Vec<_>>()
         };
         for (keys, place) in [("", Place::List), ("\n", Place::Issue)] {
             deciding::press(&mut app, keys);
@@ -447,6 +447,9 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("H", &[Hold]),
         ("c", &[Commands]),
         ("R", &[Refresh]),
+        ("M", &[Mouse]),
+        ("Ctrl-D", &[PageDown]),
+        ("Ctrl-U", &[PageUp]),
         ("?", &[Help]),
         ("q", &[Quit]),
         ("j", &[Down]),
@@ -474,10 +477,12 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     use std::{fs, path::Path};
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let known = |sign: &str| PROMISED.iter().find(|(key, _)| *key == sign);
-    // A single sign in code, or one with a name. Ctrl-U belongs to the text field, and > also marks the chosen row. It does the same as Shift-→.
+    // A single sign in code, or one with a name. In a text Ctrl-U belongs to the field, and > also marks the chosen row. It does the same as Shift-→.
+    let is_stage = |code: &str| ["·", "◌", "○", "◐", "◆", "✔", "✘"].contains(&code);
     let is_key = |code: &str| {
         (code.chars().count() == 1 || known(code).is_some() || ["Ctrl-", "Alt-", "Shift-"].iter().any(|held| code.starts_with(held)))
-            && !["Ctrl-U", ">"].contains(&code)
+            && code != ">"
+            && !is_stage(code)
     };
     let keys = |line: &str| line.split('`').skip(1).step_by(2).filter(|code| is_key(code)).map(str::to_owned).collect::<Vec<_>>();
     let holds = |key: &str, act| trk::tui::KEYS.iter().any(|binding| binding.act == act && binding.sign.split(' ').any(|sign| sign == key));
@@ -531,10 +536,15 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
         "src/tui.rs",
         "src/tui/app.rs",
         "src/tui/app/answer.rs",
+        "src/tui/app/filter.rs",
+        "src/tui/app/mouse.rs",
         "src/tui/app/order.rs",
         "src/tui/app/plan.rs",
         "src/tui/decide.rs",
         "src/tui/draw.rs",
+        "src/tui/draw/boxes.rs",
+        "src/tui/draw/lists.rs",
+        "src/tui/draw/look.rs",
         "src/cli/screen.rs",
     ] {
         for (at, line) in fs::read_to_string(root.join(file)).unwrap().lines().enumerate().filter(|(_, line)| !line.trim_start().starts_with("//")) {

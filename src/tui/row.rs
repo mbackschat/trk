@@ -6,12 +6,17 @@ use super::{
     page::{clean, fit},
 };
 use crate::work::{By, Row};
-use ratatui::text::Span;
+use ratatui::{
+    style::Style,
+    text::{Line, Span},
+};
 
 /// What a title keeps before a row says where the issue stands, and before it says more than that.
 const TITLE: usize = 16;
 const ROOMY: usize = 24;
 const LABELS: usize = 18;
+/// From here on a row begins with the sign of its stage.
+const SIGNS: usize = 56;
 
 fn wide(text: &str) -> usize {
     Span::raw(text).width()
@@ -32,6 +37,7 @@ pub fn depths(rows: &[Row]) -> Vec<usize> {
 
 /// How wide each column is, the same for all rows of a list. 0 leaves it out.
 pub struct Columns {
+    sign: usize,
     name: usize,
     labels: usize,
     progress: usize,
@@ -41,7 +47,7 @@ pub struct Columns {
 
 impl Columns {
     pub fn of<'a>(shown: &Shown, rows: impl Iterator<Item = (&'a Row, &'a By)>, width: usize) -> Self {
-        let mut most = Self { name: 0, labels: 0, progress: 0, due: 0, standing: 0 };
+        let mut most = Self { sign: if width < SIGNS { 0 } else { 2 }, name: 0, labels: 0, progress: 0, due: 0, standing: 0 };
         for (row, by) in rows {
             let cells = Cells::of(shown, row, by);
             most.name = most.name.max(wide(&shown.tracker.name(row.issue.number)));
@@ -51,7 +57,7 @@ impl Columns {
             most.standing = most.standing.max(wide(&cells.standing));
         }
         // After the name come its mark and a space.
-        let mut room = width.saturating_sub(most.name + 2);
+        let mut room = width.saturating_sub(most.sign + most.name + 2);
         let has_room = room.saturating_sub(TITLE + 2).min(width / 2);
         // A few letters of a longer text would say nothing.
         most.standing = if most.standing > has_room && has_room < 6 { 0 } else { most.standing.min(has_room) };
@@ -71,11 +77,12 @@ impl Columns {
     pub fn line(&self, shown: &Shown, row: &Row, by: &By, theme: Theme, width: usize) -> Vec<Span<'static>> {
         let cells = Cells::of(shown, row, by);
         let late = if cells.is_late { theme.alarm() } else { theme.quiet() };
+        let standing = theme.stage(cells.stage);
         let columns = [
-            (self.labels, &cells.labels, theme.quiet()),
-            (self.progress, &cells.progress, theme.quiet()),
+            (self.labels, &cells.labels, theme.place()),
+            (self.progress, &cells.progress, if cells.is_complete { theme.good() } else { Style::new() }),
             (self.due, &cells.due, late),
-            (self.standing, &cells.standing, if cells.is_next { theme.good() } else { ratatui::style::Style::new() }),
+            (self.standing, &cells.standing, if cells.is_next { standing.patch(theme.title()) } else { standing }),
         ];
         let right: Vec<Span> = columns
             .into_iter()
@@ -85,8 +92,9 @@ impl Columns {
             .skip_while(|span| span.content.trim().is_empty())
             .collect();
         let name = shown.tracker.name(row.issue.number);
-        let mut line = vec![Span::raw(format!("{name}{}", " ".repeat(self.name.saturating_sub(wide(&name)))))];
-        line.push(Span::styled(mark(row.issue.priority).to_string(), if row.issue.priority == 1 { theme.alarm() } else { theme.title() }));
+        let mut line = if self.sign == 0 { Vec::new() } else { vec![Span::styled(format!("{} ", cells.stage.sign()), standing)] };
+        line.push(Span::raw(format!("{name}{}", " ".repeat(self.name.saturating_sub(wide(&name))))));
+        line.push(Span::styled(mark(row.issue.priority).to_string(), theme.priority(row.issue.priority)));
         let taken: usize = line.iter().chain(&right).map(Span::width).sum::<usize>() + 1;
         let title = fit(&clean(&row.issue.title), width.saturating_sub(taken));
         line.push(Span::raw(format!(" {title}{}", " ".repeat(width.saturating_sub(taken + wide(&title))))));
@@ -96,7 +104,7 @@ impl Columns {
 }
 
 /// A card of the board: the title in up to two lines, and below it where the issue stands with what else is worth knowing.
-pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, width: usize) -> (Vec<String>, String) {
+pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, theme: Theme, width: usize) -> (Vec<Line<'static>>, Line<'static>) {
     const INDENT: usize = 4;
     let inside = " ".repeat(depth.min(2) * 2);
     let width = width.saturating_sub(inside.len());
@@ -119,9 +127,28 @@ pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, width: usize) -> (V
         title.push(words[..cut].trim_end().to_owned());
         title.push(format!("{}{}", " ".repeat(INDENT - 2), fit(words[cut..].trim_start(), width.saturating_sub(INDENT))));
     }
+    let name = shown.tracker.name(row.issue.number).len();
+    let title = title.into_iter().enumerate().map(|(index, text)| {
+        // The mark is one character behind the name, unless there was no room even for that.
+        let end = text.char_indices().nth(name + 1).map(|(at, _)| at).filter(|_| index == 0);
+        let Some(end) = end else { return Line::raw(format!("{inside}{text}")) };
+        let mark = Span::styled(text[name..end].to_owned(), theme.priority(row.issue.priority));
+        Line::from(vec![Span::raw(format!("{inside}{}", &text[..name])), mark, Span::raw(text[end..].to_owned())])
+    });
     let cells = Cells::of(shown, row, by);
     let parent = row.issue.parent.filter(|_| depth == 0).map(|parent| format!("part of {}", shown.tracker.name(parent))).unwrap_or_default();
-    let parts = [cells.standing, cells.due, cells.progress, parent, cells.labels].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
-    let title = title.into_iter().map(|line| format!("{inside}{line}")).collect();
-    (title, if parts.is_empty() { String::new() } else { format!("{inside}{}{}", " ".repeat(INDENT), parts.join(" · ")) })
+    let quiet = theme.quiet();
+    let parts = [
+        (cells.standing, theme.stage(cells.stage)),
+        (cells.due, if cells.is_late { theme.alarm() } else { quiet }),
+        (cells.progress, if cells.is_complete { theme.good() } else { Style::new() }),
+        (parent, quiet),
+        (cells.labels, theme.place()),
+    ];
+    let mut more = Line::default();
+    for (words, style) in parts.into_iter().filter(|(words, _)| !words.is_empty()) {
+        let before = if more.spans.is_empty() { format!("{inside}{}", " ".repeat(INDENT)) } else { " · ".into() };
+        more.spans.extend([Span::styled(before, quiet), Span::styled(words, style)]);
+    }
+    (title.collect(), more)
 }

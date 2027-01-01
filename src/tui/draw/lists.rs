@@ -1,10 +1,14 @@
 //! The rows of every tab and the board, and the words that stand in them.
-use super::{ASKED, Theme, ago, doing, name, names, notes, sign, since, title, who, window};
+use super::{
+    ASKED, Stage, Theme, ago, doing,
+    look::{bar, pane, pie},
+    more, name, names, notes, sign, since, title, who, window,
+};
 use crate::{
     rules::{self, Action, Obstacle, Quiet, Reason, Waits, state},
     tracker::Standing,
     tui::{
-        app::{App, Shown},
+        app::{App, Shown, Spot},
         decide,
         keys::{self, Act, View},
         page,
@@ -22,22 +26,31 @@ use ratatui::{
 use std::collections::BTreeSet;
 
 /// The sections beside each other, with the same rows as the list. As many columns as can be read, around the chosen one.
-pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, area: Rect) {
-    const COLUMN: u16 = 24;
+pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, whole: Rect, boxed: bool) {
+    // A frame takes two of it and the space beside it.
+    let column = if boxed { 28 } else { 24 };
     let Some(page) = app.page() else { return };
-    let columns: Vec<_> = page.sections.iter().filter(|section| !section.rows.is_empty()).collect();
-    let above = above(app, shown, theme, area.width.into());
+    let mut columns: Vec<_> = page.sections.iter().filter(|section| !section.rows.is_empty()).collect();
+    let above = above(app, shown, theme, whole.width.into());
+    let area = Rect { y: whole.y + 1, height: whole.height - 1, ..whole };
     let [head, area] = Layout::vertical([Constraint::Length(above.len().min(5) as u16), Constraint::Min(1)]).areas(area);
+    let is_free = above.is_empty();
     frame.render_widget(Paragraph::new(above), head);
     if columns.is_empty() {
         frame.render_widget(Paragraph::new(nothing(app, shown)).style(theme.quiet()), area);
         return;
     }
+    // Where there is room, a state without issues shows that there are none, and a card can be dragged there.
+    let empty = if shown.found.is_some() { Vec::new() } else { empty(shown, &columns, usize::from(area.width / column).saturating_sub(columns.len())) };
+    for one in &empty {
+        let place = columns.iter().position(|other| rank(shown, &other.by) > rank(shown, &one.by)).unwrap_or(columns.len());
+        columns.insert(place, one);
+    }
     // The place of the first row of each column among all rows.
     let first: Vec<usize> = columns.iter().scan(0, |next, column| Some(std::mem::replace(next, *next + column.rows.len()))).collect();
     let chosen = app.row();
     let here = first.iter().rposition(|from| *from <= chosen).unwrap_or_default();
-    let most = usize::from(area.width / COLUMN).clamp(1, columns.len());
+    let most = usize::from(area.width / column).clamp(1, columns.len());
     let from = (here + 1).saturating_sub(most);
     let named = |some: &[&Section]| {
         some.iter().map(|one| format!("{} {}", page::clean(&section(shown, &one.by).unwrap_or_default()), one.rows.len())).collect::<Vec<_>>()
@@ -49,34 +62,82 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, a
     let left = if before.is_empty() { String::new() } else { format!("‹ {}", before.join(" · ")) };
     let right = if after.is_empty() { String::new() } else { format!("{} ›", after.join(" · ")) };
     frame.render_widget(Paragraph::new(edges(&left, &right, area.width.into())).style(theme.quiet()), line);
+    // The frames take the place of the rule if nothing stands between.
+    let area = if boxed && is_free && beside == 0 {
+        whole
+    } else {
+        pane(frame, theme, whole, Vec::new(), false, false);
+        area
+    };
     let areas = Layout::horizontal(vec![Constraint::Fill(1); most]).spacing(1).split(area);
     for (place, area) in (from..from + most).zip(areas.iter()) {
-        let (width, column) = (usize::from(area.width), columns[place]);
-        let name = section(shown, &column.by).unwrap_or_default();
+        let column = columns[place];
+        let mut title = heading(shown, &column.by, column.rows.len(), theme);
+        let body = if boxed {
+            pane(frame, theme, *area, title, place == here, true)
+        } else {
+            let [line, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(*area);
+            title = page::cut(title, usize::from(area.width).saturating_sub(3));
+            frame.render_widget(Paragraph::new(Line::from(title)), line);
+            body
+        };
+        let width = usize::from(body.width);
         let mut lines = Vec::new();
         let depths = row::depths(&column.rows);
         for (index, one) in column.rows.iter().enumerate() {
             let row = first[place] + index;
-            let (title, more) = row::card(shown, one, &column.by, depths[index], width);
-            for (at, text) in title.into_iter().enumerate() {
-                let sign = if at == 0 { sign(app, row == chosen, one) } else { "  ".into() };
-                let style = if row == chosen { theme.chosen() } else { Style::new() };
-                lines.push((Some(row), Line::styled(page::two(&format!("{sign}{text}"), "", width), style)));
+            let (title, more) = row::card(shown, one, &column.by, depths[index], theme, width);
+            for (at, mut text) in title.into_iter().enumerate() {
+                text.spans.insert(0, Span::raw(if at == 0 { sign(app, row == chosen, one) } else { "  ".into() }));
+                let text = Line::from(page::ends(text.spans, Vec::new(), width));
+                lines.push((Some(row), if row == chosen { page::plain(&text, theme.chosen()) } else { text }));
             }
             let unsent = shown.collected.iter().find(|kept| kept.decision.issue == Some(one.issue.number));
-            let (words, style) = unsent
-                .map_or_else(|| (more, theme.quiet()), |kept| (format!("    → {}", page::clean(&decide::words(&shown.tracker, &kept.decision))), theme.good()));
-            if !words.trim().is_empty() {
-                lines.push((Some(row), Line::styled(page::fit(&words, width), style)));
+            let unsent = unsent.map(|kept| Line::styled(format!("    → {}", page::clean(&decide::words(&shown.tracker, &kept.decision))), theme.good()));
+            let more = unsent.unwrap_or(more);
+            if !more.spans.is_empty() {
+                lines.push((Some(row), Line::from(page::cut(more.spans, width)).style(more.style)));
             }
         }
-        let [head, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(*area);
+        // Cards with air between them are read faster, if all of them still have room.
+        if boxed && lines.len() + column.rows.len() <= usize::from(body.height) {
+            let mut before = None;
+            let mut airy = Vec::new();
+            for (at, line) in lines {
+                if let Some(before) = before.filter(|before| *before != at) {
+                    airy.push((before, Line::default()));
+                }
+                before = Some(at);
+                airy.push((at, line));
+            }
+            lines = airy;
+        }
         let row = if place == here { chosen } else { first[place] };
-        let (lines, (up, down)) = window(lines, row, body.height.into());
-        let more = format!("{}{}{}", if up || down { " " } else { "" }, if up { "↑" } else { "" }, if down { "↓" } else { "" });
-        let head_words = page::fit(&format!("{} · {}{more}", page::clean(&name), column.rows.len()), width);
-        frame.render_widget(Paragraph::new(head_words).style(theme.heading()), head);
-        frame.render_widget(Paragraph::new(lines), body);
+        let key = |by: &By| if let By::State(key) = by { Some(key.clone()) } else { None };
+        if matches!(column.by, By::State(_) | By::Closed) {
+            app.spot(*area, Spot::Column(first[place], column.rows.len(), key(&column.by)));
+        }
+        let hidden = window(frame, app, lines, (row, place + 1), body, Style::new());
+        self::more(frame, theme, (area.right() - u16::from(boxed), area.y), hidden, true);
+    }
+}
+
+/// So many open states that nothing is in, in their order.
+fn empty(shown: &Shown, columns: &[&Section], most: usize) -> Vec<Section> {
+    let states = shown.tracker.states.iter().filter(|state| !matches!(Stage::of_state(&shown.tracker, &state.key), Stage::Done | Stage::Dropped));
+    let mut all: Vec<Section> = states.map(|state| Section { by: By::State(state.key.clone()), rows: Vec::new() }).collect();
+    all.retain(|one| columns.iter().all(|column| column.by != one.by));
+    all.sort_by_key(|one| rank(shown, &one.by));
+    all.truncate(most);
+    all
+}
+
+/// Backlog comes after all that is planned, and only what is closed after that, as in the list.
+fn rank(shown: &Shown, by: &By) -> usize {
+    match by {
+        By::State(key) if key == crate::rules::state::BACKLOG => usize::MAX - 1,
+        By::State(key) => shown.tracker.states.iter().position(|state| state.key == *key).unwrap_or_default(),
+        _ => usize::MAX,
     }
 }
 
@@ -157,6 +218,19 @@ fn section(shown: &Shown, by: &By) -> Option<String> {
     })
 }
 
+/// The name of a section with its number of issues, in the color of those.
+fn heading(shown: &Shown, by: &By, count: usize, theme: Theme) -> Vec<Span<'static>> {
+    let words = format!("{} · {count}", page::clean(&section(shown, by).unwrap_or_default()));
+    let stage = match by {
+        By::State(key) => Stage::of_state(&shown.tracker, key),
+        By::Closed => Stage::Done,
+        _ => return vec![Span::styled(words, theme.heading())],
+    };
+    vec![Span::styled(format!("{} {words}", stage.sign()), theme.stage(stage).patch(theme.title()))]
+}
+
+type Ends = (Vec<Span<'static>>, Vec<Span<'static>>);
+
 /// Each line with the row it belongs to.
 pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usize>, Line<'static>)> {
     let mut lines = Vec::new();
@@ -164,12 +238,13 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
     // The keys are for the opened issue then, and only one place is shown reversed.
     let here = if app.opened.is_empty() { theme.chosen() } else { theme.title() };
     let row = std::cell::Cell::new(0);
-    let add = |lines: &mut Vec<_>, one: Option<&Row>, texts: Vec<(String, String, Style)>| {
-        for (index, (left, right, style)) in texts.into_iter().enumerate() {
+    let add = |lines: &mut Vec<_>, one: Option<&Row>, texts: Vec<Ends>| {
+        for (index, (mut left, right)) in texts.into_iter().enumerate() {
             let is_here = index == 0 && row.get() == chosen;
             let sign = one.filter(|_| index == 0).map_or_else(|| if is_here { "> ".into() } else { "  ".into() }, |one| sign(app, is_here, one));
-            let style = if is_here { here } else { style };
-            lines.push((Some(row.get()), Line::styled(page::two(&format!("{sign}{left}"), &right, width), style)));
+            left.insert(0, Span::raw(sign));
+            let line = Line::from(page::ends(left, right, width));
+            lines.push((Some(row.get()), if is_here { page::plain(&line, here) } else { line }));
         }
         row.set(row.get() + 1);
     };
@@ -178,13 +253,13 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
         let is_here = row.get() == chosen;
         let mut spans = vec![Span::raw(format!("{}{}", sign(app, is_here, one), " ".repeat(indent)))];
         spans.extend(columns.line(shown, one, by, theme, width.saturating_sub(indent + 2)));
-        // What is chosen is reversed as a whole. Colors in it would be hard to read.
-        let line = if is_here { Line::styled(spans.iter().map(|span| span.content.as_ref()).collect::<String>(), here) } else { Line::from(spans) };
-        (Some(row.get()), line)
+        let line = Line::from(spans);
+        (Some(row.get()), if is_here { page::plain(&line, here) } else { line })
     };
     let below = |lines: &mut Vec<_>, one: &Row| {
-        for (left, right, style) in kept(app, shown, one, theme) {
-            lines.push((Some(row.get()), Line::styled(page::two(&format!("  {left}"), &right, width), style)));
+        for (mut left, right) in kept(app, shown, one, theme) {
+            left.insert(0, Span::raw("  "));
+            lines.push((Some(row.get()), Line::from(page::ends(left, right, width))));
         }
         row.set(row.get() + 1);
     };
@@ -202,7 +277,7 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
             }
         }
         if !shown.loose().is_empty() {
-            lines.push((None, Line::styled(page::two("  No milestone", &format!("{} open", shown.loose().len()), width), theme.title())));
+            lines.push((None, Line::styled(page::two("  No milestone", &format!("{} open", shown.loose().len()), width), theme.heading())));
         }
         for one in shown.loose() {
             lines.push(first(one, &By::Nothing, &columns, 2));
@@ -226,7 +301,7 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
                 lines.push((None, Line::styled("Closed milestones", theme.heading())));
             }
             let words = format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title));
-            add(&mut lines, None, vec![(words, format!("{}/{}", progress.done, progress.all), theme.quiet())]);
+            add(&mut lines, None, vec![quiet_ends(words, format!("{}/{}", progress.done, progress.all), theme)]);
         }
         return lines;
     };
@@ -236,8 +311,8 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
     }
     let columns = Columns::of(shown, page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by))), width.saturating_sub(2));
     for section in &page.sections {
-        if let Some(name) = self::section(shown, &section.by) {
-            lines.push((None, Line::styled(page::fit(&format!("{} · {}", page::clean(&name), section.rows.len()), width), theme.heading())));
+        if section.by != By::Nothing {
+            lines.push((None, Line::from(page::cut(heading(shown, &section.by, section.rows.len(), theme), width))));
         }
         for (one, depth) in section.rows.iter().zip(row::depths(&section.rows)) {
             let mut texts = match app.view {
@@ -254,27 +329,31 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
         }
     }
     if let Some(earlier) = shown.earlier(app.view) {
-        add(&mut lines, None, vec![(format!("{earlier} closed earlier"), format!("{} lists all", keys::sign(Act::Open)), theme.quiet())]);
+        add(&mut lines, None, vec![quiet_ends(format!("{earlier} closed earlier"), format!("{} lists all", keys::sign(Act::Open)), theme)]);
     }
     lines
 }
 
+fn quiet_ends(left: String, right: String, theme: Theme) -> Ends {
+    (vec![Span::styled(left, theme.quiet())], vec![Span::styled(right, theme.quiet())])
+}
+
 /// What was decided about it and is not stored yet.
-fn kept(app: &App, shown: &Shown, row: &Row, theme: Theme) -> Vec<(String, String, Style)> {
+fn kept(app: &App, shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
     let own = shown.collected.iter().filter(|kept| kept.decision.issue == Some(row.issue.number));
     own.map(|kept| {
-        let style = if matches!(kept.standing, Standing::Refused(_)) { theme.alarm() } else { theme.good() };
         // Why it was refused is worth more than what was decided, which the row still says in short.
-        match &kept.standing {
-            Standing::Refused(why) => (format!("        → {}", page::clean(why)), "refused".into(), style),
-            _ => (format!("        → {}", page::clean(&decide::words(&shown.tracker, &kept.decision))), decide::standing(kept, &app.screen), style),
-        }
+        let (words, right, style) = match &kept.standing {
+            Standing::Refused(why) => (page::clean(why), "refused".into(), theme.alarm()),
+            _ => (page::clean(&decide::words(&shown.tracker, &kept.decision)), decide::standing(kept, &app.screen), theme.good()),
+        };
+        (vec![Span::styled(format!("        → {words}"), style)], vec![Span::styled(right, style)])
     })
     .collect()
 }
 
-fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<(String, String, Style)> {
-    let Some(asked) = &row.asks else { return vec![(title(shown, row), String::new(), Style::new())] };
+fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
+    let Some(asked) = &row.asks else { return vec![(vec![Span::raw(title(shown, row))], Vec::new())] };
     let word = match asked.kind {
         Waits::Stopped | Waits::Question => "answer",
         Waits::Review => "review",
@@ -283,45 +362,86 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<(String, String, Styl
     };
     let mut about = Vec::new();
     if asked.question.is_some() && asked.kind != Waits::Document {
-        about.push(page::clean(&row.issue.title));
+        about.push((page::clean(&row.issue.title), theme.quiet()));
     }
     if asked.kind == Waits::Document {
-        about.push(page::clean(&asked.name));
+        about.push((page::clean(&asked.name), theme.quiet()));
     }
     if asked.kind == Waits::Stopped {
-        about.push("the work has stopped".into());
+        about.push(("the work has stopped".into(), theme.urgent()));
     }
     if let (open @ 1.., all) = asked.open_points {
-        about.push(format!("{open} of {all} points open"));
+        about.push((format!("{open} of {all} points open"), theme.stage(Stage::Person)));
     }
     if asked.without_summary {
-        about.push("without a summary".into());
+        about.push(("without a summary".into(), theme.stage(Stage::Person)));
     }
     if !row.blocks.is_empty() {
-        about.push(format!("{} {} for it", names(&shown.tracker, &row.blocks), if row.blocks.len() == 1 { "waits" } else { "wait" }));
+        about.push((format!("{} {} for it", names(&shown.tracker, &row.blocks), if row.blocks.len() == 1 { "waits" } else { "wait" }), theme.quiet()));
     }
-    let first = format!("{word:6}  {}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text));
-    let mut lines = vec![(first, asked.seconds.map(ago).unwrap_or_default(), Style::new())];
+    let first = vec![
+        Span::styled(format!("{word:6}  "), theme.stage(Stage::Person)),
+        Span::raw(format!("{}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text))),
+    ];
+    let mut lines = vec![(first, vec![Span::styled(asked.seconds.map(ago).unwrap_or_default(), theme.quiet())])];
     if !about.is_empty() {
-        lines.push((format!("        {}", about.join(" · ")), String::new(), theme.quiet()));
+        let mut spans = Vec::new();
+        for (index, (words, style)) in about.into_iter().enumerate() {
+            spans.extend([Span::styled(if index == 0 { "        " } else { " · " }, theme.quiet()), Span::styled(words, style)]);
+        }
+        lines.push((spans, Vec::new()));
     }
     lines
 }
 
-fn claim(shown: &Shown, row: &Row, theme: Theme) -> Vec<(String, String, Style)> {
-    let Some(claim) = &row.claim else { return vec![(title(shown, row), String::new(), Style::new())] };
-    let mut lines = vec![(title(shown, row), format!("{}, {}", who(claim), since(shown.now, claim.since)), Style::new())];
+/// A title and its lines, each with the issue it is about.
+type Glance = (Vec<Span<'static>>, Vec<(u64, Line<'static>)>);
+
+/// What is worked on and what was closed a short time ago, with their titles, for a look at the first tab.
+pub(super) fn glance(shown: &Shown, theme: Theme, width: usize) -> Vec<Glance> {
+    let line = |number: u64, (left, right): Ends| (number, Line::from(page::ends(left, right, width)));
+    let named = |words: String| vec![Span::styled(words, theme.heading())];
+    let claims: Vec<&Row> = shown.claims.sections.iter().flat_map(|section| &section.rows).collect();
+    let closed = shown.work.sections.iter().filter(|section| section.by == By::Closed).flat_map(|section| &section.rows);
+    let closed: Vec<(u64, Line)> = closed
+        .map(|row| {
+            let stage = Stage::of_row(&shown.tracker, row);
+            let at = row.issue.completed.or(row.issue.canceled);
+            let when = at.map(|at| format!("{} ago", since(shown.now, at))).unwrap_or_default();
+            let left = vec![Span::styled(format!("{} ", stage.sign()), theme.stage(stage)), Span::raw(title(shown, row))];
+            line(row.issue.number, (left, vec![Span::styled(when, theme.quiet())]))
+        })
+        .collect();
+    let all = [
+        (
+            format!("Being worked on · {}", claims.len()),
+            claims.into_iter().flat_map(|row| claim(shown, row, theme).into_iter().map(|ends| line(row.issue.number, ends))).collect::<Vec<_>>(),
+        ),
+        (format!("Closed in the last seven days · {}", closed.len()), closed),
+    ];
+    all.into_iter().filter(|(_, rows)| !rows.is_empty()).map(|(title, rows)| (named(title), rows)).collect()
+}
+
+fn claim(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
+    let Some(claim) = &row.claim else { return vec![(vec![Span::raw(title(shown, row))], Vec::new())] };
+    let worked = theme.stage(Stage::Worked);
+    let first = vec![Span::styled(format!("{} ", Stage::Worked.sign()), worked), Span::raw(title(shown, row))];
+    let who = vec![Span::styled(who(claim), worked), Span::styled(format!(", {}", since(shown.now, claim.since)), theme.quiet())];
+    let mut lines = vec![(first, who)];
     // Only what somebody has said. A line for each thing that is not known would look like something to do (UI-14).
+    let step = claim.doing.as_ref().map(|(_, done, all)| format!("{} ", pie(*done, *all)));
     let said: Vec<String> = [doing(claim), claim.note.as_ref().map(|note| format!("note: {}", page::clean(note)))].into_iter().flatten().collect();
     if !said.is_empty() {
-        lines.push((format!("  {}", said.join(" · ")), format!("last sign {} ago", since(shown.now, claim.last)), theme.quiet()));
+        let words = vec![Span::raw("    "), Span::styled(step.unwrap_or_default(), worked), Span::styled(said.join(" · "), theme.quiet())];
+        lines.push((words, vec![Span::styled(format!("last sign {} ago", since(shown.now, claim.last)), theme.quiet())]));
     }
     let alarm = match claim.quiet {
         Some(Quiet::PastDeadline) => Some("past its deadline".to_owned()),
         Some(Quiet::Hours(hours)) => Some(format!("nothing heard for {}", ago(hours * 3600))),
         _ => None,
     };
-    lines.extend(alarm.map(|words| (format!("  ! {words}. If the agent is gone, {} frees the issue", keys::sign(Act::Release)), String::new(), theme.alarm())));
+    let advice = |words| format!("    ! {words}. If the agent is gone, {} frees the issue", keys::sign(Act::Release));
+    lines.extend(alarm.map(|words| (vec![Span::styled(advice(words), theme.alarm())], Vec::new())));
     lines
 }
 
@@ -347,24 +467,25 @@ pub fn due(shown: &Shown, progress: &Progress) -> Option<String> {
     Some(shown.today.as_deref().map_or_else(|| format!("due {date}"), |today| rules::distance(date, progress.milestone.closed.is_none(), today)))
 }
 
-fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<(String, String, Style)> {
-    let words = format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title));
-    let bar = match progress.all {
-        0 => "░".repeat(10),
-        all => {
-            let full = progress.done * 10 / all;
-            format!("{}{}", "█".repeat(full), "░".repeat(10 - full))
-        }
-    };
+fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<Ends> {
+    let name = vec![
+        Span::styled(format!("{}  ", progress.milestone.name()), theme.place().patch(theme.title())),
+        Span::styled(page::clean(&progress.milestone.title), theme.title()),
+    ];
     let waiting: BTreeSet<u64> = shown.decisions.sections.iter().flat_map(|section| &section.rows).map(|row| row.issue.number).collect();
     let asked: Vec<u64> = progress.open.iter().map(|row| row.issue.number).filter(|number| waiting.contains(number)).collect();
     let own: BTreeSet<u64> = progress.open.iter().map(|row| row.issue.number).collect();
     let others: BTreeSet<u64> = progress.open.iter().flat_map(|row| &row.waits_for).filter(|number| !own.contains(number)).copied().collect();
-    let mut lines = vec![(words, format!("{}/{} {bar}", progress.done, progress.all), theme.title())];
-    lines.extend(due(shown, progress).map(|due| (format!("  {due}"), String::new(), theme.quiet())));
-    for (what, numbers) in [("waits for a person", asked), ("waits for others", others.into_iter().collect())] {
+    let mut counted = vec![Span::raw(format!("{}/{} ", progress.done, progress.all))];
+    counted.extend(bar(progress.done, progress.all, 10, theme));
+    let mut lines = vec![(name, counted)];
+    let is_late = || rules::days_until(progress.milestone.due.as_deref()?, shown.today.as_deref()?).map(|days| days < 0);
+    let style = if is_late() == Some(true) { theme.alarm() } else { theme.quiet() };
+    lines.extend(due(shown, progress).map(|due| (vec![Span::styled(format!("  {due}"), style)], Vec::new())));
+    for (what, numbers, style) in [("waits for a person", asked, theme.stage(Stage::Person)), ("waits for others", others.into_iter().collect(), theme.quiet())]
+    {
         if !numbers.is_empty() {
-            lines.push((format!("  {what}: {}", names(&shown.tracker, &numbers)), String::new(), theme.quiet()));
+            lines.push((vec![Span::styled(format!("  {what}: {}", names(&shown.tracker, &numbers)), style)], Vec::new()));
         }
     }
     lines

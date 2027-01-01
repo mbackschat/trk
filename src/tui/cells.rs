@@ -1,7 +1,7 @@
 //! What a list says about an issue, in words for any kind of screen: `docs/specs/screen.md#one-layer-below-all-screens`.
 use super::{
     app::Shown,
-    draw::{ASKED, standing},
+    draw::{ASKED, Stage, pie, standing},
     page::clean,
 };
 use crate::{
@@ -23,11 +23,13 @@ pub fn mark(priority: u8) -> char {
 pub struct Cells {
     pub labels: String,
     pub progress: String,
+    pub is_complete: bool,
     pub due: String,
     pub is_late: bool,
     /// An agent that asks for work gets this one.
     pub is_next: bool,
     pub standing: String,
+    pub stage: Stage,
 }
 
 impl Cells {
@@ -41,10 +43,12 @@ impl Cells {
         Self {
             labels: clean(&shown.tracker.label_names(&row.issue.labels).into_iter().collect::<Vec<_>>().join(", ")),
             progress: progress(row, &standing),
+            is_complete: [row.points, row.parts].iter().all(|(done, all)| done == all) && row.questions == 0,
             due: due.map(|date| until(date, today)).unwrap_or_default(),
             is_late: today.is_some_and(|today| rules::overdue(&row.issue, today)),
             is_next,
             standing: if is_said { String::new() } else { standing },
+            stage: Stage::of_row(&shown.tracker, row),
         }
     }
 }
@@ -62,8 +66,8 @@ fn progress(row: &Row, standing: &str) -> String {
         n => format!("{n} questions"),
     };
     let done = match (row.parts, row.points) {
-        ((done, all @ 1..), _) => format!("{done}/{all} parts"),
-        (_, (done, all @ 1..)) if done > 0 || row.claim.is_some() => format!("{done}/{all} done"),
+        ((done, all @ 1..), _) => format!("{} {done}/{all} parts", pie(done, all)),
+        (_, (done, all @ 1..)) if done > 0 || row.claim.is_some() => format!("{} {done}/{all}", pie(done, all)),
         _ => String::new(),
     };
     [asked, done].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ")

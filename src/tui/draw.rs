@@ -1,11 +1,12 @@
-//! Draws the state. Colors are the 16 of the terminal, so its own theme decides, and nothing is said by a color alone.
+//! Draws the state.
 
 mod boxes;
 mod lists;
+mod look;
 
 use super::{
-    app::{App, Item, Over, Shown},
-    decide::{self, Dialog},
+    app::{App, Field, Item, Over, Shown, Spot},
+    decide::{self, Dialog, Pick, Ticks},
     keys::{self, Act, Place, View},
     page::{self, Page},
 };
@@ -15,14 +16,16 @@ use crate::{
     work::{Claim, Row},
 };
 use boxes::{asked, field};
-use lists::{board, list};
+use lists::{board, glance, list};
 pub use lists::{due, held, standing};
+pub use look::{Stage, Theme, pie};
+use look::{padded, pane, pulse};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Clear, Paragraph},
 };
 use tui_input::Input;
 
@@ -32,40 +35,15 @@ pub const SMALLEST: (u16, u16) = (20, 6);
 const WIDE: u16 = 100;
 /// Below this height only what is needed has a line.
 const LOW: u16 = 10;
+/// From here on a box has a frame.
+const FRAMED: u16 = 20;
+/// From here on the fields of the search have a line.
+const TALL: u16 = 24;
 /// Below this width hints are said in short.
 const NARROW: usize = 52;
 
-/// With `NO_COLOR` only bold, dim and reversed are left, and every sign.
-#[derive(Clone, Copy)]
-pub struct Theme {
-    pub color: bool,
-}
-
-impl Theme {
-    fn colored(self, color: Color) -> Style {
-        if self.color { Style::new().fg(color) } else { Style::new() }
-    }
-    pub fn title(self) -> Style {
-        Style::new().add_modifier(Modifier::BOLD)
-    }
-    pub fn heading(self) -> Style {
-        self.colored(Color::Cyan).add_modifier(Modifier::BOLD)
-    }
-    pub fn quiet(self) -> Style {
-        Style::new().add_modifier(Modifier::DIM)
-    }
-    pub fn alarm(self) -> Style {
-        self.colored(Color::Red).add_modifier(Modifier::BOLD)
-    }
-    pub fn good(self) -> Style {
-        self.colored(Color::Green)
-    }
-    pub fn chosen(self) -> Style {
-        Style::new().add_modifier(Modifier::REVERSED)
-    }
-}
-
 pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
+    app.no_spots();
     let area = frame.area();
     if area.width < SMALLEST.0 || area.height < SMALLEST.1 {
         let text =
@@ -79,114 +57,384 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     if area.height < LOW && app.filter.is_empty() && typed(app).is_none() {
         searching.clear();
     }
-    let [head, upper, body, lower, bar, foot] = Layout::vertical([
+    let boxed = area.width >= WIDE;
+    let menus = if boxed && area.height >= TALL { fields(app, theme, area.width.into()) } else { Vec::new() };
+    let [head, search, bar, upper, body, lower, foot] = Layout::vertical([
         Constraint::Length(1),
+        Constraint::Length(searching.len().min(usize::from(area.height) / 3) as u16),
+        Constraint::Length(u16::from(!menus.is_empty())),
         Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
-        Constraint::Length(searching.len().min(usize::from(area.height) / 3) as u16),
         Constraint::Length(feet as u16),
     ])
     .areas(area);
-    frame.render_widget(Paragraph::new(header(app, theme, area.width.into())), head);
-    frame.render_widget(Paragraph::new("─".repeat(area.width.into())).style(theme.quiet()), upper);
-    frame.render_widget(Paragraph::new(outgoing(app, theme, area.width.into())), lower);
-    frame.render_widget(Paragraph::new(searching), bar);
-    frame.render_widget(Paragraph::new(footer(app, theme, area.width.into(), feet)), foot);
-    (app.height, app.width) = (body.height.into(), area.width.into());
-    if let Some((over, scroll)) = app.over {
-        let lines = match over {
-            Over::Help => help(theme, app.shown.as_ref().map_or("", |shown| &shown.editor)),
-            Over::Commands => commands(app, theme, area.width.into()),
-        };
-        text(frame, app, theme, body, lines, scroll);
-        return;
+    let (line, tabs) = header(app, theme, area.width.into());
+    frame.render_widget(Paragraph::new(line), head);
+    for (view, from, width) in tabs {
+        app.spot(Rect { x: from, width, ..head }, Spot::Tab(view));
     }
-    // What is asked stands below the evidence, so that both can be read.
-    let body = if let (Some(dialog), Some(shown)) = (app.dialog.as_ref().filter(|_| typed(app).is_none()), &app.shown) {
-        let lines = asked(app, shown, dialog, theme, area.width.into());
-        // Nothing above helps with a new issue.
-        let most = if app.part().is_some() { usize::from(body.height).saturating_sub(2) } else { usize::from(body.height) * 2 / 3 };
-        let [body, line, below] = Layout::vertical([Constraint::Min(1), Constraint::Length(1), Constraint::Length(lines.0.len().min(most) as u16)]).areas(body);
-        frame.render_widget(Paragraph::new("─".repeat(line.width.into())).style(theme.quiet()), line);
-        let height = usize::from(below.height);
-        let from = (lines.1 + 1).saturating_sub(height).min(lines.0.len().saturating_sub(height));
-        frame.render_widget(Paragraph::new(lines.0.into_iter().skip(from).take(height).collect::<Vec<_>>()), below);
-        body
+    frame.render_widget(Paragraph::new(searching), search);
+    if typed(app).is_none() {
+        app.spot(search, Spot::Key(Act::Filter));
+        if !app.filter.is_empty() {
+            // The words at its end.
+            app.spot(Rect { x: search.right().saturating_sub(search.width / 4), width: search.width / 4, ..search }, Spot::Key(Act::Clear));
+        }
+    }
+    let mut x = bar.x;
+    for (field, spans) in &menus {
+        let width = spans.iter().map(Span::width).sum::<usize>() as u16;
+        app.spot(Rect { x, width: width.saturating_sub(1), ..bar }, Spot::Menu(*field));
+        x += width;
+    }
+    frame.render_widget(Paragraph::new(menus.iter().flat_map(|(_, spans)| spans.clone()).collect::<Line>()), bar);
+    (app.height, app.width) = (body.height.into(), usize::from(area.width).saturating_sub(if boxed { 4 } else { 0 }));
+    if !boxed {
+        frame.render_widget(Paragraph::new("─".repeat(area.width.into())).style(theme.quiet()), lower);
+    }
+    let middle = Rect { y: upper.y, height: 1 + body.height + u16::from(boxed), ..area };
+    let asks = app.over.is_some() || app.dialog.is_some() && typed(app).is_none() && app.shown.is_some();
+    let floats = asks && (boxed || area.height >= FRAMED);
+    if !asks {
+        behind(frame, app, theme, middle, boxed, true);
+    } else if let Some(field) = choosing(app) {
+        behind(frame, app, theme, middle, boxed, false);
+        dim(frame, &[bar, search, foot]);
+        // Below the name that it belongs to, as a menu opens everywhere.
+        let before = menus.iter().take_while(|(one, _)| Some(*one) != field).flat_map(|(_, spans)| spans).map(Span::width).sum::<usize>();
+        let before = if field.is_some_and(|field| menus.iter().any(|(one, _)| *one == field)) { before as u16 } else { 0 };
+        popover(frame, app, theme, middle, Stands::Below(before), floats);
+    } else if boxed {
+        let (left, right) = behind(frame, app, theme, middle, boxed, false);
+        // What it is about stays as it is. A new issue is about nothing that stands there.
+        let evidence = right.filter(|_| app.over.is_none() && app.part().is_none());
+        dim(frame, &[foot, evidence.unwrap_or_default()]);
+        let place = evidence.and(left).map_or(middle, |left| Rect { width: left.width, ..middle });
+        popover(frame, app, theme, place, Stands::Middle, floats);
+    } else if app.over.is_some() {
+        popover(frame, app, theme, middle, Stands::Middle, floats);
     } else {
-        body
+        // What is asked stands below the evidence, so that both can be read.
+        let all = middle.height;
+        // Nothing above helps with a new issue, and in a low window both would be too short.
+        let most = match () {
+            () if all < LOW => all,
+            () if app.part().is_some() => all - 2,
+            () => all * 2 / 3,
+        };
+        let below = Rect { y: middle.bottom() - most, height: most, ..middle };
+        let used = popover(frame, app, theme, below, Stands::Bottom, floats);
+        let above = Rect { height: all - used, ..middle };
+        behind(frame, app, theme, above, boxed, false);
+    }
+    let (lines, spots) = footer(app, theme, area.width.into(), feet, !floats);
+    frame.render_widget(Paragraph::new(lines), foot);
+    tell(app, foot, spots);
+    if let Some(words) = outgoing(app, theme, area.width.into()) {
+        let width = words.width() as u16;
+        frame.render_widget(Paragraph::new(words), Rect { x: area.right().saturating_sub(width + 2), width, ..lower });
+    }
+    if let Some(place) = app.pointed_at() {
+        let buffer = frame.buffer_mut();
+        for at in place.intersection(buffer.area).positions() {
+            if buffer[at].symbol() != " " {
+                buffer[at].modifier.insert(Modifier::UNDERLINED);
+            }
+        }
+    }
+}
+
+/// Where keys stand that were drawn in this place.
+fn tell(app: &App, place: Rect, spots: Vec<(usize, u16, u16, Act)>) {
+    for (line, x, width, act) in spots.into_iter().filter(|(line, ..)| *line < usize::from(place.height)) {
+        app.spot(Rect { x: place.x + x, y: place.y + line as u16, width, height: 1 }.intersection(place), Spot::Key(act));
+    }
+}
+
+/// Takes the light from everything but these, so that one look finds what is asked.
+fn dim(frame: &mut Frame, except: &[Rect]) {
+    let (area, buffer) = (frame.area(), frame.buffer_mut());
+    for place in area.positions().filter(|place| !except.iter().any(|rect| rect.contains(*place))) {
+        buffer[place].modifier.insert(Modifier::DIM);
+    }
+}
+
+/// The menu of the search that is open, and for which field. None inside if it is the one with all fields.
+fn choosing(app: &App) -> Option<Option<Field>> {
+    match app.dialog.as_ref().filter(|_| app.over.is_none())? {
+        Dialog::Choose { what: Pick::Field, .. } => Some(None),
+        Dialog::Choose { what: Pick::Value(field), .. } | Dialog::Check { what: Ticks::Shown(field), .. } => Some(Some(*field)),
+        _ => None,
+    }
+}
+
+/// Where a box stands in the place that it is given.
+#[derive(Clone, Copy)]
+enum Stands {
+    Middle,
+    Bottom,
+    /// Under the line above, from this column on.
+    Below(u16),
+}
+
+/// A dialog or the help in a box over the rest, with its keys in the lower edge and the one that closes it in the upper. Returns its height. In a
+/// low window every line is needed, so there it has a rule above and its keys in the footer.
+fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: Stands, floats: bool) -> u16 {
+    /// Texts are read best up to here.
+    const MOST: u16 = 92;
+    /// The keys have room in its lower edge, also beside the sign that there is more.
+    const LEAST: u16 = 54;
+    let room = if floats && place.width >= LEAST + 8 { place.width - 4 } else { place.width };
+    let sides = if floats { 4 } else { 0 };
+    let mut width = room.min(MOST);
+    let at = app.place();
+    let close = keys::at(at).find(|key| matches!(key.act, Act::Close | Act::Back)).map(|key| format!(" {} {} ", key.sign, key.words)).unwrap_or_default();
+    let inner = |width: u16| usize::from(width.saturating_sub(sides));
+    let mut spots = Vec::new();
+    let (title, mut lines, mut seen) = if let Some((over, scroll)) = app.over {
+        let (title, lines) = match over {
+            Over::Help => ("All keys", help(theme, app.shown.as_ref().map_or("", |shown| &shown.editor))),
+            Over::Commands => ("The same as commands", commands(app, theme, inner(width))),
+        };
+        (title.to_owned(), lines, scroll)
+    } else {
+        let (Some(dialog), Some(shown)) = (&app.dialog, &app.shown) else { return 0 };
+        // A menu is as wide as its words.
+        if floats && matches!(stands, Stands::Below(_)) {
+            let asked = asked(app, shown, dialog, theme, inner(width));
+            let widest = asked.lines.iter().map(|line| Span::raw(line.to_string().trim_end()).width()).max().unwrap_or_default();
+            width = (widest as u16 + sides + 1).max(LEAST).min(width);
+        }
+        let asked = asked(app, shown, dialog, theme, inner(width));
+        spots = asked.spots;
+        (asked.title, asked.lines, asked.place)
     };
+    // A text begins with room for some lines.
+    if floats && app.part().is_none() && matches!(app.dialog, Some(Dialog::Write { .. })) && app.over.is_none() {
+        lines.resize(lines.len().max(3), Line::default());
+    }
+    // A question that is longer than the edge stands in the box.
+    let title = if floats && Span::raw(title.as_str()).width() + close.len() + 8 > width.into() {
+        let words = page::wrap(vec![Span::styled(title, theme.heading())], inner(width));
+        spots.iter_mut().for_each(|(line, ..)| *line += words.len());
+        seen += words.len();
+        lines.splice(0..0, words);
+        Vec::new()
+    } else if title.is_empty() {
+        Vec::new()
+    } else {
+        vec![Span::styled(title, theme.heading())]
+    };
+    let edges = if floats { 2 } else { 1 };
+    let height = (lines.len() as u16).saturating_add(edges).min(place.height);
+    let (x, y) = match stands {
+        Stands::Middle => ((place.width - width) / 2, (place.height - height) / 3),
+        Stands::Bottom => ((place.width - width) / 2, place.height - height),
+        Stands::Below(x) => (x.min(place.width - width), 0),
+    };
+    let area = Rect { x: place.x + x, y: place.y + y, width, height };
+    app.spot(frame.area(), Spot::Behind);
+    app.spot(area, Spot::Inside);
+    frame.render_widget(Clear, area);
+    let inside = pane(frame, theme, area, title, true, floats);
+    let inside = padded(inside, floats);
+    app.width = inside.width.into();
+    let tall = usize::from(inside.height);
+    let from = if app.over.is_some() {
+        (app.length, app.height) = (lines.len(), tall);
+        seen.min(lines.len().saturating_sub(tall))
+    } else {
+        (seen + 1).saturating_sub(tall).min(lines.len().saturating_sub(tall))
+    };
+    let hidden = (from > 0, from + tall < lines.len());
+    for (line, x, spot) in spots.into_iter().filter(|(line, ..)| (from..from + tall).contains(line)) {
+        let x = (x as u16).min(inside.width);
+        app.spot(Rect { x: inside.x + x, y: inside.y + (line - from) as u16, width: inside.width - x, height: 1 }, spot);
+    }
+    frame.render_widget(Paragraph::new(lines.into_iter().skip(from).take(tall).collect::<Vec<_>>()), inside);
+    if !floats {
+        more(frame, theme, (inside.right() - 1, area.y), hidden, false);
+        return height;
+    }
+    let corner = Rect { x: area.right().saturating_sub(close.len() as u16 + 2), y: area.y, width: close.len() as u16, height: 1 };
+    frame.render_widget(Paragraph::new(close).style(Style::reset().patch(theme.tab())), corner);
+    app.spot(corner, Spot::Key(if app.over.is_some() { Act::Back } else { Act::Close }));
+    let lower = Rect { x: area.x + 1, y: area.bottom() - 1, width: area.width.saturating_sub(12), height: 1 };
+    let (mut keys, spots) = signs(at, theme, lower.width.into(), 1, |act| !matches!(act, Act::Close | Act::Back));
+    let keys = keys.remove(0);
+    let width = (keys.width() as u16).saturating_sub(1).min(lower.width);
+    if width > 2 {
+        frame.render_widget(Clear, Rect { width, ..lower });
+        frame.render_widget(Paragraph::new(keys), Rect { width, ..lower });
+        tell(app, lower, spots);
+    }
+    more(frame, theme, (area.right() - 1, lower.y), hidden, false);
+    height
+}
+
+/// The list and the issue beside it, each in its frame. Returns where they are.
+fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: bool, active: bool) -> (Option<Rect>, Option<Rect>) {
+    if area.height < 2 {
+        return (None, None);
+    }
+    let mut height_of_page = None;
     let Some(shown) = &app.shown else {
         let words = if app.message.is_none() {
             "reading the tracker".into()
         } else {
             format!("nothing can be shown. {} tries again, {} quits", keys::sign(Act::Refresh), keys::sign(Act::Quit))
         };
-        frame.render_widget(Paragraph::new(words).style(theme.quiet()), body);
-        return;
+        let inside = padded(pane(frame, theme, area, Vec::new(), false, boxed), boxed);
+        frame.render_widget(Paragraph::new(words).style(theme.quiet()), inside);
+        return (None, None);
     };
-    if app.opened.is_empty() && app.view == View::Board {
-        board(frame, app, shown, theme, body);
-        return;
-    }
     let opened = app.opened.last().map(|opened| (opened.scroll, opened.link));
-    let beside = area.width >= WIDE;
-    let (left, right) = if beside {
-        let [left, line, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Length(2), Constraint::Min(1)]).areas(body);
-        // Thick if the keys are for the issue.
-        let (sign, style) = if opened.is_some() { ("┃", theme.heading()) } else { ("│", theme.quiet()) };
-        frame.render_widget(Paragraph::new(vec![Line::from(sign); body.height.into()]).style(style), line);
+    if opened.is_none() && app.view == View::Board {
+        board(frame, app, shown, theme, area, boxed);
+        return (None, None);
+    }
+    // The project comes first, but not before what somebody has come for.
+    let has_room = area.height >= if boxed { 14 } else { 10 };
+    let area = if app.view == View::You && shown.found.is_none() && has_room && (boxed || opened.is_none()) {
+        let [line, rest] = Layout::vertical([Constraint::Length(if boxed { 3 } else { 1 }), Constraint::Min(1)]).areas(area);
+        let inside = if boxed { pane(frame, theme, line, vec![Span::styled("Project", theme.heading())], false, true) } else { line };
+        frame.render_widget(Paragraph::new(pulse(shown, theme, inside.width.into())), inside);
+        rest
+    } else {
+        area
+    };
+    let (left, right) = if boxed {
+        let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Min(1)]).areas(area);
         (Some(left), Some(right))
     } else if opened.is_some() {
-        (None, Some(body))
+        (None, Some(area))
     } else {
-        (Some(body), None)
+        (Some(area), None)
     };
-    if let Some(left) = left {
-        let lines = list(app, shown, theme, left.width.into());
+    if let Some(mut left) = left {
+        let edges = if boxed { 2 } else { 1 };
+        // One for the air beside the lines of its frame, which the sign of the chosen row has on the other side.
+        let lines = list(app, shown, theme, usize::from(left.width).saturating_sub(if boxed { 3 } else { 0 }));
+        // What the list leaves free shows what the others do and have done.
+        let glance = if app.view == View::You && shown.found.is_none() { glance(shown, theme, usize::from(left.width).saturating_sub(4)) } else { Vec::new() };
+        let mut free = usize::from(left.height).saturating_sub(lines.len().max(1) + edges);
+        let mut heights = Vec::new();
+        for (_, rows) in &glance {
+            let height = if free > edges { (rows.len() + edges).min(free) } else { 0 };
+            free -= height;
+            heights.push(Constraint::Length(height as u16));
+        }
+        let places = Layout::vertical(std::iter::once(Constraint::Min(1)).chain(heights)).split(left);
+        for ((title, rows), place) in glance.into_iter().zip(&places[1..]).filter(|(_, place)| place.height > 0) {
+            let inside = padded(pane(frame, theme, *place, title, false, boxed), true);
+            more(frame, theme, (place.right() - 1, place.y), (false, rows.len() > inside.height.into()), false);
+            for (y, (number, line)) in (inside.y..inside.bottom()).zip(rows) {
+                let place = Rect { y, height: 1, ..inside };
+                frame.render_widget(Paragraph::new(line), place);
+                app.spot(place, Spot::Open(number));
+            }
+        }
+        left = places[0];
+        let inside = pane(frame, theme, left, look::title(app.view, theme), opened.is_none() && active, boxed);
         let style = if opened.is_some() { theme.quiet() } else { Style::new() };
-        let (lines, hidden) = window(lines, app.row(), left.height.into());
-        frame.render_widget(Paragraph::new(lines).style(style), left);
-        more(frame, theme, left, hidden);
+        app.spot(left, Spot::List);
+        let hidden = window(frame, app, lines, (app.row(), 0), inside, style);
+        more(frame, theme, (inside.right() - 1, left.y), hidden, false);
     }
     if let Some(right) = right {
-        let (scroll, link) = opened.unwrap_or_default();
-        let mut page = subject(app, shown, theme, link, right.width.into());
+        let (scroll, link) = opened.unwrap_or_else(|| (app.scrolled(), None));
+        let width = usize::from(right.width).saturating_sub(if boxed { 4 } else { 0 });
+        let mut page = subject(app, shown, theme, link, width);
+        let title_of_page: String = if page.facts.is_empty() { String::new() } else { page.title.iter().map(|span| span.content.as_ref()).collect() };
+        let inside = padded(pane(frame, theme, right, std::mem::take(&mut page.title), opened.is_some() && active, boxed), boxed);
         if let Some(title) = page.lines.first_mut().filter(|_| opened.is_some()) {
-            title.push_span(" ".repeat(usize::from(right.width).saturating_sub(title.width())));
+            title.push_span(" ".repeat(width.saturating_sub(title.width())));
             title.spans.iter_mut().for_each(|span| span.style = span.style.patch(theme.chosen()));
         }
         // The chosen link stays in sight.
-        let height = usize::from(right.height);
+        let height = usize::from(inside.height);
         let scroll = page.chosen.map_or(scroll, |at| scroll.max((at + 2).saturating_sub(height)).min(at));
         if let Some(opened) = app.opened.last_mut() {
             opened.scroll = scroll;
         }
-        text(frame, app, theme, right, page.lines, scroll);
+        app.spot(right, Spot::Page);
+        let first = scroll.min(page.lines.len().saturating_sub(height));
+        let seen = |line: usize| (first..first + height).contains(&line).then(|| Rect { y: inside.y + (line - first) as u16, height: 1, ..inside });
+        for (index, line) in page.links.iter().enumerate() {
+            app.spot(seen(*line).unwrap_or_default(), Spot::Link(index));
+        }
+        // What is planned stands in the first lines and is changed there.
+        app.spot(
+            Rect { x: right.x + 3, y: right.y, width: if boxed && !title_of_page.is_empty() { title_of_page.len() as u16 } else { 0 }, height: 1 },
+            Spot::Key(Act::Sort),
+        );
+        for (words, act) in page.facts.iter().filter(|(words, _)| !words.is_empty()) {
+            let found = page.lines.iter().enumerate().take(8).skip(1).find_map(|(at, line)| {
+                let text = line.to_string();
+                text.find(words.as_str()).map(|from| (at, Span::raw(text[..from].to_owned()).width()))
+            });
+            if let Some((place, from)) = found.and_then(|(at, from)| Some((seen(at)?, from as u16))) {
+                app.spot(Rect { x: place.x + from, width: Span::raw(words.as_str()).width() as u16, ..place }, Spot::Key(*act));
+            }
+        }
+        height_of_page = Some(height);
+        app.length = page.lines.len();
+        let last = page.lines.len().saturating_sub(height);
+        more(frame, theme, (inside.right() - 1, right.y), (scroll.min(last) > 0, scroll < last), false);
+        frame.render_widget(Paragraph::new(page.lines.into_iter().skip(scroll.min(last)).take(height).collect::<Vec<_>>()), inside);
     }
+    if let Some(height) = height_of_page {
+        app.height = height;
+    }
+    (left, right)
 }
 
-/// Whether there is something above and below what is seen, in the rule over it. A list that ends at the edge looks complete otherwise.
-fn more(frame: &mut Frame, theme: Theme, area: Rect, hidden: (bool, bool)) {
+/// Whether there is something above and below what is seen, in the edge that ends here. A list that ends at the edge looks complete otherwise.
+fn more(frame: &mut Frame, theme: Theme, (right, y): (u16, u16), hidden: (bool, bool), short: bool) {
     let words = match hidden {
         (false, false) => return,
+        (true, false) if short => " ↑ ",
+        (false, true) if short => " ↓ ",
+        (true, true) if short => " ↑↓ ",
         (true, false) => " ↑ more ",
         (false, true) => " ↓ more ",
         (true, true) => " ↑↓ more ",
     };
     let width = Span::raw(words).width() as u16;
-    let place = Rect { x: area.right().saturating_sub(width + 1), y: area.y.saturating_sub(1), width, height: 1 };
+    let place = Rect { x: right.saturating_sub(width), y, width, height: 1 };
     frame.render_widget(Paragraph::new(words).style(Style::reset().patch(theme.title())), place);
 }
 
-fn text(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, lines: Vec<Line<'static>>, scroll: usize) {
-    app.length = lines.len();
-    let last = lines.len().saturating_sub(area.height.into());
-    more(frame, theme, area, (scroll.min(last) > 0, scroll < last));
-    frame.render_widget(Paragraph::new(lines.into_iter().skip(scroll.min(last)).take(area.height.into()).collect::<Vec<_>>()), area);
+/// What the lists can be narrowed by, each with what holds now. Those without room are in the menu.
+fn fields(app: &App, theme: Theme, width: usize) -> Vec<(Field, Vec<Span<'static>>)> {
+    /// A longer value is read in the search itself.
+    const VALUE: usize = 20;
+    let Some(shown) = &app.shown else { return Vec::new() };
+    let filter = typed(app).map_or(app.filter.as_str(), Input::value);
+    let mut room = width;
+    let menu = |field: Field| {
+        let now = field.now(shown, filter)?;
+        let (value, style) = match now.as_str() {
+            "" if field == Field::Sort => ("as it is".into(), theme.quiet()),
+            "" => ("all".into(), Style::new()),
+            _ => (page::fit(&page::clean(&now), VALUE), theme.heading()),
+        };
+        let spans =
+            vec![Span::styled(format!(" {}: ", field.name()), theme.quiet()), Span::styled(value, style), Span::styled(" ▾ ", theme.accent()), Span::raw(" ")];
+        Some((field, spans))
+    };
+    let fits = |spans: &[Span]| {
+        let used = spans.iter().map(Span::width).sum::<usize>();
+        let fits = used <= room;
+        room = room.saturating_sub(used);
+        fits
+    };
+    let mut fits = fits;
+    Field::ALL.into_iter().filter_map(menu).take_while(|(_, spans)| fits(spans)).collect()
 }
 
-/// The search has one place, the line above the keys: its name and key, what is typed, and what it has found (UI-25). Nobody finds a key that
+/// The search has one place, the line below the tabs: its name and key, what is typed, and what it has found (UI-25). Nobody finds a key that
 /// only the help names. Where it cannot be used it takes no line.
 fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
     let label = Span::styled(" Search: ", theme.title());
@@ -206,7 +454,8 @@ fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
         }
         return lines;
     }
-    if !matches!(app.place(), Place::List | Place::Board) {
+    // An opened page that hides the list needs its line.
+    if width < WIDE.into() && !app.opened.is_empty() {
         return Vec::new();
     }
     if app.filter.is_empty() {
@@ -239,7 +488,10 @@ fn typed(app: &App) -> Option<&Input> {
     }
 }
 
-fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
+/// A line with tabs, and where each of them stands.
+type Tabs = (Line<'static>, Vec<(View, u16, u16)>);
+
+fn header(app: &App, theme: Theme, width: usize) -> Tabs {
     let key = app.shown.as_ref().map_or("…", |shown| shown.tracker.key.as_str());
     // During a search all of them say how much fits.
     let count = |view: View| -> Option<usize> {
@@ -260,13 +512,22 @@ fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
             _ => String::new(),
         };
         let mut spans = vec![Span::styled(title, theme.title())];
+        let wide = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>() as u16;
+        let mut places = Vec::new();
         for view in app.tabs() {
+            let from = wide(&spans);
             let here = view == app.view;
             let name = if size == 0 || view != View::You { name(view) } else { "You" };
             let count = count(view).filter(|_| size < 3 || size < 4 && view == View::You).map(|count| format!(" {count}")).unwrap_or_default();
-            let words = format!("{} {name}{count}", view as usize + 1);
             // The brackets say it as well where nothing can be shown reversed.
-            spans.push(if here { Span::styled(format!("[{words}]"), theme.chosen()) } else { Span::raw(format!(" {words} ")) });
+            if here {
+                spans.push(Span::styled(format!("[{} {name}{count}]", view as usize + 1), theme.tab()));
+            } else {
+                let waits = if view == View::You && count != " 0" { theme.stage(Stage::Person).patch(theme.title()) } else { Style::new() };
+                spans.push(Span::styled(format!(" {}", view as usize + 1), theme.heading()));
+                spans.extend([Span::raw(format!(" {name}")), Span::styled(count, waits), Span::raw(" ")]);
+            }
+            places.push((view, from, wide(&spans) - from));
             if size == 0 {
                 spans.push(Span::raw(" "));
             }
@@ -274,13 +535,13 @@ fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
         if app.fetching {
             spans.push(Span::styled(if size == 0 { " fetching …" } else { "…" }, theme.quiet()));
         }
-        Line::from(spans)
+        (Line::from(spans), places)
     };
-    (0..SMALL).map(line).find(|line| line.width() <= width).unwrap_or_else(|| strip(app, theme, width))
+    (0..SMALL).map(line).find(|(line, _)| line.width() <= width).unwrap_or_else(|| strip(app, theme, width))
 }
 
 /// The chosen tab with as many of its neighbors as have room. The arrows say that there are others.
-fn strip(app: &App, theme: Theme, width: usize) -> Line<'static> {
+fn strip(app: &App, theme: Theme, width: usize) -> Tabs {
     let tabs: Vec<View> = app.tabs().collect();
     let words = |view: View| format!(" {} {} ", view as usize + 1, if view == View::You { "You" } else { name(view) });
     let here = tabs.iter().position(|view| *view == app.view).unwrap_or_default();
@@ -296,12 +557,15 @@ fn strip(app: &App, theme: Theme, width: usize) -> Line<'static> {
         }
     }
     let mut spans = vec![Span::styled(if from > 0 { "‹" } else { " " }, theme.title())];
+    let (mut places, mut x) = (Vec::new(), 1);
     for (at, view) in tabs.iter().enumerate().take(to).skip(from) {
         let words = words(*view);
-        spans.push(if at == here { Span::styled(format!("[{}]", words.trim()), theme.chosen()) } else { Span::raw(words) });
+        places.push((*view, x, words.len() as u16));
+        x += words.len() as u16;
+        spans.push(if at == here { Span::styled(format!("[{}]", words.trim()), theme.tab()) } else { Span::raw(words) });
     }
     spans.push(Span::styled(if to < tabs.len() { "›" } else { " " }, theme.title()));
-    Line::from(spans)
+    (Line::from(spans), places)
 }
 
 fn name(view: View) -> &'static str {
@@ -316,14 +580,17 @@ fn name(view: View) -> &'static str {
     }
 }
 
+/// Lines with keys, and where each of them stands: its line, its first column and its width.
+type Signs = (Vec<Line<'static>>, Vec<(usize, u16, u16, Act)>);
+
 /// The keys of a place in as many lines as they need, up to `most`. What does not fit then is under ?, and that one is always named.
-fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Act) -> bool) -> Vec<Line<'static>> {
+fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Act) -> bool) -> Signs {
     let wanted: Vec<_> = keys::at(place).filter(|binding| binding.foot && fits(binding.act)).collect();
     // Kept free in the last line until it stands there.
     let mut help = wanted.iter().find(|binding| binding.act == Act::Help).map_or(0, |binding| binding.sign.len() + binding.words.len() + 4);
-    let (mut lines, mut used) = (vec![Line::default()], 0);
+    let (mut lines, mut used, mut spots) = (vec![Line::default()], 0, Vec::new());
     for binding in wanted {
-        let part = [Span::styled(format!(" {}", binding.sign), theme.title()), Span::raw(format!(" {}  ", binding.words))];
+        let part = [Span::styled(format!(" {}", binding.sign), theme.heading()), Span::raw(format!(" {}  ", binding.words))];
         // The two spaces after the last one may stand beyond the edge.
         let more = part.iter().map(Span::width).sum::<usize>() - 2;
         let room = width.saturating_sub(if lines.len() == most && binding.act != Act::Help { help } else { 0 });
@@ -334,23 +601,24 @@ fn signs(place: Place, theme: Theme, width: usize, most: usize, fits: impl Fn(Ac
             lines.push(Line::default());
             used = 0;
         }
+        spots.push((lines.len() - 1, used as u16, more as u16 + 1, binding.act));
         used += more + 2;
         if binding.act == Act::Help {
             help = 0;
         }
         lines.last_mut().expect("it begins with one").spans.extend(part);
     }
-    lines
+    (lines, spots)
 }
 
 /// How many lines the footer has. The same for a list and an opened issue, so that nothing jumps between them.
 fn feet(theme: Theme, area: Rect) -> usize {
     const ROOMY: u16 = 20;
     let most = if area.height < ROOMY { 1 } else { 2 };
-    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |_| true).len()).max().unwrap_or(1)
+    [Place::List, Place::Issue].into_iter().map(|place| signs(place, theme, area.width.into(), most, |_| true).0.len()).max().unwrap_or(1)
 }
 
-fn footer(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'static>> {
+fn footer(app: &App, theme: Theme, width: usize, height: usize, has_keys: bool) -> Signs {
     // On a milestone the keys of an issue give way to its own.
     let on_milestone = matches!(app.subject(), Some(Item::Milestone(_)));
     let promised = |act| match act {
@@ -360,7 +628,8 @@ fn footer(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'sta
         Act::NewMilestone => app.view == View::Milestones,
         _ => true,
     };
-    let mut lines = signs(app.place(), theme, width, height, promised);
+    // A box names its own.
+    let (mut lines, mut spots) = if has_keys { signs(app.place(), theme, width, height, promised) } else { Signs::default() };
     let said = match &app.message {
         Some(message) => Line::styled(page::fit(&format!(" {}", message.lines().next().unwrap_or_default()), width), theme.title()),
         None if height > 1 && typed(app).is_some() => {
@@ -368,12 +637,13 @@ fn footer(app: &App, theme: Theme, width: usize, height: usize) -> Vec<Line<'sta
             Line::styled(page::fit(&format!(" {said}"), width), theme.quiet())
         }
         None if app.unused => Line::styled(page::fit(" Nothing is fetched while nobody is here. Any key goes on", width), theme.quiet()),
-        None => return lines,
+        None => return (lines, spots),
     };
     // In the last line, so that the keys above it stay where they are.
     lines.resize(height, Line::default());
     lines[height - 1] = said;
-    lines
+    spots.retain(|(line, ..)| *line < height - 1);
+    (lines, spots)
 }
 
 fn help(theme: Theme, editor: &str) -> Vec<Line<'static>> {
@@ -383,20 +653,32 @@ fn help(theme: Theme, editor: &str) -> Vec<Line<'static>> {
         _ => binding.words.to_owned(),
     };
     for (place, title) in keys::PLACES {
-        lines.push(Line::styled(title, theme.heading()));
+        lines.push(Line::styled(title, theme.title()));
         // What a board has in common with a list is said once.
         let known = |binding: &&keys::Binding| place == keys::Place::Board && binding.at.contains(&keys::Place::List);
         for binding in keys::at(place).filter(|binding| !known(binding)) {
-            lines.push(Line::from(vec![Span::styled(format!("  {:<11}", binding.sign), theme.title()), Span::raw(words(binding))]));
+            lines.push(Line::from(vec![Span::styled(format!("  {:<11}", binding.sign), theme.heading()), Span::raw(words(binding))]));
         }
         lines.push(Line::default());
     }
+    lines.push(Line::styled("With the mouse", theme.title()));
+    for (sign, words) in [
+        ("click", "chooses, and once more on the same row opens it"),
+        ("", "also tabs, keys, fields of the search, choices and facts of an issue"),
+        ("Ctrl-click", "selects several. Alt where the terminal keeps Ctrl"),
+        ("wheel", "goes on in what is under the pointer"),
+        ("drag", "takes a card of the board into another column"),
+        ("Shift-drag", "selects text. In Terminal Fn, in iTerm Option"),
+    ] {
+        lines.push(Line::from(vec![Span::styled(format!("  {sign:<11}"), theme.heading()), Span::raw(words)]));
+    }
+    lines.push(Line::default());
     lines.push(Line::raw("Everything you can do here is a command too: trk --help"));
     lines
 }
 
 /// What has not been stored yet, in the line that is always there.
-fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
+fn outgoing(app: &App, theme: Theme, width: usize) -> Option<Line<'static>> {
     let own = |one: &&Collected| one.screen == app.screen;
     let count = |fits: &dyn Fn(&&Collected) -> bool| app.collected().iter().filter(fits).count();
     let waiting = count(&|one| own(one) && one.standing == Standing::Waiting);
@@ -430,12 +712,8 @@ fn outgoing(app: &App, theme: Theme, width: usize) -> Line<'static> {
             words.push(format!("{n} {word}"));
         }
     }
-    if words.is_empty() {
-        return Line::styled("─".repeat(width), theme.quiet());
-    }
-    let words = page::fit(&format!(" {} ", words.join(" · ")), width.saturating_sub(4));
-    let before = width.saturating_sub(Span::raw(words.as_str()).width() + 2);
-    Line::from(vec![Span::styled("─".repeat(before), theme.quiet()), Span::styled(words, theme.title()), Span::styled("──", theme.quiet())])
+    let words = (!words.is_empty()).then(|| page::fit(&format!(" {} ", words.join(" · ")), width.saturating_sub(4)))?;
+    Some(Line::styled(words, theme.stage(Stage::Person).patch(theme.title())))
 }
 
 fn searched(title: &str, typed: &str) -> String {
@@ -467,15 +745,27 @@ fn commands(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
     lines
 }
 
-/// The lines around the chosen row, which has as many lines as carry its place, and whether there are others above and below.
-fn window(lines: Vec<(Option<usize>, Line<'static>)>, row: usize, height: usize) -> (Vec<Line<'static>>, (bool, bool)) {
+/// Draws the lines around the chosen row, which has as many lines as carry its place. They stand still as long as it is in sight, and whoever
+/// uses the keys sees what comes next. Returns whether there are others above and below. `list` tells the columns of the board apart.
+fn window(frame: &mut Frame, app: &App, lines: Vec<(Option<usize>, Line<'static>)>, (row, list): (usize, usize), area: Rect, style: Style) -> (bool, bool) {
+    let height = usize::from(area.height);
     let first = lines.iter().position(|(at, _)| *at == Some(row)).unwrap_or_default();
     let last = lines.iter().rposition(|(at, _)| *at == Some(row)).unwrap_or_default();
-    let middle = usize::midpoint(first, last);
+    let margin = if app.by_mouse { 0 } else { (height / 4).min(2) };
+    let mut tops = app.tops.borrow_mut();
+    let top = tops.entry((app.view as usize, list)).or_default();
+    let after = (*top).max((last + margin + 1).saturating_sub(height));
     // Its name is in the first line, and that one is always in sight.
-    let from = middle.saturating_sub(height / 2).min(first).min(lines.len().saturating_sub(height));
-    let hidden = (from > 0, from + height < lines.len());
-    (lines.into_iter().skip(from).take(height).map(|(_, line)| line).collect(), hidden)
+    *top = after.min(first.saturating_sub(margin)).min(lines.len().saturating_sub(height));
+    let (from, all) = (*top, lines.len());
+    for (y, (at, line)) in (area.y..area.bottom()).zip(lines.into_iter().skip(from)) {
+        let place = Rect { y, height: 1, ..area };
+        frame.render_widget(Paragraph::new(line).style(style), place);
+        if let Some(row) = at {
+            app.spot(place, Spot::Row(row));
+        }
+    }
+    (from > 0, from + height < all)
 }
 
 fn title(shown: &Shown, row: &Row) -> String {

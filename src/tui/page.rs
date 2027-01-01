@@ -2,7 +2,8 @@
 use super::{
     app::Shown,
     decide,
-    draw::{Theme, names, since, standing},
+    draw::{Stage, Theme, names, since, standing},
+    keys::{Act, Plan},
     worker::Evidence,
 };
 use crate::{
@@ -18,14 +19,20 @@ use std::collections::BTreeSet;
 
 #[derive(Default)]
 pub struct Page {
+    /// For its frame.
+    pub title: Vec<Span<'static>>,
     pub lines: Vec<Line<'static>>,
     /// The line of the chosen link.
     pub chosen: Option<usize>,
+    /// The line of each link.
+    pub links: Vec<usize>,
+    /// Words that say what is planned, and the key that changes it.
+    pub facts: Vec<(String, Act)>,
 }
 
 impl Page {
     pub fn of(line: Line<'static>) -> Self {
-        Self { lines: vec![line], chosen: None }
+        Self { lines: vec![line], ..Self::default() }
     }
 
     fn say(&mut self, text: &str, style: Style, width: usize) {
@@ -37,13 +44,20 @@ impl Page {
         self.lines.push(Line::styled(text.to_owned(), theme.heading()));
     }
 
-    fn link(&mut self, text: &str, right: &str, index: usize, chosen: Option<usize>, theme: Theme, width: usize) {
+    /// `stage` stands before the text as its sign.
+    fn link(&mut self, (depth, stage, text): (usize, Stage, &str), right: (&str, Style), index: usize, chosen: Option<usize>, theme: Theme, width: usize) {
         let here = chosen == Some(index);
+        self.links.push(self.lines.len());
         if here {
             self.chosen = Some(self.lines.len());
         }
-        let (sign, style) = if here { ("> ", theme.chosen()) } else { ("  ", Style::new()) };
-        self.lines.push(Line::styled(two(&format!("{sign}{text}"), right, width), style));
+        let left = vec![
+            Span::raw(format!("{}{}", if here { "> " } else { "  " }, "  ".repeat(depth))),
+            Span::styled(format!("{} ", stage.sign()), theme.stage(stage)),
+            Span::raw(text.to_owned()),
+        ];
+        let line = Line::from(ends(left, vec![Span::styled(right.0.to_owned(), right.1)], width));
+        self.lines.push(if here { plain(&line, theme.chosen()) } else { line });
     }
 }
 
@@ -53,16 +67,39 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     let mut page = Page::default();
     page.say(&format!("{}  {}", tracker.name(issue.number), issue.title), theme.title(), width);
     let priority = ["", "urgent", "high", "medium", "low"].get(usize::from(issue.priority)).copied().unwrap_or_default();
-    let mut facts = vec![tracker.state_name(&issue.state).to_owned(), priority.into()];
-    facts.extend(issue.assignee.as_ref().map(|name| format!("by {name}")));
-    facts.extend(issue.lead.as_ref().map(|name| format!("lead {name}")));
-    facts.extend(issue.milestone.map(|number| tracker.milestone(number).map_or(format!("M{number}"), |one| format!("{} {}", one.name(), clean(&one.title)))));
-    facts.extend(tracker.project_of(issue).map(|project| format!("project {}", clean(&project.name))));
-    facts.extend(shown.tracker.sprint_of(issue, shown.now).map(|sprint| format!("sprint {}", sprint.name())));
-    facts.extend(rules::estimated(tracker, issue));
-    facts.extend(issue.due.as_ref().map(|due| format!("due {due}")));
-    facts.push(tracker.label_names(&issue.labels).into_iter().collect::<Vec<_>>().join(", "));
-    page.say(&facts.into_iter().filter(|fact| !fact.is_empty()).collect::<Vec<_>>().join(" · "), theme.quiet(), width);
+    let stage = Stage::of(tracker, issue);
+    page.title = vec![Span::styled(format!("{} {}", stage.sign(), tracker.state_name(&issue.state)), theme.stage(stage))];
+    let quiet = theme.quiet();
+    let mut facts = vec![(priority.to_owned(), if issue.priority > 2 { quiet } else { theme.priority(issue.priority) })];
+    page.facts = vec![(priority.to_owned(), Act::Plan(Plan::Priority))];
+    let mut can = |words: &Option<String>, plan| page.facts.extend(words.iter().map(|words| (words.clone(), Act::Plan(plan))));
+    let assignee = issue.assignee.as_ref().map(|name| format!("by {}", clean(name)));
+    can(&assignee, Plan::Owner);
+    facts.extend(assignee.map(|words| (words, quiet)));
+    facts.extend(issue.lead.as_ref().map(|name| (format!("lead {}", clean(name)), quiet)));
+    let milestone = issue.milestone.map(|number| tracker.milestone(number).map_or(format!("M{number}"), |one| format!("{} {}", one.name(), clean(&one.title))));
+    can(&milestone, Plan::Milestone);
+    facts.extend(milestone.map(|words| (words, theme.place())));
+    facts.extend(tracker.project_of(issue).map(|project| (format!("project {}", clean(&project.name)), theme.place())));
+    let sprint = shown.tracker.sprint_of(issue, shown.now).map(|sprint| format!("sprint {}", sprint.name()));
+    can(&sprint, Plan::Sprint);
+    facts.extend(sprint.map(|words| (words, quiet)));
+    facts.extend(rules::estimated(tracker, issue).map(|words| (words, quiet)));
+    facts.extend(issue.due.as_ref().map(|due| (format!("due {due}"), quiet)));
+    let labels = clean(&tracker.label_names(&issue.labels).into_iter().collect::<Vec<_>>().join(", "));
+    can(&Some(labels.clone()), Plan::Labels);
+    facts.push((labels, theme.place()));
+    facts.retain(|(words, _)| !words.is_empty());
+    let mut spans = Vec::new();
+    for (index, (words, style)) in facts.into_iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::styled(" · ", quiet));
+        }
+        spans.push(Span::styled(words, style));
+    }
+    if !spans.is_empty() {
+        page.lines.extend(wrap(spans, width));
+    }
     let by = |event: Option<&rules::Event>| event.map(|event| format!(" by {}", clean(&event.by))).unwrap_or_default();
     let mut times = vec![format!("created {} ago{}", since(shown.now, issue.created), by(issue.history.first()))];
     if issue.updated > issue.created {
@@ -75,7 +112,7 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     }
     let standing = standing(shown, row);
     if standing != tracker.state_name(&issue.state) {
-        page.say(&standing, Style::new(), width);
+        page.say(&standing, theme.stage(Stage::of_row(tracker, row)), width);
     }
     for (one, other) in detail.delivered().filter_map(|other| Some((evidence?.elsewhere.get(&other.number)?, other))) {
         page.say(&format!("{} is {}, but {}", tracker.name(other.number), tracker.state_name(&other.state), clean(one)), theme.alarm(), width);
@@ -230,7 +267,8 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
         } else {
             state.to_owned()
         };
-        page.link(&format!("{}{}  {}", "  ".repeat(one.depth), tracker.name(one.number), clean(&other.title)), &parts, index, link, theme, width);
+        let (stage, text) = (Stage::of(tracker, other), format!("{}  {}", tracker.name(one.number), clean(&other.title)));
+        page.link((one.depth, stage, &text), (&parts, theme.stage(stage)), index, link, theme, width);
     }
     for comment in said.into_iter().rev() {
         say(&mut page, &format!("C{} ", comment.id), &comment);
@@ -239,7 +277,7 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
 }
 
 pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<usize>, width: usize) -> Page {
-    let mut page = Page::default();
+    let mut page = Page { title: vec![Span::styled("Milestone", theme.place())], ..Page::default() };
     page.say(&format!("{}  {}", progress.milestone.name(), progress.milestone.title), theme.title(), width);
     let due = super::draw::due(shown, progress).map(|due| format!(" · {due}")).unwrap_or_default();
     page.say(&format!("{} of {} done{due}", progress.done, progress.all), theme.quiet(), width);
@@ -253,7 +291,8 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
             page.heading(&row.step.map_or("Wait for each other".into(), |step| format!("Step {step}")), theme);
             before = Some(row.step);
         }
-        page.link(&format!("{}  {}", shown.tracker.name(row.issue.number), clean(&row.issue.title)), &standing(shown, row), index, link, theme, width);
+        let (stage, text) = (Stage::of_row(&shown.tracker, row), format!("{}  {}", shown.tracker.name(row.issue.number), clean(&row.issue.title)));
+        page.link((0, stage, &text), (&standing(shown, row), theme.stage(stage)), index, link, theme, width);
     }
     page
 }
@@ -378,6 +417,41 @@ pub fn two(left: &str, right: &str, width: usize) -> String {
     let left = fit(left, if taken == 0 { width } else { width.saturating_sub(taken + 2) });
     let gap = width.saturating_sub(Span::raw(left.as_str()).width() + taken);
     format!("{left}{}{right}", " ".repeat(gap))
+}
+
+/// The same with words in several styles.
+pub fn ends(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
+    let wide = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>();
+    let right = cut(right, width / 2);
+    let taken = wide(&right);
+    let mut line = cut(left, if taken == 0 { width } else { width.saturating_sub(taken + 2) });
+    line.push(Span::raw(" ".repeat(width.saturating_sub(wide(&line) + taken))));
+    line.extend(right);
+    line
+}
+
+/// Like `fit`, for words in several styles.
+pub fn cut(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
+    if spans.iter().map(Span::width).sum::<usize>() <= width {
+        return spans;
+    }
+    let (mut out, mut room) = (Vec::new(), width);
+    for span in spans {
+        if span.width() < room {
+            room -= span.width();
+            out.push(span);
+            continue;
+        }
+        // Something is missing even if this one just fits.
+        out.push(Span::styled(fit(&format!("{}  ", span.content), room), span.style));
+        break;
+    }
+    out
+}
+
+/// What is chosen is reversed as a whole. Colors in it would be hard to read.
+pub fn plain(line: &Line, style: Style) -> Line<'static> {
+    Line::styled(line.spans.iter().map(|span| span.content.as_ref()).collect::<String>(), style)
 }
 
 /// The first line begins with `sign`, the others below its text.

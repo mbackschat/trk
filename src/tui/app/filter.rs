@@ -22,7 +22,7 @@ pub enum Field {
 }
 
 impl Field {
-    const ALL: [Self; 7] = [Self::State, Self::Label, Self::Priority, Self::Milestone, Self::Assignee, Self::Sprint, Self::Sort];
+    pub const ALL: [Self; 7] = [Self::State, Self::Label, Self::Priority, Self::Milestone, Self::Assignee, Self::Sprint, Self::Sort];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -99,6 +99,12 @@ impl Field {
             }
             Self::Sort => None,
         }
+    }
+
+    /// What a search says about it, as the bar shows it. None if this project has nothing to choose there.
+    pub fn now(self, shown: &Shown, filter: &str) -> Option<String> {
+        let values = complete::values(filter, self.options());
+        (!values.is_empty() || !self.known(shown).is_empty()).then(|| values.iter().map(|value| self.words(shown, value)).collect::<Vec<_>>().join(", "))
     }
 
     /// A value in the menu, with how many it would show.

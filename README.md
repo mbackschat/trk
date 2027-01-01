@@ -73,10 +73,10 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 ## The TUI: decide on one screen
 
 <p align="center">
-  <a href="docs/guides/screen.md"><img src="docs/media/screen.svg" alt="trk tui with the view For you. On the left four issues wait: a question of an agent, two reviews and a new report to sort. On the right is the chosen review with the summary of the agent, two confirmed points and the two issues that can start once it is accepted." width="100%"></a>
+  <a href="docs/guides/screen.md"><img src="docs/media/screen.svg" alt="trk tui with the tab For you. A line at the top says how the project stands. On the left four issues wait: a question of an agent, two reviews and a new report to sort, and below them stands what is being worked on and what was closed lately. On the right is the chosen review with the summary of the agent, two confirmed points and the two issues that can start once it is accepted." width="100%"></a>
 </p>
 
-`trk tui` is made for the person who gives work to agents. It opens on what waits for you, with the evidence beside each issue. Accepting is one key, an answer one sentence, and the next issue is chosen by itself.
+`trk tui` is made for the person who gives work to agents. It opens with how the project stands and what waits for you, with the evidence beside each issue. Accepting is one key, an answer one sentence, and the next issue is chosen by itself. Use the keyboard, the mouse or both.
 
 | Tab | It answers |
 | --- | --- |
@@ -85,11 +85,11 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 | **Work** | What is open, how urgent and how far is it, why is something not ready, and what was done this week? |
 | **Milestones** | How far is the release, and what holds it up? Plan, order and close milestones, and see one alone in every tab. |
 | **Order** | What do agents take next? Move an issue up or down. |
-| **Board** | The work in columns, as many as your window has room for. Move cards with Shift and an arrow. |
+| **Board** | The work in columns, as many as your window has room for. Drag a card, or move it with Shift and an arrow. |
 | **Sprint** | What is planned for which sprint? Only if the project has sprints. |
 
 <p align="center">
-  <a href="docs/guides/screen.md#plan"><img src="docs/media/board.svg" alt="trk tui with the tab Board and an active filter. Only issues of high priority are shown, in the columns Todo, In Progress, Needs Attention and Review, each with what it waits for. The numbers of all tabs say how many fit, and a highlighted line at the bottom says priority high, 4 of 8, Esc shows all." width="100%"></a>
+  <a href="docs/guides/screen.md#plan"><img src="docs/media/board.svg" alt="trk tui with the tab Board. The issues stand in the columns Triage, Todo, In Progress and Needs Attention, and a line names those beside them. Over the dim board a list is open below the field Priority, in which high is ticked. Beside each value stands how many issues have it." width="100%"></a>
 </p>
 
 
@@ -98,7 +98,9 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 - **Safe.** If somebody has changed the issue meanwhile, your decision is not stored over it, and you see why.
 - **Find it again.** `/` searches for words while you type, and `f` chooses by state, label, priority, milestone or person, and what comes first. Both narrow every tab at once, the tabs say where something fits, and a highlighted line reminds you until `Esc`.
 - **Write without leaving.** `n` takes an idea in one line, or with all its details in the same form. `e` corrects a title or a description, and `Q` asks a question for whoever works on it next.
-- **Any terminal.** It is used with the keyboard and names its commands at the bottom. It works without colors, over SSH and in a narrow window.
+- **See it without reading.** A sign and a color say how far each issue is, and both mean the same in every tab. A question opens in a box over the screen, and the issue it is about stays readable.
+- **Click what you see.** Tabs, rows, filters, choices and the facts of an issue, and the wheel scrolls lists and texts. `M` gives the mouse back to the terminal for selecting text.
+- **Any terminal.** It names its keys at the bottom, takes the colors of your own theme, and works without colors, over SSH and in a narrow window.
 
 [Practice it in ten minutes](docs/guides/screen.md#practice) with a small tracker of its own, also offline with `trk guide screen`.
 

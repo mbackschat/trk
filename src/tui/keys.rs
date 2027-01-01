@@ -113,6 +113,8 @@ pub enum Act {
     Ask,
     Refresh,
     Help,
+    /// The mouse for this screen or for the terminal.
+    Mouse,
     Suspend,
     Quit,
     /// At once, whatever has not been sent.
@@ -150,7 +152,7 @@ const ALL: &[Place] = &[
 ];
 const PAGES: &[Place] = &[Place::List, Place::Board, Place::Issue];
 const LISTS: &[Place] = &[Place::List, Place::Board];
-const DIALOGS: &[Place] = &[Place::Write, Place::Search, Place::New, Place::NewChoice, Place::Points, Place::Choose, Place::Check, Place::Sure, Place::Note];
+const DIALOGS: &[Place] = &[Place::Write, Place::Search, Place::New, Place::NewChoice, Place::Points, Place::Choose, Place::Check, Place::Note];
 /// Every place with its title in the help.
 pub const PLACES: [(Place, &str); 13] = [
     (Place::List, "In a list"),
@@ -210,7 +212,7 @@ pub const KEYS: &[Binding] = &[
         (KeyCode::Char('J'), NONE),
         (KeyCode::Down, KeyModifiers::ALT)
     ),
-    key!(PAGES, Act::Copy, "y", "copy the command for an agent", false, (KeyCode::Char('y'), NONE)),
+    key!(PAGES, Act::Copy, "y", "copy the command for an agent, its number or a link", false, (KeyCode::Char('y'), NONE)),
     key!(PAGES, Act::Document, "d", "propose its last answer as a decision", false, (KeyCode::Char('d'), NONE)),
     key!(PAGES, Act::Release, "x", "end the claim of somebody", false, (KeyCode::Char('x'), NONE)),
     key!(PAGES, Act::TakeBack, "u", "take back", true, (KeyCode::Char('u'), NONE)),
@@ -235,9 +237,10 @@ pub const KEYS: &[Binding] = &[
     key!(&[Place::Points], Act::Confirm, "Space", "I have checked it", true, (KeyCode::Char(' '), NONE)),
     key!(&[Place::Points], Act::Enter, "Enter", "accept", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Choose], Act::Enter, "Enter", "choose, letters search", true, (KeyCode::Enter, NONE)),
-    key!(&[Place::Check], Act::Confirm, "Space", "yes or no, letters search", true, (KeyCode::Char(' '), NONE)),
+    key!(&[Place::Check], Act::Confirm, "Space", "tick, letters search", true, (KeyCode::Char(' '), NONE)),
     key!(&[Place::Check], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
-    key!(&[Place::Sure], Act::Enter, "Enter", "yes", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::Sure], Act::Enter, "Enter y", "yes", true, (KeyCode::Enter, NONE), (KeyCode::Char('y'), NONE)),
+    key!(&[Place::Sure], Act::Close, "Esc n", "no", true, (KeyCode::Esc, NONE), (KeyCode::Char('n'), NONE), (KeyCode::Char('c'), CONTROL)),
     key!(&[Place::Choose, Place::Check], Act::Down, "↓ Tab", "next", false, (KeyCode::Down, NONE), (KeyCode::Tab, NONE)),
     key!(
         &[Place::Choose, Place::Check],
@@ -291,7 +294,7 @@ pub const KEYS: &[Binding] = &[
         (KeyCode::Char('<'), KeyModifiers::SHIFT)
     ),
     key!(&[Place::Issue], Act::Back, "Esc", "back", true, (KeyCode::Esc, NONE), (KeyCode::Left, NONE), (KeyCode::Backspace, NONE)),
-    key!(&[Place::Help], Act::Back, "Esc", "close this", true, (KeyCode::Esc, NONE), (KeyCode::Char('?'), NONE), (KeyCode::Char('q'), NONE)),
+    key!(&[Place::Help], Act::Back, "Esc", "close", true, (KeyCode::Esc, NONE), (KeyCode::Char('?'), NONE), (KeyCode::Char('q'), NONE)),
     key!(&[Place::Issue], Act::NextLink, "Tab", "next link", true, (KeyCode::Tab, NONE)),
     key!(
         &[Place::Issue],
@@ -307,8 +310,8 @@ pub const KEYS: &[Binding] = &[
     key!(LISTS, Act::Up, "↑ k", "previous", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
     key!(&[Place::Issue, Place::Help], Act::Down, "↓ j", "scroll down", false, (KeyCode::Down, NONE), (KeyCode::Char('j'), NONE)),
     key!(&[Place::Issue, Place::Help], Act::Up, "↑ k", "scroll up", false, (KeyCode::Up, NONE), (KeyCode::Char('k'), NONE)),
-    key!(EVERYWHERE, Act::PageDown, "PgDn", "a page down", false, (KeyCode::PageDown, NONE)),
-    key!(EVERYWHERE, Act::PageUp, "PgUp", "a page up", false, (KeyCode::PageUp, NONE)),
+    key!(EVERYWHERE, Act::PageDown, "PgDn Ctrl-D", "a page down", false, (KeyCode::PageDown, NONE), (KeyCode::Char('d'), CONTROL)),
+    key!(EVERYWHERE, Act::PageUp, "PgUp Ctrl-U", "a page up", false, (KeyCode::PageUp, NONE), (KeyCode::Char('u'), CONTROL)),
     key!(EVERYWHERE, Act::First, "Home", "to the beginning", false, (KeyCode::Home, NONE)),
     key!(EVERYWHERE, Act::Last, "End", "to the end", false, (KeyCode::End, NONE)),
     // Not on an opened page, where Tab goes through the issues that are named, as through the links of a website.
@@ -322,12 +325,13 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::View(View::Board), "6", "the work in columns", false, (KeyCode::Char('6'), NONE)),
     key!(PAGES, Act::View(View::Sprint), "7", "the sprints, if there are any", false, (KeyCode::Char('7'), NONE)),
     // Not in the footer, because the line above it names it.
-    key!(LISTS, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
-    key!(LISTS, Act::Fields, "f", "choose what to show", false, (KeyCode::Char('f'), NONE)),
+    key!(PAGES, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
+    key!(PAGES, Act::Fields, "f", "choose what to show", false, (KeyCode::Char('f'), NONE)),
     key!(PAGES, Act::Only, "v", "view only its milestone", true, (KeyCode::Char('v'), NONE)),
     key!(PAGES, Act::Edit, "e", "edit its text", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),
     key!(PAGES, Act::Refresh, "R", "refresh", true, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
+    key!(PAGES, Act::Mouse, "M", "the mouse selects text, or works here again", false, (KeyCode::Char('M'), KeyModifiers::SHIFT), (KeyCode::Char('M'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
     key!(ALL, Act::Suspend, "Ctrl-Z", "pause, fg brings it back", false, (KeyCode::Char('z'), CONTROL)),
     key!(EVERYWHERE, Act::Leave, "Ctrl-C", "quit at once, what is not sent stays here", false, (KeyCode::Char('c'), CONTROL)),
@@ -347,6 +351,11 @@ impl Act {
 /// What this key does here.
 pub fn act(place: Place, key: KeyEvent) -> Option<Act> {
     KEYS.iter().find(|binding| binding.at.contains(&place) && binding.keys.contains(&(key.code, key.modifiers))).map(|binding| binding.act)
+}
+
+/// The key for this, as if it was pressed in this place.
+pub fn event(place: Place, act: Act) -> Option<KeyEvent> {
+    KEYS.iter().find(|binding| binding.act == act && binding.at.contains(&place)).and_then(|binding| binding.events().next())
 }
 
 /// How the key for this is written, so that a message cannot name another one.

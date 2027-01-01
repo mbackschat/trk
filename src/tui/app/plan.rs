@@ -59,11 +59,15 @@ impl App {
     }
 
     pub(super) fn mark(&mut self) -> Vec<Effect> {
-        let Some(Item::Issue(number)) = self.subject() else { return Vec::new() };
+        if self.mark_here() { self.go(1) } else { Vec::new() }
+    }
+
+    pub(super) fn mark_here(&mut self) -> bool {
+        let Some(Item::Issue(number)) = self.subject() else { return false };
         if !self.selected.remove(&number) {
             self.selected.insert(number);
         }
-        self.go(1)
+        true
     }
 
     /// The meant issues, if none of them has a decision on its way.
@@ -193,6 +197,13 @@ impl App {
                         return self.next_question(issues, What::Unfinished(key.clone()));
                     }
                     Means::Closed(_) | Means::Archived => return self.end_milestone(&means.clone()),
+                    Means::Copy(text) => {
+                        let text = text.clone();
+                        self.message = Some(format!("copied: {text}"));
+                        self.selected.clear();
+                        self.dialog = None;
+                        return vec![Effect::Copy(text)];
+                    }
                     Means::Field(field) => return self.values(*field),
                     Means::Value(field, value) => return self.show_only(*field, value.as_slice()),
                     Means::Later => return self.next_question(issues, What::Later),
@@ -341,11 +352,21 @@ impl App {
         if rows.is_empty() {
             return Vec::new();
         }
-        let numbers = rows.iter().map(|row| row.issue.number.to_string()).collect::<Vec<_>>().join(" ");
+        let Some(shown) = &self.shown else { return Vec::new() };
+        let all = |one: fn(&crate::rules::Tracker, &Issue) -> String, between: &str| {
+            rows.iter().map(|row| one(&shown.tracker, &row.issue)).collect::<Vec<_>>().join(between)
+        };
+        let numbers = all(|_, issue| issue.number.to_string(), " ");
         let command = if rows.iter().all(|row| row.may(Action::Claim)) { format!("trk next {numbers}") } else { format!("trk show {numbers}") };
-        self.message = Some(format!("copied: {command}"));
-        self.selected.clear();
-        vec![Effect::Copy(command)]
+        let names = all(|tracker, issue| tracker.name(issue.number), " ");
+        let titles = all(|tracker, issue| format!("{} {}", tracker.name(issue.number), crate::tui::page::clean(&issue.title)), "; ");
+        // A link comes from others, and a line end in it would run whatever follows in the shell it is pasted into.
+        let links = rows.iter().flat_map(|row| &row.issue.links).map(|link| crate::tui::page::clean(&link.url).split_whitespace().collect::<String>());
+        let choices = [command, names, titles].into_iter().chain(links).map(|text| decide::Choice { words: text.clone(), means: Means::Copy(text) });
+        let dialog = Dialog::choose(Pick::Copy, choices.collect());
+        self.asked_about = rows.into_iter().map(|row| row.issue).collect();
+        self.dialog = Some(dialog);
+        Vec::new()
     }
 
     pub(super) fn document(&mut self) -> Vec<Effect> {

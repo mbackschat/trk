@@ -2,7 +2,9 @@
 
 mod finding;
 mod keys;
+mod look;
 mod milestones;
+mod mouse;
 mod planning;
 mod rows;
 mod stored;
@@ -148,8 +150,9 @@ pub(super) mod terminal {
             }
         }
 
+        /// Anywhere, or in the box over the rest, whose lines are wrapped.
         pub fn shows(&self, what: &str) -> String {
-            self.until(what, |text| text.contains(what))
+            self.until(what, |text| text.contains(what) || super::in_box(text).contains(what))
         }
 
         pub fn press(&mut self, keys: &str) {
@@ -309,7 +312,7 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
             .collect(),
         drafts: BTreeMap::new(),
         filter: String::new(),
-        options: BTreeMap::new(),
+        options: BTreeMap::from([("--state".to_owned(), Some(desk.tracker.states.iter().map(|state| state.name.clone()).collect()))]),
     };
     trk::tui::Message::Loaded(Ok(Box::new(shown)))
 }
@@ -365,7 +368,12 @@ impl Board {
     /// Presses the keys and keeps what they decide.
     fn press(&mut self, keys: &str) -> Vec<trk::tui::Effect> {
         let effects = deciding::press(&mut self.app, keys);
-        for effect in &effects {
+        self.keep(&effects);
+        effects
+    }
+
+    fn keep(&mut self, effects: &[trk::tui::Effect]) {
+        for effect in effects {
             if let trk::tui::Effect::Decide { instead_of, decided, .. } = effect {
                 self.kept.retain(|one| !instead_of.contains(&one.number) || one.standing == Standing::Sent);
                 for decision in decided {
@@ -376,7 +384,12 @@ impl Board {
                 self.app.update(trk::tui::Message::Collected(Ok(self.kept.clone())));
             }
         }
-        effects
+    }
+
+    /// The page of an issue arrives.
+    fn read(&mut self, number: u64) {
+        let page = desk(&self.world, |desk, _| desk.issue(number).unwrap().map(Box::new));
+        self.app.update(trk::tui::Message::Issue(number, Ok(page)));
     }
 
     fn choose(&mut self, number: u64) {
@@ -393,6 +406,36 @@ impl Board {
 fn is_open(text: &str) -> bool {
     let tabs = text.lines().next().unwrap_or_default();
     tabs.contains("[1 ") && !tabs.contains('…') && text.contains("Search: press /")
+}
+
+/// Whether this issue has the highlight. Between that and its number stands how far it is.
+fn chosen(text: &str, issue: &str) -> bool {
+    text.lines().any(|line| {
+        let row = left(line).strip_prefix('>').map(str::trim_start);
+        row.is_some_and(|row| row.starts_with(issue) || row.split_once(' ').is_some_and(|(sign, rest)| sign.chars().count() == 1 && rest.starts_with(issue)))
+    })
+}
+
+/// The part of a line that belongs to the list.
+fn left(line: &str) -> &str {
+    let inside = line.strip_prefix(['│', '┃']);
+    inside.unwrap_or(line).split(['│', '┃', '╮', '┓', '╯', '┛']).next().unwrap_or_default()
+}
+
+/// What stands in the box over the rest, as one line, or nothing if there is none.
+fn in_box(text: &str) -> String {
+    let lines: Vec<Vec<char>> = text.lines().map(|line| line.chars().collect()).collect();
+    // Only a box says how it is closed.
+    let upper = lines.iter().enumerate().find_map(|(at, line)| {
+        let close = line.windows(5).position(|part| part == [' ', 'E', 's', 'c', ' '])?;
+        let from = line[..close].iter().rposition(|c| "╭┏".contains(*c))?;
+        let to = close + line[close..].iter().position(|c| "╮┓".contains(*c))?;
+        Some((at, from, to))
+    });
+    let Some((at, from, to)) = upper else { return String::new() };
+    let inside = lines[at + 1..].iter().take_while(|line| line.get(from).is_some_and(|c| "│┃".contains(*c)));
+    let words: String = inside.map(|line| line[from + 1..to.min(line.len())].iter().collect::<String>() + " ").collect();
+    words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn opened(desk: &crate::cli::Desk, size: (u16, u16)) -> terminal::Terminal {

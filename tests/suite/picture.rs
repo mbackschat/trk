@@ -15,10 +15,9 @@ use std::{fmt::Write, fs, path::Path};
 use trk::{
     rules::Time,
     tui::{App, Message, Theme, draw},
-    work::Split,
 };
 
-const SIZE: (u16, u16) = (116, 23);
+const SIZE: (u16, u16) = (122, 31);
 /// Width and height of a character, and where the first one stands.
 const CELL: (f32, f32) = (8.4, 19.0);
 const EDGE: (f32, f32) = (14.0, 40.0);
@@ -39,7 +38,8 @@ fn picture_of_the_screen() {
         &["Keep the cart after a login"],
         &["Search orders by customer"],
     ];
-    anna.ok(&["milestone", "Refunds abroad"]);
+    let done = ["Read the refunds of a shop", "Keep the rate of the day", "List refunds by order"];
+    anna.ok(&["milestone", "Refunds abroad", "--due", "2099-02-26"]);
     for issue in issues {
         anna.ok(&[&["new", "--state", "todo", "--milestone", "M1"][..], issue].concat());
     }
@@ -52,6 +52,11 @@ fn picture_of_the_screen() {
     claude.ok(&["finish", "3", "One row for each refund, with headers", "--met", "1,2"]);
     claude.ok(&["next", "6"]);
     claude.ok(&["new", "Crash on an empty cart"]);
+    for title in done {
+        anna.ok(&["new", title, "--state", "done", "--milestone", "M1"]);
+    }
+    claude.ok(&["next", "7"]);
+    anna.ok(&["label", "Checkout"]);
     // Nobody hands over everything in the same second.
     let minutes = |number: u64| match number {
         1 => 14,
@@ -67,6 +72,14 @@ fn picture_of_the_screen() {
             let mut app = App::of("here".into());
             app.update(Message::Fetched(Ok(String::new())));
             let Message::Loaded(Ok(mut shown)) = loaded(desk, now, Vec::new()) else { unreachable!() };
+            let complete = |shown: &mut trk::tui::Shown| {
+                shown.work = desk.issues(trk::rules::Issue::is_open, trk::work::Split::State).unwrap();
+                shown.work.sections.push(desk.closed(Time(0)).unwrap());
+                for option in ["--state", "--priority", "--label", "--milestone", "--assignee", "--sort"] {
+                    shown.options.insert(option.into(), Some(["urgent", "high", "medium", "low", "none"].map(String::from).into()));
+                }
+            };
+            complete(&mut shown);
             // Since when each one waits is read from the copy, which still has the present times.
             for row in shown.decisions.sections.iter_mut().flat_map(|section| &mut section.rows) {
                 let age = minutes(row.issue.number) * 60;
@@ -78,15 +91,12 @@ fn picture_of_the_screen() {
             let mut terminal = Terminal::new(TestBackend::new(SIZE.0, SIZE.1)).unwrap();
             terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
             keep("screen.svg", terminal.backend().buffer(), "PAY-2");
-            // The board while a filter is active.
+            // The board while somebody chooses what it shows.
             super::screen::deciding::press(&mut app, "6");
-            super::screen::deciding::press(&mut app, "/--priority high\n");
-            let Message::Loaded(Ok(mut shown)) = loaded(desk, now, Vec::new()) else { unreachable!() };
-            shown.filter = "--priority high".into();
-            shown.fits = desk.issues(|issue| issue.is_open() && issue.priority == 2, Split::State).unwrap();
-            app.update(Message::Loaded(Ok(shown)));
+            super::screen::deciding::press(&mut app, "fprio\n↓ ");
+            let mut terminal = Terminal::new(TestBackend::new(SIZE.0, 24)).unwrap();
             terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
-            keep("board.svg", terminal.backend().buffer(), "Esc shows all");
+            keep("board.svg", terminal.backend().buffer(), "✔ high");
         },
     );
 }
@@ -139,20 +149,41 @@ struct Look {
     ink: &'static str,
     bold: bool,
     reversed: bool,
-    line: bool,
+    /// Lines are of one look only if they have the same direction.
+    line: Option<bool>,
 }
+
+const LINES: &str = "─━│┃╭╮╰╯";
 
 fn look(cell: &Cell) -> Look {
     let (dim, reversed) = (cell.modifier.contains(Modifier::DIM), cell.modifier.contains(Modifier::REVERSED));
     let ink = match cell.fg {
-        _ if reversed => PAPER,
+        Color::Cyan if reversed => {
+            if dim {
+                "#2f7f86"
+            } else {
+                "#56d4dd"
+            }
+        }
+        _ if reversed && dim => "#7d8590",
+        _ if reversed => "#e6edf3",
+        Color::Cyan if dim => "#2f7f86",
         Color::Cyan => "#56d4dd",
+        Color::Red if dim => "#9c5550",
         Color::Red => "#ff7b72",
+        Color::Green if dim => "#3a8546",
         Color::Green => "#56d364",
-        _ if dim => "#8b949e",
+        Color::Yellow if dim => "#8a6f25",
+        Color::Yellow => "#e3b341",
+        Color::LightBlue if dim => "#4a739b",
+        Color::LightBlue => "#79c0ff",
+        Color::Magenta if dim => "#8264a5",
+        Color::Magenta => "#d2a8ff",
+        _ if dim => "#7d8590",
         _ => "#e6edf3",
     };
-    Look { ink, bold: cell.modifier.contains(Modifier::BOLD), reversed, line: matches!(cell.symbol(), "─" | "│" | "┃") }
+    let line = LINES.contains(cell.symbol()).then(|| matches!(cell.symbol(), "─" | "━"));
+    Look { ink, bold: cell.modifier.contains(Modifier::BOLD), reversed, line }
 }
 
 /// Characters of one look. Lines are drawn, because the fonts of a browser leave gaps between them.
@@ -161,16 +192,29 @@ fn run(out: &mut String, screen: &Buffer, row: u16, columns: std::ops::Range<u16
     let (top, end) = (EDGE.1 + f32::from(row) * CELL.1, columns.end);
     if look.reversed {
         let wide = f32::from(end - columns.start) * CELL.0;
-        writeln!(out, "<rect x=\"{:.1}\" y=\"{top:.1}\" width=\"{wide:.1}\" height=\"{}\" fill=\"#79c0ff\"/>", left(columns.start), CELL.1).unwrap();
+        writeln!(out, "<rect x=\"{:.1}\" y=\"{top:.1}\" width=\"{wide:.1}\" height=\"{}\" fill=\"{}\"/>", left(columns.start), CELL.1, look.ink).unwrap();
     }
     let symbol = |column: u16| screen[(column, row)].symbol();
-    if look.line {
-        let path = if symbol(columns.start) == "─" {
-            format!("M{:.1} {:.1}H{:.1}", left(columns.start), top + CELL.1 / 2.0, left(end))
+    if let Some(along) = look.line {
+        // A frame is there to be seen past, unless it has the keys.
+        let ink = if look.ink == "#56d4dd" { look.ink } else { "#3d444d" };
+        let (middle, bottom) = (top + CELL.1 / 2.0, top + CELL.1);
+        let path: String = if along {
+            format!("M{:.1} {middle:.1}H{:.1}", left(columns.start), left(end))
         } else {
-            format!("M{:.1} {top:.1}V{:.1}", left(columns.start) + CELL.0 / 2.0, top + CELL.1)
+            let of = |column: u16| {
+                let (from, half, to) = (left(column), left(column) + CELL.0 / 2.0, left(column + 1));
+                match symbol(column) {
+                    "╭" => format!("M{half:.1} {bottom:.1}Q{half:.1} {middle:.1} {to:.1} {middle:.1}"),
+                    "╮" => format!("M{from:.1} {middle:.1}Q{half:.1} {middle:.1} {half:.1} {bottom:.1}"),
+                    "╰" => format!("M{half:.1} {top:.1}Q{half:.1} {middle:.1} {to:.1} {middle:.1}"),
+                    "╯" => format!("M{from:.1} {middle:.1}Q{half:.1} {middle:.1} {half:.1} {top:.1}"),
+                    _ => format!("M{half:.1} {top:.1}V{bottom:.1}"),
+                }
+            };
+            columns.map(of).collect()
         };
-        writeln!(out, "<path d=\"{path}\" stroke=\"#30363d\"/>").unwrap();
+        writeln!(out, "<path d=\"{path}\" stroke=\"{ink}\" fill=\"none\"/>").unwrap();
         return;
     }
     // Words that stand together are one text of a fixed length, so that columns stay columns in every font.
@@ -193,7 +237,7 @@ fn run(out: &mut String, screen: &Buffer, row: u16, columns: std::ops::Range<u16
             "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"{}\"{bold} textLength=\"{length:.1}\" lengthAdjust=\"spacingAndGlyphs\">{words}</text>",
             left(from),
             top + 14.0,
-            look.ink
+            if look.reversed { PAPER } else { look.ink }
         )
         .unwrap();
         from = to;

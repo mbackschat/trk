@@ -21,7 +21,7 @@ fn ui_10_several_selected_issues_are_planned_in_one_push_and_a_loop_is_refused_a
     screen.press("3H");
     screen.shows("held until S");
     screen.press("  ");
-    screen.until("two of them", |text| text.contains("2 selected") && text.contains(" *PAY-1  Table") && text.contains(" *PAY-2  Show it"));
+    screen.until("two of them", |text| text.contains("2 selected") && text.contains(" *○ PAY-1  Table") && text.contains(" *○ PAY-2  Show it"));
     screen.press("phigh\r");
     screen.until("the priority", |text| text.matches("→ priority high").count() == 2);
     // One label for both, and the other one is taken from the only issue that has it.
@@ -222,14 +222,14 @@ fn ui_24_the_issues_without_a_milestone_stand_with_the_milestones() {
     let mut screen = opened(&anna, (120, 30));
     screen.press("4");
     let list = screen.shows("No milestone");
-    let list: String = list.lines().map(|line| line.split('│').next().unwrap().to_owned() + "\n").collect();
+    let list: String = list.lines().map(|line| left(line).to_owned() + "\n").collect();
     let below = list.split("No milestone").nth(1).unwrap();
     assert!(["PAY-2", "PAY-3", "PAY-4", "3 open"].iter().all(|name| below.contains(name)) && !below.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
     // An entry before it is opened and left again without going anywhere else (TRK-295).
     screen.press("jj\r");
-    screen.shows("┃ PAY-");
+    screen.until("the issue", |text| text.contains("Esc back"));
     screen.press("\u{1b}");
-    screen.until("the same list", |text| text.contains("[4 Milestones 1]") && text.contains("No milestone") && !text.contains("┃"));
+    screen.until("the same list", |text| text.contains("[4 Milestones 1]") && text.contains("No milestone") && !text.contains("Esc back"));
     // They are planned there as everywhere, and then the heading has nothing left to show.
     screen.press("   m");
     screen.shows("Where does ");

@@ -13,17 +13,17 @@ pub(crate) mod page;
 mod row;
 mod worker;
 
-pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Part, Shown, Undoable};
+pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Part, Shown, Spot, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, values, with};
 use crossterm::{
     cursor,
-    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    event::{self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind, MouseEventKind},
     execute,
     terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 pub use decide::{Dialog, Order, What};
-pub use draw::{Theme, draw};
+pub use draw::{Stage, Theme, draw, pie};
 pub use keys::{Act, KEYS, PLACES, Place, Plan, View, act, at, sign};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use signal_hook::{
@@ -45,12 +45,13 @@ pub use worker::{Ask, Call, Delivery, Evidence, Source, work};
 /// How long a signal or an answer can wait for its effect. A key ends the pause at once.
 const PAUSE: Duration = Duration::from_millis(100);
 
-struct Screen(Terminal<CrosstermBackend<Stdout>>);
+/// With whether it is told about the mouse.
+struct Screen(Terminal<CrosstermBackend<Stdout>>, bool);
 
 impl Screen {
-    fn open() -> io::Result<Self> {
-        enter()?;
-        Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?))
+    fn open(mouse: bool) -> io::Result<Self> {
+        enter(mouse)?;
+        Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?, mouse))
     }
 
     /// The terminal as it was, for as long as something else needs it.
@@ -58,7 +59,7 @@ impl Screen {
         leave();
         let result = there();
         // A new one draws everything again. Its own way to do that asks the terminal for the place of the cursor, and not each one answers.
-        enter()?;
+        enter(self.1)?;
         self.0 = Terminal::new(CrosstermBackend::new(stdout()))?;
         Ok(result)
     }
@@ -70,20 +71,21 @@ impl Drop for Screen {
     }
 }
 
-fn enter() -> io::Result<()> {
+fn enter(mouse: bool) -> io::Result<()> {
     enable_raw_mode()?;
-    execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All), EnableBracketedPaste, cursor::Hide)
+    execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All), EnableBracketedPaste, cursor::Hide)?;
+    if mouse { execute!(stdout(), EnableMouseCapture) } else { Ok(()) }
 }
 
 /// Whatever fails here, the rest is still worth trying.
 fn leave() {
-    let _ = execute!(stdout(), DisableBracketedPaste, LeaveAlternateScreen, cursor::Show);
+    let _ = execute!(stdout(), DisableMouseCapture, DisableBracketedPaste, LeaveAlternateScreen, cursor::Show);
     let _ = disable_raw_mode();
     let _ = stdout().flush();
 }
 
 /// Returns when the person quits, with what is not certain to be stored. `source` is made in the thread that uses it.
-pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme, silent: bool) -> Result<Left, String> {
+pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme, silent: bool, mouse: bool) -> Result<Left, String> {
     if !io::stdin().is_terminal() || !stdout().is_terminal() {
         return Err("trk tui needs a terminal. For a pipe or a script use trk mine, trk ls or trk status".into());
     }
@@ -122,7 +124,7 @@ pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme,
         // A long history must delay neither the list nor the network, so nothing waits for this one.
         thread::spawn(move || evidence.send(Message::Commits(S::commits())));
     });
-    let mut screen = Screen::open().map_err(failed)?;
+    let mut screen = Screen::open(mouse).map_err(failed)?;
     let result = turn(&mut screen, (theme, silent), &Threads { ask, told, call, answers, commits, found }, &ended, &paused);
     drop(screen);
     // Nothing that is still being read matters any more, and no process stays behind.
@@ -134,17 +136,36 @@ pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme,
     result
 }
 
-/// Into the clipboard of the person. A terminal that does not know the sequence ignores it, and the one of macOS is such a terminal. It only takes
-/// numbers and names of commands, so nothing in it can steer anything.
+/// The programs that reach the clipboard of the person here, the best one first. Over SSH none does, because the clipboard is elsewhere.
+pub fn clipboards(system: &str, is_set: impl Fn(&str) -> bool) -> Vec<&'static [&'static str]> {
+    let mut all: Vec<&'static [&'static str]> = Vec::new();
+    if is_set("SSH_CONNECTION") {
+        return all;
+    }
+    if system == "macos" {
+        return vec![&["/usr/bin/pbcopy"]];
+    }
+    if is_set("WAYLAND_DISPLAY") {
+        all.push(&["wl-copy"]);
+    }
+    if is_set("DISPLAY") {
+        all.extend([&["xclip", "-selection", "clipboard"][..], &["xsel", "--clipboard", "--input"]]);
+    }
+    all
+}
+
+/// Into the clipboard of the person. Where no program does it, the terminal is asked. One that does not know the sequence ignores it, and the
+/// one of macOS is such a terminal.
 fn copy(text: &str) -> io::Result<()> {
-    if cfg!(target_os = "macos") && std::env::var_os("SSH_CONNECTION").is_none() {
-        let program = std::process::Command::new("/usr/bin/pbcopy").stdin(std::process::Stdio::piped()).spawn();
-        if let Ok(mut program) = program {
-            // Without its input it would wait for ever.
-            let written = program.stdin.take().map(|mut input| input.write_all(text.as_bytes()));
-            if program.wait().is_ok_and(|status| status.success()) && matches!(written, Some(Ok(()))) {
-                return Ok(());
-            }
+    use std::process::{Command, Stdio};
+    for program in clipboards(std::env::consts::OS, |name| std::env::var_os(name).is_some_and(|value| !value.is_empty())) {
+        // On Linux it stays in the background for as long as it owns the clipboard, so it must not keep the terminal.
+        let started = Command::new(program[0]).args(&program[1..]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+        let Ok(mut started) = started else { continue };
+        // Without its input it would wait for ever.
+        let written = started.stdin.take().map(|mut input| input.write_all(text.as_bytes()));
+        if started.wait().is_ok_and(|status| status.success()) && matches!(written, Some(Ok(()))) {
+            return Ok(());
         }
     }
     write!(stdout(), "\x1b]52;c;{}\x07", BASE64_STANDARD.encode(text))?;
@@ -167,6 +188,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
     let send = |question: Ask| threads.ask.send(question).map_err(|_| GONE.to_owned());
     let call = |what: Call| threads.call.send(what).map_err(|_| GONE.to_owned());
     let mut app = App::of(uuid::Uuid::new_v4().to_string());
+    app.without_mouse = !screen.1;
     // What this computer knows is there at once. What others have changed follows.
     send(Ask::Load { anew: true, filter: String::new() })?;
     call(Call::Fetch)?;
@@ -181,6 +203,12 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
             changed = true;
             let message = match event::read().map_err(failed)? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => Some(Message::Key(key)),
+                // Whoever only crosses the window is not at work in it.
+                Event::Mouse(event) if event.kind == MouseEventKind::Moved => {
+                    changed = app.feels(event) || !messages.is_empty();
+                    None
+                }
+                Event::Mouse(event) => app.feels(event).then_some(Message::Mouse(event)),
                 Event::Paste(text) => Some(Message::Paste(text)),
                 _ => None,
             };
@@ -236,6 +264,10 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
                 Effect::Alike(title) => send(Ask::Alike(title))?,
                 Effect::Undoable(numbers) => send(Ask::Undoable(numbers))?,
                 Effect::Run(order) => call(Call::Run(order))?,
+                Effect::Mouse(on) => {
+                    screen.1 = on;
+                    if on { execute!(stdout(), EnableMouseCapture) } else { execute!(stdout(), DisableMouseCapture) }.map_err(failed)?;
+                }
                 Effect::Copy(text) => copy(&text).map_err(failed)?,
                 Effect::Fetch => {
                     pace.fetched(Instant::now());

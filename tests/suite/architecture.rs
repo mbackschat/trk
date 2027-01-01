@@ -11,6 +11,10 @@ fn st_09_nothing_outside_storage_depends_on_a_backend() {
                 }
                 continue;
             }
+            // Finder leaves files of its own in each folder that somebody opens.
+            if entry.extension().is_none_or(|kind| kind != "rs") {
+                continue;
+            }
             let source = fs::read_to_string(&entry).unwrap().to_lowercase();
             // The copy, the pending notes, the private list and the collected decisions on this machine are files of our own, the same for every backend.
             let own_files = ["copy", "pending", "focus", "collected"].iter().any(|name| entry.ends_with(format!("src/tracker/{name}.rs")));
