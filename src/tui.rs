@@ -11,6 +11,7 @@ mod draw;
 mod keys;
 pub(crate) mod page;
 mod row;
+mod table;
 mod worker;
 
 pub use app::{App, Due, Effect, Item, Known, Left, Message, Opened, Over, Pace, Part, Shown, Spot, Undoable};
@@ -20,6 +21,7 @@ use crossterm::{
     cursor,
     event::{self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind, MouseEventKind},
     execute,
+    style::Print,
     terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 pub use decide::{Dialog, Order, What};
@@ -45,13 +47,21 @@ pub use worker::{Ask, Call, Delivery, Evidence, Source, work};
 /// How long a signal or an answer can wait for its effect. A key ends the pause at once.
 const PAUSE: Duration = Duration::from_millis(100);
 
-/// With whether it is told about the mouse.
-struct Screen(Terminal<CrosstermBackend<Stdout>>, bool);
+/// With whether it is told about the mouse, and the title of its window.
+struct Screen(Terminal<CrosstermBackend<Stdout>>, bool, String);
 
 impl Screen {
     fn open(mouse: bool) -> io::Result<Self> {
         enter(mouse)?;
-        Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?, mouse))
+        Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?, mouse, String::new()))
+    }
+
+    fn named(&mut self, title: String) -> io::Result<()> {
+        if self.2 == title {
+            return Ok(());
+        }
+        self.2 = title;
+        execute!(stdout(), Print(titled(&self.2)))
     }
 
     /// The terminal as it was, for as long as something else needs it.
@@ -60,6 +70,7 @@ impl Screen {
         let result = there();
         // A new one draws everything again. Its own way to do that asks the terminal for the place of the cursor, and not each one answers.
         enter(self.1)?;
+        self.2.clear();
         self.0 = Terminal::new(CrosstermBackend::new(stdout()))?;
         Ok(result)
     }
@@ -71,14 +82,22 @@ impl Drop for Screen {
     }
 }
 
+/// The other sign that can end it is the bell, which has a meaning here.
+fn titled(title: &str) -> String {
+    format!("\x1b]0;{title}\x1b\\")
+}
+
 fn enter(mouse: bool) -> io::Result<()> {
     enable_raw_mode()?;
+    // The terminal keeps the title that it has.
+    execute!(stdout(), Print("\x1b[22;0t"))?;
     execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All), EnableBracketedPaste, cursor::Hide)?;
     if mouse { execute!(stdout(), EnableMouseCapture) } else { Ok(()) }
 }
 
-/// Whatever fails here, the rest is still worth trying.
+/// Whatever fails here, the rest is still worth trying. A terminal that cannot keep a title is left with an empty one and shows its own.
 fn leave() {
+    let _ = execute!(stdout(), Print(titled("")), Print("\x1b[23;0t"));
     let _ = execute!(stdout(), DisableMouseCapture, DisableBracketedPaste, LeaveAlternateScreen, cursor::Show);
     let _ = disable_raw_mode();
     let _ = stdout().flush();
@@ -197,6 +216,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
     while !ended.load(Relaxed) {
         if changed {
             screen.0.draw(|frame| draw(frame, &mut app, theme)).map_err(failed)?;
+            screen.named(app.shown.as_ref().map_or("trk".into(), |shown| shown.window())).map_err(failed)?;
         }
         changed = !messages.is_empty();
         if event::poll(if changed { Duration::ZERO } else { PAUSE }).map_err(failed)? {

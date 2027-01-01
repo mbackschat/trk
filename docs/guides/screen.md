@@ -55,7 +55,7 @@ To remove it, run the command that `trk init` has printed as its last line.
 | Select several issues | `Ctrl`-click, or `Alt`-click if your terminal opens its own menu |
 | Select text | Hold `Shift` and drag, in Terminal of macOS `Fn`, in iTerm `Option`. Or press `M`, and the mouse is that of the terminal until you press it again. `TRK_MOUSE=off trk tui` begins like that. |
 
-What the signs in front of the issues mean: `○` can be taken, `◐` is being worked on, `◆` waits for a person, `◌` waits for other work, `·` is an idea, `✔` is done and `✘` was dropped.
+What the signs in front of the issues mean: `○` can be taken, `◐` is being worked on, `◆` waits for a person, `◌` waits for other work, `·` is an idea, `✔` is done and `✘` was dropped. `blocks 2` at the end of a row says that two others wait for it, and `in the text` that a search has found its words in the description.
 
 ## A round in five minutes
 

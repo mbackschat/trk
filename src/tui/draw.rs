@@ -1,6 +1,7 @@
 //! Draws the state.
 
 mod boxes;
+mod help;
 mod lists;
 mod look;
 
@@ -16,6 +17,7 @@ use crate::{
     work::{Claim, Row},
 };
 use boxes::{asked, field};
+use help::help;
 use lists::{board, glance, list};
 pub use lists::{due, held, standing};
 pub use look::{Stage, Theme, pie};
@@ -254,7 +256,7 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
     }
     frame.render_widget(Paragraph::new(lines.into_iter().skip(from).take(tall).collect::<Vec<_>>()), inside);
     if !floats {
-        more(frame, theme, (inside.right() - 1, area.y), hidden, false);
+        more(frame, theme, (inside.right() - 1, area.y), hidden, MORE);
         return height;
     }
     let corner = Rect { x: area.right().saturating_sub(close.len() as u16 + 2), y: area.y, width: close.len() as u16, height: 1 };
@@ -269,7 +271,7 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
         frame.render_widget(Paragraph::new(keys), Rect { width, ..lower });
         tell(app, lower, spots);
     }
-    more(frame, theme, (area.right() - 1, lower.y), hidden, false);
+    more(frame, theme, (area.right() - 1, lower.y), hidden, MORE);
     height
 }
 
@@ -328,7 +330,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         let places = Layout::vertical(std::iter::once(Constraint::Min(1)).chain(heights)).split(left);
         for ((title, rows), place) in glance.into_iter().zip(&places[1..]).filter(|(_, place)| place.height > 0) {
             let inside = padded(pane(frame, theme, *place, title, false, boxed), true);
-            more(frame, theme, (place.right() - 1, place.y), (false, rows.len() > inside.height.into()), false);
+            more(frame, theme, (place.right() - 1, place.y), (false, rows.len() > inside.height.into()), MORE);
             for (y, (number, line)) in (inside.y..inside.bottom()).zip(rows) {
                 let place = Rect { y, height: 1, ..inside };
                 frame.render_widget(Paragraph::new(line), place);
@@ -339,34 +341,40 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         let inside = pane(frame, theme, left, look::title(app.view, theme), opened.is_none() && active, boxed);
         let style = if opened.is_some() { theme.quiet() } else { Style::new() };
         app.spot(left, Spot::List);
-        let hidden = window(frame, app, lines, (app.row(), 0), inside, style);
-        more(frame, theme, (inside.right() - 1, left.y), hidden, false);
+        let (hidden, place) = window(frame, app, lines, (app.row(), 0), inside, style);
+        more(frame, theme, (inside.right() - 1, left.y), hidden, &place);
     }
     if let Some(right) = right {
         let (scroll, link) = opened.unwrap_or_else(|| (app.scrolled(), None));
         let width = usize::from(right.width).saturating_sub(if boxed { 4 } else { 0 });
         let mut page = subject(app, shown, theme, link, width);
         let title_of_page: String = if page.facts.is_empty() { String::new() } else { page.title.iter().map(|span| span.content.as_ref()).collect() };
-        let inside = padded(pane(frame, theme, right, std::mem::take(&mut page.title), opened.is_some() && active, boxed), boxed);
+        // The chosen link stays in sight.
+        let height = usize::from(right.height).saturating_sub(if boxed { 2 } else { 1 });
+        let scroll = page.chosen.map_or(scroll, |at| scroll.max((at + 2).saturating_sub(height)).min(at));
+        let last = page.lines.len().saturating_sub(height);
+        // What it is about stays in sight as well, in the frame as soon as its own line is not any more.
+        let mut title = std::mem::take(&mut page.title);
+        if scroll.min(last) > 0 {
+            title.extend([Span::styled(" · ", theme.quiet()), Span::styled(std::mem::take(&mut page.name), theme.title())]);
+        }
+        let inside = padded(pane(frame, theme, right, title, opened.is_some() && active, boxed), boxed);
         if let Some(title) = page.lines.first_mut().filter(|_| opened.is_some()) {
             title.push_span(" ".repeat(width.saturating_sub(title.width())));
             title.spans.iter_mut().for_each(|span| span.style = span.style.patch(theme.chosen()));
         }
-        // The chosen link stays in sight.
-        let height = usize::from(inside.height);
-        let scroll = page.chosen.map_or(scroll, |at| scroll.max((at + 2).saturating_sub(height)).min(at));
         if let Some(opened) = app.opened.last_mut() {
             opened.scroll = scroll;
         }
         app.spot(right, Spot::Page);
-        let first = scroll.min(page.lines.len().saturating_sub(height));
+        let first = scroll.min(last);
         let seen = |line: usize| (first..first + height).contains(&line).then(|| Rect { y: inside.y + (line - first) as u16, height: 1, ..inside });
         for (index, line) in page.links.iter().enumerate() {
             app.spot(seen(*line).unwrap_or_default(), Spot::Link(index));
         }
         // What is planned stands in the first lines and is changed there.
         app.spot(
-            Rect { x: right.x + 3, y: right.y, width: if boxed && !title_of_page.is_empty() { title_of_page.len() as u16 } else { 0 }, height: 1 },
+            Rect { x: right.x + 3, y: right.y, width: if boxed && !title_of_page.is_empty() { title_of_page.chars().count() as u16 } else { 0 }, height: 1 },
             Spot::Key(Act::Sort),
         );
         for (words, act) in page.facts.iter().filter(|(words, _)| !words.is_empty()) {
@@ -380,8 +388,8 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         }
         height_of_page = Some(height);
         app.length = page.lines.len();
-        let last = page.lines.len().saturating_sub(height);
-        more(frame, theme, (inside.right() - 1, right.y), (scroll.min(last) > 0, scroll < last), false);
+        let read = ((first + height) * 100).checked_div(page.lines.len()).unwrap_or_default().min(100);
+        more(frame, theme, (inside.right() - 1, right.y), (scroll.min(last) > 0, scroll < last), &format!("{read} %"));
         frame.render_widget(Paragraph::new(page.lines.into_iter().skip(scroll.min(last)).take(height).collect::<Vec<_>>()), inside);
     }
     if let Some(height) = height_of_page {
@@ -390,18 +398,20 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     (left, right)
 }
 
-/// Whether there is something above and below what is seen, in the edge that ends here. A list that ends at the edge looks complete otherwise.
-fn more(frame: &mut Frame, theme: Theme, (right, y): (u16, u16), hidden: (bool, bool), short: bool) {
-    let words = match hidden {
+/// Where nobody has a place in it.
+const MORE: &str = "more";
+
+/// Whether there is something above and below what is seen, and where one is, in the edge that ends here. A list that ends at the edge looks
+/// complete otherwise.
+fn more(frame: &mut Frame, theme: Theme, (right, y): (u16, u16), hidden: (bool, bool), place: &str) {
+    let arrows = match hidden {
         (false, false) => return,
-        (true, false) if short => " ↑ ",
-        (false, true) if short => " ↓ ",
-        (true, true) if short => " ↑↓ ",
-        (true, false) => " ↑ more ",
-        (false, true) => " ↓ more ",
-        (true, true) => " ↑↓ more ",
+        (true, false) => "↑",
+        (false, true) => "↓",
+        (true, true) => "↑↓",
     };
-    let width = Span::raw(words).width() as u16;
+    let words = if place.is_empty() { format!(" {arrows} ") } else { format!(" {arrows} {place} ") };
+    let width = Span::raw(words.as_str()).width() as u16;
     let place = Rect { x: right.saturating_sub(width), y, width, height: 1 };
     frame.render_widget(Paragraph::new(words).style(Style::reset().patch(theme.title())), place);
 }
@@ -646,37 +656,6 @@ fn footer(app: &App, theme: Theme, width: usize, height: usize, has_keys: bool) 
     (lines, spots)
 }
 
-fn help(theme: Theme, editor: &str) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    let words = |binding: &keys::Binding| match binding.act {
-        Act::Editor if !editor.is_empty() => format!("{} in {}", binding.words, page::clean(editor)),
-        _ => binding.words.to_owned(),
-    };
-    for (place, title) in keys::PLACES {
-        lines.push(Line::styled(title, theme.title()));
-        // What a board has in common with a list is said once.
-        let known = |binding: &&keys::Binding| place == keys::Place::Board && binding.at.contains(&keys::Place::List);
-        for binding in keys::at(place).filter(|binding| !known(binding)) {
-            lines.push(Line::from(vec![Span::styled(format!("  {:<11}", binding.sign), theme.heading()), Span::raw(words(binding))]));
-        }
-        lines.push(Line::default());
-    }
-    lines.push(Line::styled("With the mouse", theme.title()));
-    for (sign, words) in [
-        ("click", "chooses, and once more on the same row opens it"),
-        ("", "also tabs, keys, fields of the search, choices and facts of an issue"),
-        ("Ctrl-click", "selects several. Alt where the terminal keeps Ctrl"),
-        ("wheel", "goes on in what is under the pointer"),
-        ("drag", "takes a card of the board into another column"),
-        ("Shift-drag", "selects text. In Terminal Fn, in iTerm Option"),
-    ] {
-        lines.push(Line::from(vec![Span::styled(format!("  {sign:<11}"), theme.heading()), Span::raw(words)]));
-    }
-    lines.push(Line::default());
-    lines.push(Line::raw("Everything you can do here is a command too: trk --help"));
-    lines
-}
-
 /// What has not been stored yet, in the line that is always there.
 fn outgoing(app: &App, theme: Theme, width: usize) -> Option<Line<'static>> {
     let own = |one: &&Collected| one.screen == app.screen;
@@ -747,10 +726,19 @@ fn commands(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
 
 /// Draws the lines around the chosen row, which has as many lines as carry its place. They stand still as long as it is in sight, and whoever
 /// uses the keys sees what comes next. Returns whether there are others above and below. `list` tells the columns of the board apart.
-fn window(frame: &mut Frame, app: &App, lines: Vec<(Option<usize>, Line<'static>)>, (row, list): (usize, usize), area: Rect, style: Style) -> (bool, bool) {
+fn window(
+    frame: &mut Frame,
+    app: &App,
+    lines: Vec<(Option<usize>, Line<'static>)>,
+    (row, list): (usize, usize),
+    area: Rect,
+    style: Style,
+) -> ((bool, bool), String) {
     let height = usize::from(area.height);
     let first = lines.iter().position(|(at, _)| *at == Some(row)).unwrap_or_default();
     let last = lines.iter().rposition(|(at, _)| *at == Some(row)).unwrap_or_default();
+    let rows = || lines.iter().filter_map(|(at, _)| *at);
+    let place = rows().min().zip(rows().max()).map(|(from, to)| format!("{} of {}", row.saturating_sub(from) + 1, to - from + 1)).unwrap_or_default();
     let margin = if app.by_mouse { 0 } else { (height / 4).min(2) };
     let mut tops = app.tops.borrow_mut();
     let top = tops.entry((app.view as usize, list)).or_default();
@@ -765,7 +753,7 @@ fn window(frame: &mut Frame, app: &App, lines: Vec<(Option<usize>, Line<'static>
             app.spot(place, Spot::Row(row));
         }
     }
-    (from > 0, from + height < all)
+    ((from > 0, from + height < all), place)
 }
 
 fn title(shown: &Shown, row: &Row) -> String {

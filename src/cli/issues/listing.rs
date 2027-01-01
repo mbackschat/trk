@@ -209,9 +209,18 @@ pub fn choosing(s: &Session, tracker: &Tracker) -> std::collections::BTreeMap<St
     known
 }
 
-/// What `trk ls` with these words would list, for a screen that shows it in its own form, and whether they ask for an order. What fits in Backlog
+#[derive(Default)]
+pub struct Listed {
+    pub numbers: Vec<u64>,
+    /// Whether the words ask for an order.
+    pub is_sorted: bool,
+    /// What the text of an issue has to contain, in small letters.
+    pub words: Vec<String>,
+}
+
+/// What `trk ls` with these words would list, for a screen that shows it in its own form. What fits in Backlog
 /// belongs to it, because such a screen has it in sight and would hide it without a word.
-pub fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<(Vec<u64>, bool), Exit> {
+pub fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<Listed, Exit> {
     let words = std::iter::once("ls".to_owned()).chain(crate::cli::views::split(words)?).collect();
     let args = crate::cli::parsed_list(&crate::cli::views::expand(words)?)?;
     let form = args.json.is_some() || args.brief || args.markdown || args.tree || args.steps || args.together || args.like.is_some();
@@ -223,7 +232,8 @@ pub fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<(Vec<u64>, 
     let conditions = Conditions::of(s, tracker, &args)?;
     let mut found: Vec<Issue> = issues.into_iter().chain(hidden).filter(|issue| conditions.fits(issue)).collect();
     args.window.sort(tracker, &mut found);
-    Ok((found.iter().map(|issue| issue.number).collect(), args.window.sorted()))
+    let words = args.filter.text.iter().map(|text| text.to_lowercase()).collect();
+    Ok(Listed { numbers: found.iter().map(|issue| issue.number).collect(), is_sorted: args.window.sorted(), words })
 }
 
 /// How many issues a view of the project has now, as `trk ls --view NAME --count` says it.

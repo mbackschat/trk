@@ -25,6 +25,9 @@ use ratatui::{
 };
 use std::collections::BTreeSet;
 
+/// From here on an edge has room for more than an arrow beside its name.
+pub(super) const SMALL: u16 = 40;
+
 /// The sections beside each other, with the same rows as the list. As many columns as can be read, around the chosen one.
 pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, whole: Rect, boxed: bool) {
     // A frame takes two of it and the space beside it.
@@ -89,14 +92,15 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
             let (title, more) = row::card(shown, one, &column.by, depths[index], theme, width);
             for (at, mut text) in title.into_iter().enumerate() {
                 text.spans.insert(0, Span::raw(if at == 0 { sign(app, row == chosen, one) } else { "  ".into() }));
-                let text = Line::from(page::ends(text.spans, Vec::new(), width));
+                let text = Line::from(page::ends(page::mark(text.spans, &shown.words), Vec::new(), width));
                 lines.push((Some(row), if row == chosen { page::plain(&text, theme.chosen()) } else { text }));
             }
             let unsent = shown.collected.iter().find(|kept| kept.decision.issue == Some(one.issue.number));
             let unsent = unsent.map(|kept| Line::styled(format!("    → {}", page::clean(&decide::words(&shown.tracker, &kept.decision))), theme.good()));
             let more = unsent.unwrap_or(more);
             if !more.spans.is_empty() {
-                lines.push((Some(row), Line::from(page::cut(more.spans, width)).style(more.style)));
+                let line = Line::from(page::ends(more.spans, Vec::new(), width)).style(more.style);
+                lines.push((Some(row), if row == chosen { page::plain(&line, theme.chosen()) } else { line }));
             }
         }
         // Cards with air between them are read faster, if all of them still have room.
@@ -117,8 +121,10 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         if matches!(column.by, By::State(_) | By::Closed) {
             app.spot(*area, Spot::Column(first[place], column.rows.len(), key(&column.by)));
         }
-        let hidden = window(frame, app, lines, (row, place + 1), body, Style::new());
-        self::more(frame, theme, (area.right() - u16::from(boxed), area.y), hidden, true);
+        let (hidden, place) = window(frame, app, lines, (row, place + 1), body, Style::new());
+        // A narrow column needs its edge for its name.
+        let place = if area.width < SMALL { "" } else { &place };
+        self::more(frame, theme, (area.right() - u16::from(boxed), area.y), hidden, place);
     }
 }
 
@@ -240,8 +246,13 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
     let row = std::cell::Cell::new(0);
     let add = |lines: &mut Vec<_>, one: Option<&Row>, texts: Vec<Ends>| {
         for (index, (mut left, right)) in texts.into_iter().enumerate() {
-            let is_here = index == 0 && row.get() == chosen;
-            let sign = one.filter(|_| index == 0).map_or_else(|| if is_here { "> ".into() } else { "  ".into() }, |one| sign(app, is_here, one));
+            let is_here = row.get() == chosen;
+            let sign = match one {
+                _ if index > 0 => "  ".into(),
+                None if is_here => "> ".into(),
+                None => "  ".into(),
+                Some(one) => sign(app, is_here, one),
+            };
             left.insert(0, Span::raw(sign));
             let line = Line::from(page::ends(left, right, width));
             lines.push((Some(row.get()), if is_here { page::plain(&line, here) } else { line }));
@@ -259,7 +270,8 @@ pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<
     let below = |lines: &mut Vec<_>, one: &Row| {
         for (mut left, right) in kept(app, shown, one, theme) {
             left.insert(0, Span::raw("  "));
-            lines.push((Some(row.get()), Line::from(page::ends(left, right, width))));
+            let line = Line::from(page::ends(left, right, width));
+            lines.push((Some(row.get()), if row.get() == chosen { page::plain(&line, here) } else { line }));
         }
         row.set(row.get() + 1);
     };
@@ -362,7 +374,11 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
     };
     let mut about = Vec::new();
     if asked.question.is_some() && asked.kind != Waits::Document {
-        about.push((page::clean(&row.issue.title), theme.quiet()));
+        about.extend(
+            page::mark(vec![Span::styled(page::clean(&row.issue.title), theme.quiet())], &shown.words)
+                .into_iter()
+                .map(|span| (span.content.into_owned(), span.style)),
+        );
     }
     if asked.kind == Waits::Document {
         about.push((page::clean(&asked.name), theme.quiet()));
@@ -376,13 +392,12 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
     if asked.without_summary {
         about.push(("without a summary".into(), theme.stage(Stage::Person)));
     }
+    about.extend(row::beyond(shown, row).map(|words| (words.into(), theme.quiet())));
     if !row.blocks.is_empty() {
         about.push((format!("{} {} for it", names(&shown.tracker, &row.blocks), if row.blocks.len() == 1 { "waits" } else { "wait" }), theme.quiet()));
     }
-    let first = vec![
-        Span::styled(format!("{word:6}  "), theme.stage(Stage::Person)),
-        Span::raw(format!("{}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text))),
-    ];
+    let mut first = vec![Span::styled(format!("{word:6}  "), theme.stage(Stage::Person))];
+    first.extend(page::mark(vec![Span::raw(format!("{}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text)))], &shown.words));
     let mut lines = vec![(first, vec![Span::styled(asked.seconds.map(ago).unwrap_or_default(), theme.quiet())])];
     if !about.is_empty() {
         let mut spans = Vec::new();
@@ -425,7 +440,9 @@ pub(super) fn glance(shown: &Shown, theme: Theme, width: usize) -> Vec<Glance> {
 fn claim(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
     let Some(claim) = &row.claim else { return vec![(vec![Span::raw(title(shown, row))], Vec::new())] };
     let worked = theme.stage(Stage::Worked);
-    let first = vec![Span::styled(format!("{} ", Stage::Worked.sign()), worked), Span::raw(title(shown, row))];
+    let mut first = vec![Span::styled(format!("{} ", Stage::Worked.sign()), worked)];
+    first.extend(page::mark(vec![Span::raw(title(shown, row))], &shown.words));
+    first.extend(row::beyond(shown, row).map(|words| Span::styled(format!(" · {words}"), theme.quiet())));
     let who = vec![Span::styled(who(claim), worked), Span::styled(format!(", {}", since(shown.now, claim.since)), theme.quiet())];
     let mut lines = vec![(first, who)];
     // Only what somebody has said. A line for each thing that is not known would look like something to do (UI-14).

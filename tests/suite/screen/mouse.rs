@@ -108,7 +108,7 @@ fn ui_42_the_wheel_scrolls_what_is_under_the_pointer() {
     }
     let seen = board.seen();
     assert!(!seen.contains("Line 2 ") && seen.contains("Line 10") && board.app.place() == At::List && chosen(&seen, "PAY-5"), "{seen}");
-    let (before, list) = (board.app.row(), board.at("PAY-5"));
+    let (before, list) = (board.app.row(), board.at("○ PAY-5"));
     board.does(MouseEventKind::ScrollUp, list);
     assert_eq!(board.app.row() + 1, before);
 }

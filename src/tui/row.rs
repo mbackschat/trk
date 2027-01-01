@@ -3,7 +3,7 @@ use super::{
     app::Shown,
     cells::{Cells, mark},
     draw::Theme,
-    page::{clean, fit},
+    page::{self, clean, fit},
 };
 use crate::work::{By, Row};
 use ratatui::{
@@ -13,7 +13,7 @@ use ratatui::{
 
 /// What a title keeps before a row says where the issue stands, and before it says more than that.
 const TITLE: usize = 16;
-const ROOMY: usize = 24;
+const ROOMY: usize = 20;
 const LABELS: usize = 18;
 /// From here on a row begins with the sign of its stage.
 const SIGNS: usize = 56;
@@ -40,18 +40,28 @@ pub struct Columns {
     sign: usize,
     name: usize,
     labels: usize,
+    awaited: usize,
     progress: usize,
     due: usize,
     standing: usize,
 }
 
+/// Why a row is among those found if its title does not say it. Whoever searches a number sees that.
+pub fn beyond(shown: &Shown, row: &Row) -> Option<&'static str> {
+    const WORDS: &str = "in the text";
+    let (title, name) = (clean(&row.issue.title).to_lowercase(), shown.tracker.name(row.issue.number).to_lowercase());
+    let says = |word: &String| title.contains(word) || name.ends_with(word.as_str());
+    (!shown.words.is_empty() && !shown.words.iter().any(says)).then_some(WORDS)
+}
+
 impl Columns {
     pub fn of<'a>(shown: &Shown, rows: impl Iterator<Item = (&'a Row, &'a By)>, width: usize) -> Self {
-        let mut most = Self { sign: if width < SIGNS { 0 } else { 2 }, name: 0, labels: 0, progress: 0, due: 0, standing: 0 };
+        let mut most = Self { sign: if width < SIGNS { 0 } else { 2 }, name: 0, labels: 0, awaited: 0, progress: 0, due: 0, standing: 0 };
         for (row, by) in rows {
             let cells = Cells::of(shown, row, by);
             most.name = most.name.max(wide(&shown.tracker.name(row.issue.number)));
             most.labels = most.labels.max(wide(&cells.labels).min(LABELS));
+            most.awaited = most.awaited.max(wide(&cells.awaited));
             most.progress = most.progress.max(wide(&cells.progress));
             most.due = most.due.max(wide(&cells.due));
             most.standing = most.standing.max(wide(&cells.standing));
@@ -63,7 +73,7 @@ impl Columns {
         most.standing = if most.standing > has_room && has_room < 6 { 0 } else { most.standing.min(has_room) };
         room = room.saturating_sub(most.standing + 2);
         // A date that is over is worth more than the end of a title, and what comes after a column that has no room has none either.
-        for (column, title) in [(&mut most.due, TITLE), (&mut most.progress, ROOMY), (&mut most.labels, ROOMY)] {
+        for (column, title) in [(&mut most.due, TITLE), (&mut most.awaited, ROOMY), (&mut most.progress, ROOMY), (&mut most.labels, ROOMY)] {
             if *column > 0 && room >= title + *column + 2 {
                 room -= *column + 2;
             } else if *column > 0 {
@@ -80,6 +90,7 @@ impl Columns {
         let standing = theme.stage(cells.stage);
         let columns = [
             (self.labels, &cells.labels, theme.place()),
+            (self.awaited, &cells.awaited, theme.quiet()),
             (self.progress, &cells.progress, if cells.is_complete { theme.good() } else { Style::new() }),
             (self.due, &cells.due, late),
             (self.standing, &cells.standing, if cells.is_next { standing.patch(theme.title()) } else { standing }),
@@ -96,8 +107,13 @@ impl Columns {
         line.push(Span::raw(format!("{name}{}", " ".repeat(self.name.saturating_sub(wide(&name))))));
         line.push(Span::styled(mark(row.issue.priority).to_string(), theme.priority(row.issue.priority)));
         let taken: usize = line.iter().chain(&right).map(Span::width).sum::<usize>() + 1;
-        let title = fit(&clean(&row.issue.title), width.saturating_sub(taken));
-        line.push(Span::raw(format!(" {title}{}", " ".repeat(width.saturating_sub(taken + wide(&title))))));
+        let room = width.saturating_sub(taken);
+        let beyond = beyond(shown, row).map(|words| format!(" · {words}")).filter(|words| room >= TITLE + wide(words)).unwrap_or_default();
+        let title = fit(&clean(&row.issue.title), room - wide(&beyond));
+        let space = " ".repeat(room - wide(&beyond) - wide(&title));
+        line.push(Span::raw(" "));
+        line.extend(page::mark(vec![Span::raw(title)], &shown.words));
+        line.extend([Span::styled(beyond, theme.quiet()), Span::raw(space)]);
         line.extend(right);
         line
     }
@@ -138,16 +154,27 @@ pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, theme: Theme, width
     let cells = Cells::of(shown, row, by);
     let parent = row.issue.parent.filter(|_| depth == 0).map(|parent| format!("part of {}", shown.tracker.name(parent))).unwrap_or_default();
     let quiet = theme.quiet();
-    let parts = [
+    let beyond = beyond(shown, row).unwrap_or_default().to_owned();
+    let mut parts = [
+        (beyond, quiet),
         (cells.standing, theme.stage(cells.stage)),
         (cells.due, if cells.is_late { theme.alarm() } else { quiet }),
         (cells.progress, if cells.is_complete { theme.good() } else { Style::new() }),
+        (cells.awaited, quiet),
         (parent, quiet),
         (cells.labels, theme.place()),
     ];
+    // The column says already who has to do something.
+    if cells.is_late {
+        parts.swap(1, 2);
+    }
     let mut more = Line::default();
     for (words, style) in parts.into_iter().filter(|(words, _)| !words.is_empty()) {
         let before = if more.spans.is_empty() { format!("{inside}{}", " ".repeat(INDENT)) } else { " · ".into() };
+        // Half a word says nothing.
+        if !more.spans.is_empty() && more.width() + wide(&before) + wide(&words) > width + inside.len() {
+            continue;
+        }
         more.spans.extend([Span::styled(before, quiet), Span::styled(words, style)]);
     }
     (title.collect(), more)

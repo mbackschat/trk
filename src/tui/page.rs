@@ -4,6 +4,7 @@ use super::{
     decide,
     draw::{Stage, Theme, names, since, standing},
     keys::{Act, Plan},
+    table::table,
     worker::Evidence,
 };
 use crate::{
@@ -21,6 +22,8 @@ use std::collections::BTreeSet;
 pub struct Page {
     /// For its frame.
     pub title: Vec<Span<'static>>,
+    /// Number and title, for its frame while the line with them is out of sight.
+    pub name: String,
     pub lines: Vec<Line<'static>>,
     /// The line of the chosen link.
     pub chosen: Option<usize>,
@@ -39,6 +42,11 @@ impl Page {
         self.lines.extend(wrap(vec![Span::styled(clean(text), style)], width));
     }
 
+    /// What a search has found, in the lines from there on.
+    fn mark(&mut self, from: usize, words: &[String]) {
+        self.lines[from..].iter_mut().for_each(|line| line.spans = mark(std::mem::take(&mut line.spans), words));
+    }
+
     fn heading(&mut self, text: &str, theme: Theme) {
         self.lines.push(Line::default());
         self.lines.push(Line::styled(text.to_owned(), theme.heading()));
@@ -51,10 +59,12 @@ impl Page {
         if here {
             self.chosen = Some(self.lines.len());
         }
+        // What is finished does not hold anything up any more.
+        let over = if matches!(stage, Stage::Done | Stage::Dropped) { theme.quiet() } else { Style::new() };
         let left = vec![
             Span::raw(format!("{}{}", if here { "> " } else { "  " }, "  ".repeat(depth))),
             Span::styled(format!("{} ", stage.sign()), theme.stage(stage)),
-            Span::raw(text.to_owned()),
+            Span::styled(text.to_owned(), over),
         ];
         let line = Line::from(ends(left, vec![Span::styled(right.0.to_owned(), right.1)], width));
         self.lines.push(if here { plain(&line, theme.chosen()) } else { line });
@@ -64,8 +74,9 @@ impl Page {
 /// `screen` tells what was decided here from what was decided on another one.
 pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen: &str, theme: Theme, link: Option<usize>, width: usize) -> Page {
     let (tracker, issue, row) = (&shown.tracker, &detail.row.issue, &detail.row);
-    let mut page = Page::default();
-    page.say(&format!("{}  {}", tracker.name(issue.number), issue.title), theme.title(), width);
+    let mut page = Page { name: format!("{}  {}", tracker.name(issue.number), clean(&issue.title)), ..Page::default() };
+    page.say(&page.name.clone(), theme.title(), width);
+    page.mark(0, &shown.words);
     let priority = ["", "urgent", "high", "medium", "low"].get(usize::from(issue.priority)).copied().unwrap_or_default();
     let stage = Stage::of(tracker, issue);
     page.title = vec![Span::styled(format!("{} {}", stage.sign(), tracker.state_name(&issue.state)), theme.stage(stage))];
@@ -155,7 +166,9 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     }
     if !issue.description.trim().is_empty() {
         page.lines.push(Line::default());
+        let from = page.lines.len();
         blocks(&detail.description, &mut page.lines, theme, width, "");
+        page.mark(from, &shown.words);
     }
     if !detail.points.is_empty() {
         page.heading("Done when", theme);
@@ -278,7 +291,8 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
 
 pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<usize>, width: usize) -> Page {
     let mut page = Page { title: vec![Span::styled("Milestone", theme.place())], ..Page::default() };
-    page.say(&format!("{}  {}", progress.milestone.name(), progress.milestone.title), theme.title(), width);
+    page.name = format!("{}  {}", progress.milestone.name(), clean(&progress.milestone.title));
+    page.say(&page.name.clone(), theme.title(), width);
     let due = super::draw::due(shown, progress).map(|due| format!(" · {due}")).unwrap_or_default();
     page.say(&format!("{} of {} done{due}", progress.done, progress.all), theme.quiet(), width);
     if !progress.milestone.description.trim().is_empty() {
@@ -332,10 +346,19 @@ pub fn blocks(blocks: &[Block], lines: &mut Vec<Line<'static>>, theme: Theme, wi
         match block {
             Block::Heading(_, words) => hanging(lines, indent, spans(words, theme.title()), width),
             Block::Paragraph(words) => hanging(lines, indent, spans(words, Style::new()), width),
-            Block::Code(_, text) => lines.extend(text.lines().map(|line| Line::styled(fit(&format!("{indent}  {}", clean(line)), width), theme.quiet()))),
+            // A long line goes on below, because nobody can scroll to its end.
+            Block::Code(_, text) => text.lines().for_each(|line| hanging(lines, &format!("{indent}▏ "), vec![Span::raw(clean(line))], width)),
             Block::Rule => lines.push(Line::styled(format!("{indent}---"), theme.quiet())),
             Block::Quote(inside) => self::blocks(inside, lines, theme, width, &format!("{indent}│ ")),
             Block::Table(rows) => {
+                let room = width.saturating_sub(Span::raw(indent).width());
+                if let Some(table) = table(rows, theme, room) {
+                    lines.extend(table.into_iter().map(|mut line| {
+                        line.spans.insert(0, Span::raw(indent.to_owned()));
+                        line
+                    }));
+                    continue;
+                }
                 for row in rows {
                     let cells = row.iter().map(|cell| cell.iter().map(|span| clean(&span.text)).collect::<String>()).collect::<Vec<_>>().join(" | ");
                     hanging(lines, indent, vec![Span::raw(cells)], width);
@@ -363,7 +386,7 @@ pub fn blocks(blocks: &[Block], lines: &mut Vec<Line<'static>>, theme: Theme, wi
     }
 }
 
-fn spans(words: &[Words], base: Style) -> Vec<Span<'static>> {
+pub fn spans(words: &[Words], base: Style) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     for word in words {
         let mut style = base;
@@ -449,19 +472,46 @@ pub fn cut(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
     out
 }
 
-/// What is chosen is reversed as a whole. Colors in it would be hard to read.
+/// What is chosen is reversed as a whole. Colors in it would be hard to read, but what a search has found is still underlined.
 pub fn plain(line: &Line, style: Style) -> Line<'static> {
-    Line::styled(line.spans.iter().map(|span| span.content.as_ref()).collect::<String>(), style)
+    let kept = |span: &Span| Span::styled(span.content.to_string(), Style::new().add_modifier(span.style.add_modifier & Modifier::UNDERLINED));
+    Line::from(line.spans.iter().map(kept).collect::<Vec<_>>()).style(style)
+}
+
+/// Underlines each of the words, which are in small letters, as the search finds them: without regard to case and also within a word.
+pub fn mark(spans: Vec<Span<'static>>, words: &[String]) -> Vec<Span<'static>> {
+    let letters: Vec<(char, Style)> = spans.iter().flat_map(|span| span.content.chars().map(|letter| (letter, span.style))).collect();
+    let mut is_found = vec![false; letters.len()];
+    for word in words.iter().map(|word| word.chars().collect::<Vec<_>>()).filter(|word| !word.is_empty()) {
+        for (from, part) in letters.windows(word.len()).enumerate() {
+            if part.iter().zip(&word).all(|((letter, _), wanted)| letter.to_lowercase().eq([*wanted])) {
+                is_found[from..from + word.len()].fill(true);
+            }
+        }
+    }
+    if !is_found.contains(&true) {
+        return spans;
+    }
+    let mut marked: Vec<Span> = Vec::new();
+    for ((letter, style), is_found) in letters.into_iter().zip(is_found) {
+        let style = if is_found { style.add_modifier(Modifier::UNDERLINED | Modifier::BOLD) } else { style };
+        match marked.last_mut().filter(|last| last.style == style) {
+            Some(last) => last.content.to_mut().push(letter),
+            None => marked.push(Span::styled(letter.to_string(), style)),
+        }
+    }
+    marked
 }
 
 /// The first line begins with `sign`, the others below its text.
 pub fn hanging(lines: &mut Vec<Line<'static>>, sign: &str, spans: Vec<Span<'static>>, width: usize) {
     let taken = Span::raw(sign).width();
-    let quote = sign.contains('│');
+    let quote = sign.contains(['│', '▏']);
+    let style = if quote { Style::new().add_modifier(Modifier::DIM) } else { Style::new() };
     for (index, mut line) in wrap(spans, width.saturating_sub(taken).max(10)).into_iter().enumerate() {
         let before = if index == 0 || quote { sign.to_owned() } else { " ".repeat(taken) };
         if !before.is_empty() {
-            line.spans.insert(0, Span::raw(before));
+            line.spans.insert(0, Span::styled(before, style));
         }
         lines.push(line);
     }

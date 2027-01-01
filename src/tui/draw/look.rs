@@ -3,6 +3,7 @@
 //! Each color has one meaning on every tab (UI-41). Cyan is where something happens: the keys, and what somebody works on. Blue can be taken,
 //! yellow waits for a person, green is done, red is urgent or late, and magenta says where an issue belongs. What can wait is dim. They are
 //! the 16 of the terminal, so its own theme makes them readable on its background, and a sign or word says the same without them.
+use super::lists::SMALL;
 use crate::{
     rules::{Action, Actor, Category, Issue, Obstacle, Reason, Tracker},
     tui::{app::Shown, keys::View, page},
@@ -158,7 +159,7 @@ pub(super) fn pane(frame: &mut Frame, theme: Theme, area: Rect, title: Vec<Span<
         .border_style(style);
     if !title.is_empty() {
         // Beside it stands whether there is more, in a column of the board only as an arrow.
-        let beside = if area.width < 40 { 8 } else { 14 };
+        let beside = if area.width < SMALL { 8 } else { 16 };
         let mut title = page::cut(title, usize::from(area.width).saturating_sub(beside).max(6));
         // Dim like its frame, so that there is one place that stands out.
         if !active {

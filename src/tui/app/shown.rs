@@ -43,6 +43,8 @@ pub struct Shown {
     pub found: Option<Box<Found>>,
     /// The place of each issue if the search asks for an order, and otherwise nothing.
     pub rank: BTreeMap<u64, usize>,
+    /// The words of the search in small letters, without its options.
+    pub words: Vec<String>,
     /// Who looks at it.
     pub member: String,
     /// Why nothing could be searched with it.
@@ -52,6 +54,15 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// What the title of the window says, for somebody who looks at another one.
+    pub fn window(&self) -> String {
+        match self.count(View::You).1 {
+            0 => format!("trk {}", self.tracker.key),
+            1 => format!("trk {} · 1 waits for you", self.tracker.key),
+            n => format!("trk {} · {n} wait for you", self.tracker.key),
+        }
+    }
+
     /// What somebody has begun and not finished: it is held or waits for a person.
     pub fn begun(&self) -> Vec<&Issue> {
         let rows = [&self.claims, &self.decisions].into_iter().flat_map(|page| &page.sections).flat_map(|section| &section.rows);

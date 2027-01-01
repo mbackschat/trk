@@ -24,6 +24,8 @@ pub struct Cells {
     pub labels: String,
     pub progress: String,
     pub is_complete: bool,
+    /// What finishing it sets free.
+    pub awaited: String,
     pub due: String,
     pub is_late: bool,
     /// An agent that asks for work gets this one.
@@ -44,12 +46,21 @@ impl Cells {
             labels: clean(&shown.tracker.label_names(&row.issue.labels).into_iter().collect::<Vec<_>>().join(", ")),
             progress: progress(row, &standing),
             is_complete: [row.points, row.parts].iter().all(|(done, all)| done == all) && row.questions == 0,
+            awaited: awaited(row),
             due: due.map(|date| until(date, today)).unwrap_or_default(),
             is_late: today.is_some_and(|today| rules::overdue(&row.issue, today)),
             is_next,
             standing: if is_said { String::new() } else { standing },
             stage: Stage::of_row(&shown.tracker, row),
         }
+    }
+}
+
+/// A parent waits for its parts as well, but that each of them belongs to it is no news.
+fn awaited(row: &Row) -> String {
+    match row.blocks.iter().filter(|number| row.issue.parent != Some(**number)).count() {
+        0 => String::new(),
+        n => format!("blocks {n}"),
     }
 }
 

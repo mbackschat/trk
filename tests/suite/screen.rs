@@ -6,6 +6,7 @@ mod look;
 mod milestones;
 mod mouse;
 mod planning;
+mod reading;
 mod rows;
 mod stored;
 mod typing;
@@ -229,6 +230,8 @@ pub(super) mod deciding {
             '\n' => KeyEvent::from(KeyCode::Enter),
             '\u{1b}' => KeyEvent::from(KeyCode::Esc),
             '↓' => KeyEvent::from(KeyCode::Down),
+            '⇱' => KeyEvent::from(KeyCode::Home),
+            '⇲' => KeyEvent::from(KeyCode::End),
             '\t' => KeyEvent::from(KeyCode::Tab),
             '⇤' => KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
             c if c.is_uppercase() => KeyEvent::new(KeyCode::Char(c), KeyModifiers::SHIFT),
@@ -292,6 +295,7 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         fits: Page { sections: Vec::new() },
         found: None,
         rank: BTreeMap::new(),
+        words: Vec::new(),
         member: "anna".into(),
         wrong: None,
         loose: desk.loose().unwrap(),

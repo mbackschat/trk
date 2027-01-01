@@ -28,7 +28,7 @@ use creating::taken_over;
 pub use creating::{Batch, Create, batch, create, new_line};
 pub(super) use creating::{made, sub_issues};
 pub use handover::{Facts, Finish, Note, finish, finish_state, note, record, spent, stuck};
-pub(super) use listing::{Conditions, choosing, count_view, listed};
+pub(super) use listing::{Conditions, Listed, choosing, count_view, listed};
 pub use listing::{List, Selection, list, milestone_filter, project_filter, sprint_filter};
 use showing::related;
 pub use showing::{Show, show};

@@ -160,7 +160,7 @@ impl Commands {
                 Ok(chosen) => (chosen, None),
                 Err(exit) => (None, Some(exit.reason)),
             };
-            let (chosen, is_sorted) = chosen.unwrap_or_default();
+            let issues::Listed { numbers: chosen, is_sorted, words } = chosen.unwrap_or_default();
             let numbers: BTreeSet<u64> = chosen.iter().copied().collect();
             let fits = |issue: &Issue| numbers.contains(&issue.number);
             let is_next = |issue: &Issue| desk.tracker.state(&issue.state).is_some_and(|state| state.category == rules::Category::Unstarted);
@@ -190,6 +190,7 @@ impl Commands {
                 fits: desk.issues(fits, Split::State)?,
                 found: None,
                 rank: chosen.iter().enumerate().filter(|_| is_sorted).map(|(place, number)| (*number, place)).collect(),
+                words,
                 member: s.context.member.clone(),
                 milestones,
                 loose: desk.loose()?,
