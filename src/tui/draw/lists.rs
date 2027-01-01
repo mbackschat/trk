@@ -165,7 +165,7 @@ fn nothing(app: &App, shown: &Shown) -> String {
                 // The board shows the same issues as the work.
                 let others = app.tabs().filter(|view| *view != View::Board).map(|view| (view, shown.count(view).0));
                 let others: Vec<_> =
-                    others.filter(|(_, count)| *count > 0).map(|(view, count)| format!("{} {} ({count})", view as usize + 1, name(view))).collect();
+                    others.filter(|(_, count)| *count > 0).map(|(view, count)| format!("{} {} ({count})", keys::sign(Act::View(view)), name(view))).collect();
                 format!("nothing here fits the search. Look in {}", others.join(", "))
             }
         };

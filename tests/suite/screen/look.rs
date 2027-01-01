@@ -37,8 +37,8 @@ fn ui_41_each_stage_has_a_sign_and_a_color_says_nothing_alone() {
     anna.ok(&["new", "Done", "--state", "done"]);
     let mut board = Board::new(world);
     for size in [(60, 15), (80, 24), (130, 40), (180, 50)] {
-        for tab in ["1", "2", "3", "4", "5", "6"] {
-            board.press(tab);
+        for tab in trk::tui::View::TABS {
+            board.press(keys![View(tab)]);
             let (plain, colored) = (drawn(&mut board, size, false), drawn(&mut board, size, true));
             let inks = |screen: &Buffer| screen.content.iter().filter(|cell| cell.fg != ratatui::style::Color::Reset).count();
             assert_eq!(inks(&plain), 0);
@@ -46,10 +46,10 @@ fn ui_41_each_stage_has_a_sign_and_a_color_says_nothing_alone() {
             // Nobody misses anything without colors. Only the frame that has the keys is drawn with thicker lines.
             let thin = |line: String| line.chars().map(|c| "┃━┏┓┗┛".find(c).map_or(c, |at| "│─╭╮╰╯".chars().nth(at / 3).unwrap())).collect::<String>();
             let same = |screen: &Buffer| lines(screen).into_iter().map(thin).collect::<Vec<_>>().join("\n");
-            assert_eq!(same(&plain), same(&colored), "{size:?} {tab}");
+            assert_eq!(same(&plain), same(&colored), "{size:?} {tab:?}");
         }
     }
-    board.press("3");
+    board.press(keys![View(Work)]);
     let text = lines(&drawn(&mut board, (130, 40), false)).join("\n");
     for row in ["◆ PAY-2", "○ PAY-5", "◌ PAY-6", "◐ PAY-7", "✘ PAY-8", "✔ PAY-9"] {
         assert!(text.contains(row), "{row}: {text}");
@@ -64,7 +64,7 @@ fn ui_41_the_first_tab_begins_with_the_project() {
     claude.ok(&["next", "5"]);
     anna.ok(&["new", "Before", "--state", "done"]);
     let mut board = Board::new(world);
-    board.press("1");
+    board.press(keys![View(You)]);
     let text = lines(&drawn(&mut board, (130, 40), false)).join("\n");
     for words in ["1/6 done", "4 wait for you", "1 in progress", "Being worked on · 1"] {
         assert!(text.contains(words), "{words}: {text}");
@@ -85,11 +85,11 @@ fn ui_41_a_box_stands_over_a_dim_screen_and_leaves_the_issue_readable() {
     let screen = drawn(&mut board, (130, 40), false);
     let page = find(&screen, "One row each");
     assert!(page.0 > 64, "the handover stands beside the list: {page:?}");
-    for (keys, words) in [("b", "What is missing"), ("p", "How urgent is"), ("l", "Labels of"), ("s", "Where does")] {
-        board.press(keys);
+    for (keys, words) in [(keys![SendBack], "What is missing"), (keys![Priority], "How urgent is"), (keys![Labels], "Labels of"), (keys![Sort], "Where does")] {
+        board.press(keys.clone());
         let screen = drawn(&mut board, (130, 40), false);
         let text = lines(&screen).join("\n");
-        assert!(text.contains(" Esc close "), "{text}");
+        assert!(text.contains(&label(Act::Close)), "{text}");
         let inside = find(&screen, words);
         let dim = [inside, page, (2, 0), (1, 30)].map(|place| screen[place].modifier.contains(Modifier::DIM));
         assert_eq!(dim, [false, false, true, true], "{keys}: {text}");
@@ -98,6 +98,6 @@ fn ui_41_a_box_stands_over_a_dim_screen_and_leaves_the_issue_readable() {
             let text = lines(&drawn(&mut board, size, false)).join("\n");
             assert!(text.contains(words) && text.contains("PAY-2") && text.contains("┏") == (size.1 > 20), "{size:?} {keys}: {text}");
         }
-        board.press("\u{1b}");
+        board.press(keys![Close]);
     }
 }

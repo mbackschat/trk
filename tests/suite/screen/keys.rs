@@ -8,21 +8,21 @@ fn ui_07_the_screen_opens_shows_the_work_and_leaves_the_terminal_as_it_was() {
     // The smallest size, and without colors.
     let mut screen = terminal::Terminal::start(&anna, (60, 15), &[("NO_COLOR", "1")]);
     let text = screen.shows("review  PAY-1  Export for the tax office");
-    assert!(text.contains("PAY-2 waits for it") && text.contains("[1 You 1]"), "{text}");
-    screen.press("3");
+    assert!(text.contains("PAY-2 waits for it") && text.contains(&format!("[{} You 1]", sign(Act::View(View::You)))), "{text}");
+    screen.press(keys![View(Work)]);
     let text = screen.shows("waits for PAY-1");
     assert!(text.contains("Blink  [5m and turn"), "{text}");
-    screen.press("\r");
+    screen.press(keys![Open]);
     screen.shows("Some bold words");
-    screen.press("\t\r");
+    screen.press(keys![NextLink, Open]);
     screen.shows("One row for each refund");
-    screen.press("?");
+    screen.press(keys![Help]);
     screen.shows("On an opened page");
-    screen.press("?\u{1b}");
+    screen.press(keys![Help, Close]);
     screen.shows("Some bold words");
     let bytes = String::from_utf8_lossy(&screen.bytes()).into_owned();
     assert!(bytes.contains("\u{1b}[7m") && !bytes.contains("\u{1b}[38;") && !bytes.contains("\u{1b}[;m") && !bytes.contains("\u{1b}[5m"), "{bytes:?}");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
     assert!(screen.is_as_before(before), "{}", screen.text());
 }
@@ -46,7 +46,7 @@ fn ui_07_every_way_to_end_or_leave_it_restores_the_terminal() {
 
     // Paused with the key, brought back, and quit with Ctrl-C.
     let mut screen = open(&[]);
-    screen.press("\u{1a}");
+    screen.press(keys![Suspend]);
     let start = std::time::Instant::now();
     while !screen.is_stopped() {
         assert!(start.elapsed().as_secs() < 20, "it did not pause");
@@ -55,7 +55,7 @@ fn ui_07_every_way_to_end_or_leave_it_restores_the_terminal() {
     assert!(screen.is_as_before(before));
     screen.signal(libc::SIGCONT);
     screen.shows("review  PAY-1");
-    screen.press("\u{3}");
+    screen.press(keys![Leave]);
     assert!(screen.ends().success() && screen.is_as_before(before));
 
     // The editor has the terminal as it was, and its change is there afterwards.
@@ -65,9 +65,9 @@ fn ui_07_every_way_to_end_or_leave_it_restores_the_terminal() {
         "#!/bin/sh\nstty -a | grep -q ' icanon' && stty -a | grep -q ' echo ' || exit 9\nsed -i.old 's/Export for the tax office/Export for the bank/' \"$1\"\n",
     );
     let mut screen = open(&[("VISUAL", editor.to_str().unwrap())]);
-    screen.press("E");
+    screen.press(keys![Editor]);
     screen.shows("review  PAY-1  Export for the bank");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success() && screen.is_as_before(before));
 
     // What the system sends when a window is closed.
@@ -107,7 +107,7 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
     // The list has room for all of them, and a tracker has to be there.
     let (world, _claude, _anna) = waiting("sqlite");
     let mut board = Board::new(world);
-    board.press("?");
+    board.press(keys![Help]);
     let mut terminal = Terminal::new(TestBackend::new(120, 220)).unwrap();
     terminal.draw(|frame| draw(frame, &mut board.app, Theme { color: true })).unwrap();
     let help = terminal.backend().to_string();
@@ -124,12 +124,20 @@ fn ui_45_the_list_of_keys_says_why_one_does_nothing_and_runs_the_others() {
     claude.ok(&["new", "Nobody works on it", "--state", "todo"]);
     let mut board = Board::new(world);
     // In each tab and on an opened page the list says the same as the key.
-    for way in ["1", "3", "3\u{1b}", "4", "6", "7", "3\n"] {
-        board.press(way);
+    for way in [
+        keys![View(You)],
+        keys![View(Work)],
+        keys![View(Work), Clear],
+        keys![View(Milestones)],
+        keys![View(Board)],
+        keys![View(Figures)],
+        keys![View(Work), Open],
+    ] {
+        board.press(way.clone());
         let place = board.app.place();
-        board.press("?");
+        board.press(keys![Help]);
         let Some(Dialog::Keys { lines, .. }) = board.app.dialog.clone() else { panic!("{way:?}") };
-        board.press("\u{1b}");
+        board.press(keys![Close]);
         assert!(lines.iter().filter(|line| line.place == place).count() > 20);
         for line in lines.iter().filter(|line| line.place == place) {
             let act = trk::tui::KEYS[line.binding].act;
@@ -150,16 +158,16 @@ fn ui_45_the_list_of_keys_says_why_one_does_nothing_and_runs_the_others() {
                 assert!(refused.is_none(), "{way:?} {}: {refused:?}", line.words);
             }
         }
-        board.press("\u{1b}");
+        board.press(if place == trk::tui::Place::Issue { keys![Back] } else { keys![Clear] });
     }
     // Found by its words, and run.
-    board.press("3?state\n");
+    board.press(keys![View(Work), Help, "state", Enter]);
     assert!(matches!(board.app.dialog, Some(Dialog::Choose { what: trk::tui::Pick::State, .. })), "{:?}", board.app.dialog);
-    board.press("\u{1b}?what comes\n");
+    board.press(keys![Close, Help, "what comes", Enter]);
     assert!(matches!(board.app.dialog, Some(Dialog::Keys { .. })), "nothing contains that, so the list stays");
-    board.press("\u{1b}1?end the claim\n");
+    board.press(keys![Close, View(You), Help, "end the claim", Enter]);
     assert!(board.app.dialog.is_some() && board.app.message.as_ref().is_some_and(|said| said.contains("works on")), "{:?}", board.app.message);
-    board.press("?");
+    board.press(keys![Close]);
     assert!(board.app.dialog.is_none());
     drop(anna);
 }
@@ -169,7 +177,7 @@ fn ui_45_the_list_of_keys_says_why_one_does_nothing_and_runs_the_others() {
 fn ui_47_what_is_said_has_a_sign_and_two_lines() {
     let (world, _claude, _anna) = waiting("sqlite");
     let mut board = Board::new(world);
-    board.press("4");
+    board.press(keys![View(Milestones)]);
     board.app.message =
         Some(trk::tui::Said::no("nobody has handed anything over that could be accepted here, so choose another issue with the arrows first".into()));
     for size in [(60, 15), (80, 24)] {
@@ -184,14 +192,17 @@ fn ui_47_what_is_said_has_a_sign_and_two_lines() {
 fn ui_08_tab_goes_round_the_views() {
     let mut app = trk::tui::App::default();
     use trk::tui::View::*;
-    for (key, views) in [("\t", [Agents, Work, Milestones, Order, Board, Figures, You]), ("⇤", [Figures, Board, Order, Milestones, Work, Agents, You])] {
+    for (key, views) in [
+        (keys![NextView], [Agents, Work, Milestones, Order, Board, Figures, You]),
+        (keys![PreviousView], [Figures, Board, Order, Milestones, Work, Agents, You]),
+    ] {
         for view in views {
-            deciding::press(&mut app, key);
+            deciding::press(&mut app, key.clone());
             assert_eq!(app.view, view, "{key:?}");
         }
     }
     // It does not leave a text, and on the board it does the same as in a list.
-    deciding::press(&mut app, "n\t");
+    deciding::press(&mut app, keys![New, Forward]);
     assert_eq!(app.view, trk::tui::View::You);
     let key = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Tab);
     assert_eq!(trk::tui::act(trk::tui::Place::Board, key), trk::tui::act(trk::tui::Place::List, key));
@@ -212,7 +223,7 @@ fn ui_07_no_git_stays_behind_when_the_screen_ends() {
     for how in ["quit", "closed"] {
         let mut screen = terminal::Terminal::start(&anna, (80, 24), &[("PATH", &path)]);
         // What this computer knows is there while Git still hangs.
-        screen.press("3");
+        screen.press(keys![View(Work)]);
         screen.shows("PAY-1  Export");
         let start = std::time::Instant::now();
         let process = loop {
@@ -223,7 +234,7 @@ fn ui_07_no_git_stays_behind_when_the_screen_ends() {
             std::thread::sleep(std::time::Duration::from_millis(20));
         };
         match how {
-            "quit" => screen.press("q"),
+            "quit" => screen.press(keys![Quit]),
             _ => screen.signal(libc::SIGHUP),
         }
         screen.ends();
@@ -238,30 +249,31 @@ fn ui_07_a_question_points_and_a_choice_fit_into_the_smallest_screen() {
     let (_world, _claude, anna) = waiting("sqlite");
     let mut screen = terminal::Terminal::start(&anna, (60, 15), &[("NO_COLOR", "1")]);
     screen.until("the list", |text| text.contains("> answer  PAY-1") && !text.lines().next().unwrap().contains('…'));
-    screen.press("H");
-    screen.shows("held until S");
+    screen.press(keys![Hold]);
+    screen.shows(&format!("held until {}", sign(Act::SendNow)));
     // Several lines, one of them pasted with signs that would steer the terminal, and more than there is room for.
-    screen.press(
-        "r\u{1b}[200~First line\rSecond\u{1b}[5m line\u{1b}[201~\u{1b}\rThird, which is much longer than the sixty columns that this terminal has for it",
+    screen.press(keys![Answer]);
+    screen.sends(
+        "\u{1b}[200~First line\rSecond\u{1b}[5m line\u{1b}[201~\u{1b}\rThird, which is much longer than the sixty columns that this terminal has for it",
     );
     let text = screen.shows("for it");
     assert!(text.contains("Your answer to question 1 of PAY-1") && text.contains("Second[5m line") && text.contains("> answer  PAY-1"), "{text}");
-    screen.press("\u{1b}");
+    screen.press(keys![Close]);
     screen.until("the list again", |text| !text.contains("Third"));
-    screen.press("jja");
-    screen.until("the way out", |text| text.contains("Not confirmed yet in PAY-3") && text.contains("Esc close"));
-    screen.press("\u{1b}");
+    screen.press(keys![Down, Down, Accept]);
+    screen.until("the way out", |text| text.contains("Not confirmed yet in PAY-3") && text.contains(&label(Act::Close)));
+    screen.press(keys![Close]);
     screen.until("the list again", |text| !text.contains("Not confirmed"));
-    screen.press("s");
+    screen.press(keys![Sort]);
     let text = screen.shows("Where does PAY-3 go?");
     assert!(text.contains("the same as another issue") && text.contains("PAY-3"), "{text}");
-    screen.press("\u{3}");
+    screen.press(keys![Also(Close)]);
     screen.until("the list again", |text| !text.contains("Where does"));
-    screen.press("r");
+    screen.press(keys![Answer]);
     screen.shows("A comment on PAY-3");
-    screen.press("\u{3}");
+    screen.press(keys![Also(Close)]);
     screen.until("the list again", |text| !text.contains("A comment on"));
-    screen.press("\u{3}");
+    screen.press(keys![Leave]);
     assert!(screen.ends().success());
 }
 
@@ -278,37 +290,37 @@ fn ui_26_a_sentence_after_a_refused_key_decides_nothing() {
     claude.ok(&["next", "2"]);
     let mut screen = opened(&anna, (100, 30));
     // Without a question the key for an answer takes a comment, also on what an agent works on.
-    screen.press("r");
+    screen.press(keys![Answer]);
     screen.shows("A comment on PAY-1. It changes nothing else");
-    screen.press("a good idea, but\r");
+    screen.press(keys!["a good idea, but", Enter]);
     screen.shows("comment: a good idea, but");
-    screen.press("S");
+    screen.press(keys![SendNow]);
     screen.shows("1 decision stored");
-    screen.press("2r");
+    screen.press(keys![View(Agents), Answer]);
     screen.shows("A comment on PAY-2");
-    screen.press("Mind the cents\rS");
+    screen.press(keys!["Mind the cents", Enter, SendNow]);
     screen.until("the second one", |text| text.contains("1 decision stored") && !text.contains("not stored yet"));
     let issue = |number: &str| serde_json::from_str::<Value>(&anna.ok(&["show", number, "--json", "state,comments,assignee"])).unwrap();
     let (first, second) = (issue("1"), issue("2"));
     assert!(first["state"] == "Review" && first.to_string().contains("a good idea, but"), "{first}");
     assert!(second["state"] == "In Progress" && second.to_string().contains("Mind the cents"), "{second}");
     // A key that has nothing to ask says so in a box of its own. Letters do nothing there, and arrows go on.
-    for (key, why) in [("b", "nobody has handed PAY-3 over yet"), ("d", "PAY-3 has no open question"), ("t", "no sprint")] {
-        screen.press("3");
+    for (key, why) in [(keys![SendBack], "nobody has handed PAY-3 over yet"), (keys![Document], "PAY-3 has no open question"), (keys![InSprint], "no sprint")] {
+        screen.press(keys![View(Work)]);
         screen.press(key);
         screen.shows(why);
-        screen.press("a sad plan, please");
-        screen.until(why, |text| text.contains(why) && text.contains("Esc close"));
-        screen.press("\u{1b}");
+        screen.press(keys!["a sad plan, please"]);
+        screen.until(why, |text| text.contains(why) && text.contains(&label(Act::Close)));
+        screen.press(keys![Close]);
         screen.until("the list", |text| !text.contains(why) && text.contains("all keys"));
     }
-    screen.press("b");
+    screen.press(keys![SendBack]);
     screen.shows("nobody has handed PAY-3 over yet");
-    screen.press("\u{1b}[B");
+    screen.press(keys![Down]);
     screen.until("the next row", |text| chosen(text, "PAY-2") && !text.contains("nobody has handed"));
     assert!(screen.text().contains("PAY-1") && !screen.text().contains("not stored yet"), "{}", screen.text());
     assert_eq!((issue("3")["state"].as_str(), issue("3")["assignee"].as_str()), (Some("Todo"), None));
-    screen.press("q");
+    screen.press(literally("q"));
     assert!(screen.ends().success());
 }
 
@@ -335,14 +347,14 @@ fn ui_18_it_is_visible_which_side_has_the_keys() {
             screen[(half, 12)].symbol() == "┃",
         )
     };
-    deciding::press(&mut board.app, "1");
+    deciding::press(&mut board.app, keys![View(You)]);
     let list = look(&mut board, 130);
     assert_eq!(list, (true, false, false, false));
-    deciding::press(&mut board.app, "\n");
+    deciding::press(&mut board.app, keys![Open]);
     assert_eq!(look(&mut board, 130), (false, true, true, true));
     // Where the issue covers the list, its title says the same.
     assert!(look(&mut board, 80).1);
-    deciding::press(&mut board.app, "\u{1b}");
+    deciding::press(&mut board.app, keys![Back]);
     assert_eq!(look(&mut board, 130), list);
 }
 
@@ -360,12 +372,12 @@ fn ui_19_every_key_has_a_visible_answer() {
         terminal.backend().buffer().clone()
     };
     let silent = desk(&world, |desk, now| {
-        let shown = |way: &str, known: bool| {
+        let shown = |way: &Keys, known: bool| {
             let mut app = App::of("here".into());
             app.update(Message::Fetched(Ok(String::new())));
             app.update(loaded(desk, now, Vec::new()));
-            for key in way.chars() {
-                deciding::press(&mut app, &key.to_string());
+            for stroke in &way.0 {
+                deciding::press(&mut app, Keys(vec![stroke.clone()]));
                 if let Some(trk::tui::Item::Issue(number)) = app.subject().filter(|_| known) {
                     app.update(Message::Issue(number, Ok(desk.issue(number).unwrap().map(Box::new))));
                 }
@@ -375,11 +387,27 @@ fn ui_19_every_key_has_a_visible_answer() {
         let mut silent = Vec::new();
         // On a wide and a small screen, and also while an issue is still being read.
         for (width, known) in [(80, true), (130, true), (130, false)] {
-            for way in ["1", "2", "3", "4", "3v", "1\n", "2\n", "3\n", "?", "c", "n", "/", "1r", "1↓a", "3s", "3p", "3m", "3l", "3w", "3o", "2x"] {
-                let mut app = shown(way, known);
+            let asks = [keys![Sort], keys![Priority], keys![Milestone], keys![Labels], keys![Blockers], keys![Owner], keys![Only], keys![Open]];
+            let ways = [
+                keys![View(You)],
+                keys![View(Agents)],
+                keys![View(Work)],
+                keys![View(Milestones)],
+                keys![View(You), Open],
+                keys![View(Agents), Open],
+                keys![Help],
+                keys![Commands],
+                keys![New],
+                keys![Filter],
+                keys![View(You), Answer],
+                keys![View(You), Down, Accept],
+                keys![View(Agents), Release],
+            ];
+            for way in ways.into_iter().chain(asks.map(|ask| Keys([keys![View(Work)].0, ask.0].concat()))) {
+                let mut app = shown(&way, known);
                 let (place, before) = (app.place(), picture(&mut app, width));
                 for binding in at(place) {
-                    let mut app = shown(way, known);
+                    let mut app = shown(&way, known);
                     let effects = app.update(Message::Key(binding.events().next().unwrap()));
                     // They leave the screen, which is an answer as well.
                     let leaves = effects.iter().any(|effect| matches!(effect, Effect::Quit | Effect::Suspend | Effect::Edit(_)));
@@ -409,27 +437,27 @@ fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
         terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
         terminal.backend().to_string()
     };
-    deciding::press(&mut board.app, "R");
+    deciding::press(&mut board.app, keys![Refresh]);
     assert!(text(&mut board).contains("fetching"));
     board.app.update(Message::Fetched(Ok(String::new())));
     let after = text(&mut board);
     assert!(!after.contains("fetching") && after.contains("this is the newest state"), "{after}");
     // One that was not asked for says nothing.
-    deciding::press(&mut board.app, "3");
+    deciding::press(&mut board.app, keys![View(Work)]);
     board.app.update(Message::Fetched(Ok(String::new())));
     let list = text(&mut board);
     assert!(!list.contains("newest state") && list.contains("↓ 1 of 16") && !list.contains("↑"), "{list}");
     for _ in 0..20 {
-        deciding::press(&mut board.app, "↓");
+        deciding::press(&mut board.app, keys![Down]);
     }
     let end = text(&mut board);
     assert!(end.contains("↑ 16 of 16") && end.contains("this is the end"), "{end}");
-    deciding::press(&mut board.app, "Hj");
-    assert!(text(&mut board).contains("held until S"));
-    deciding::press(&mut board.app, "W");
+    deciding::press(&mut board.app, keys![Hold, Down]);
+    assert!(text(&mut board).contains(&format!("held until {}", sign(Act::SendNow))));
+    deciding::press(&mut board.app, literally("W"));
     assert!(text(&mut board).contains("W does nothing here. ? shows all keys"));
     // Whoever writes is not disturbed.
-    deciding::press(&mut board.app, "nz");
+    deciding::press(&mut board.app, keys![New, "z"]);
     assert_eq!(board.app.message, None);
 }
 
@@ -453,7 +481,7 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
             let below = &lines[lines.iter().rposition(|line| line.starts_with(['─', '╰', '┗'])).unwrap() + 1..];
             below.iter().map(|line| (*line).to_owned()).collect::<Vec<_>>()
         };
-        for (keys, place) in [("", Place::List), ("\n", Place::Issue)] {
+        for (keys, place) in [(keys![], Place::List), (keys![Open], Place::Issue)] {
             deciding::press(&mut app, keys);
             app.update(Message::Issue(1, Ok(desk.issue(1).unwrap().map(Box::new))));
             for width in [100, 120, 320] {
@@ -469,7 +497,7 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
             assert!(small.len() == 1 && small[0].contains("? all keys"), "{small:?}");
         }
         // What nobody can go to is not promised.
-        deciding::press(&mut app, "\u{1b}3\n");
+        deciding::press(&mut app, keys![Back, View(Work), Open]);
         let alone = app.items().iter().find_map(|(item, _)| if let trk::tui::Item::Issue(n) = item { Some(*n).filter(|n| *n == 3) } else { None }).unwrap();
         app.opened.last_mut().unwrap().item = trk::tui::Item::Issue(alone);
         app.update(Message::Issue(alone, Ok(desk.issue(alone).unwrap().map(Box::new))));
@@ -602,22 +630,13 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     }
     assert!(pages > 20, "only {pages} pages were read");
     // Messages of the program. The letters a and x and the digits are words and numbers as well, so only the review sees them.
-    for file in [
-        "src/tui.rs",
-        "src/tui/app.rs",
-        "src/tui/app/answer.rs",
-        "src/tui/app/filter.rs",
-        "src/tui/app/mouse.rs",
-        "src/tui/app/order.rs",
-        "src/tui/app/plan.rs",
-        "src/tui/decide.rs",
-        "src/tui/draw.rs",
-        "src/tui/draw/boxes.rs",
-        "src/tui/draw/lists.rs",
-        "src/tui/draw/look.rs",
-        "src/cli/screen.rs",
-    ] {
-        for (at, line) in fs::read_to_string(root.join(file)).unwrap().lines().enumerate().filter(|(_, line)| !line.trim_start().starts_with("//")) {
+    for file in
+        rust(&root.join("src/tui")).into_iter().chain([root.join("src/tui.rs"), root.join("src/cli/screen.rs")]).filter(|file| !file.ends_with("keys.rs"))
+    {
+        let file = file.strip_prefix(root).unwrap().display().to_string();
+        for (at, line) in
+            fs::read_to_string(root.join(&file)).unwrap().lines().enumerate().filter(|(_, line)| !line.trim_start().starts_with("//") && !line.contains("'\"'"))
+        {
             for text in line.split('"').skip(1).step_by(2).filter(|text| text.contains(' ')) {
                 let words: Vec<&str> = text.split(' ').collect();
                 for (n, word) in words.iter().enumerate() {
@@ -634,6 +653,50 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
+/// All files of a folder and those below it.
+fn rust(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let paths = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path());
+    paths.flat_map(|path| if path.is_dir() { rust(&path) } else { vec![path] }).filter(|path| path.extension().is_some_and(|end| end == "rs")).collect()
+}
+
+/// A key has its one place in the table. 527 tests pressed letters such as 3/refund until the owner asked who would find them after a change
+/// (TRK-332).
+#[test]
+fn ui_21_code_and_tests_name_what_a_key_does() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // The table, the strokes made from it, and the tests about keys as such.
+    let own = ["src/tui/keys.rs", "tests/suite/screen/pressing.rs", "tests/suite/screen/keys.rs"];
+    // Not the end of another word, as in "the later reply".
+    let says = |line: &str, label: &str| line.match_indices(label).any(|(at, _)| !line[..at].ends_with(|c: char| c.is_alphanumeric()));
+    let wrong = |line: &str| {
+        let typed = line.split("keys![\"").skip(1).any(|rest| rest.split('"').next().is_some_and(|text| text.chars().count() == 1));
+        let by_hand = ["KeyCode::Char('", "literally(\"", "event(KeyCode::"].iter().any(|code| line.contains(code));
+        let sent = line.split("sends(\"").skip(1).any(|rest| !rest.starts_with("\\u{1b}"));
+        // A text that is expected: what the last lines say of a key, and a tab with its number.
+        let named = trk::tui::KEYS.iter().filter(|binding| binding.words.len() > 3).any(|binding| says(line, &format!("{} {}", binding.sign, binding.words)));
+        let tabs = trk::tui::View::TABS.iter().any(|view| says(line, &tab(*view)));
+        typed || by_hand || sent || line.contains('"') && (named || tabs)
+    };
+    assert!(wrong("screen.press(keys![\"q\"]);") && wrong("screen.press(literally(\"3p\"));") && wrong("screen.sends(\"3p\");"));
+    for seen in [label(Act::Sort), format!("[{} 5]", tab(View::Work))] {
+        assert!(wrong(&format!("text.contains(\"{seen}\")")), "{seen}");
+    }
+    assert!(!wrong("screen.press(keys![View(Work), Filter, \"refund\", Enter]);"));
+    let files = ["src", "tests"].iter().flat_map(|folder| rust(&root.join(folder)));
+    let mut found = Vec::new();
+    for file in files {
+        let name = file.strip_prefix(root).unwrap().display().to_string();
+        let text = std::fs::read_to_string(&file).unwrap();
+        let lines = text.lines().enumerate().filter(|(_, line)| !own.contains(&name.as_str()) && wrong(line));
+        found.extend(lines.map(|(at, line)| format!("{name}:{}: {}", at + 1, line.trim())));
+    }
+    assert!(
+        found.is_empty(),
+        "name the action, not its key, as in keys![View(Work), Filter, \"refund\", Enter], label(Act::Sort) and tab(View::Work):\n{}",
+        found.join("\n")
+    );
+}
+
 /// What a dialog offers is reached with Tab as well, and a text that has no other step stays as it is.
 #[test]
 fn ui_08_tab_moves_in_every_dialog() {
@@ -644,12 +707,14 @@ fn ui_08_tab_moves_in_every_dialog() {
         Some(Dialog::Choose { row, .. } | Dialog::Check { row, .. } | Dialog::Points { row, .. }) => *row,
         other => panic!("{other:?}"),
     };
-    for key in ["3p", "w"] {
-        deciding::press(&mut board.app, key);
-        deciding::press(&mut board.app, "\t\t⇤");
-        assert_eq!(row(&board), 1, "{key}");
-        deciding::press(&mut board.app, "\u{1b}");
+    for key in [keys![View(Work), Priority], keys![Blockers]] {
+        deciding::press(&mut board.app, key.clone());
+        deciding::press(&mut board.app, keys![Also(Down), Also(Down), Also(Up)]);
+        assert_eq!(row(&board), 1, "{key:?}");
+        deciding::press(&mut board.app, keys![Close]);
     }
-    deciding::press(&mut board.app, "1↓bno\tt");
+    deciding::press(&mut board.app, keys![View(You), Down, SendBack, "no"]);
+    deciding::press(&mut board.app, literally("\t"));
+    deciding::press(&mut board.app, keys!["t"]);
     assert!(matches!(&board.app.dialog, Some(Dialog::Write { input, .. }) if input.value() == "not"), "{:?}", board.app.dialog);
 }

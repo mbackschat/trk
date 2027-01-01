@@ -82,24 +82,24 @@ fn ui_44_a_figure_opens_the_issues_that_it_counts() {
     let mut board = Board::new(project());
     let message = aged(&board.world, older, |desk, now| loaded(desk, now, Vec::new()));
     board.app.update(message);
-    board.press("7");
+    board.press(keys![View(Figures)]);
     assert_eq!(board.app.view, View::Figures);
     let seen = board.seen();
     assert!(seen.contains("Created and finished, last 30 days") && seen.contains("about 14 days more: 6 finished in the last 28 days"), "{seen}");
-    board.press("j");
+    board.press(keys![Down]);
     assert!(chosen(&board.seen(), "✔ finished") || board.seen().contains("finished"), "{}", board.seen());
-    board.press("\n");
+    board.press(keys![Open]);
     let page = board.seen();
     assert!(page.contains("Created and finished: finished") && page.contains("6 issues") && page.contains("✔ PAY-6"), "{page}");
     assert_eq!(board.app.links(), [1, 2, 3, 4, 5, 6]);
-    board.press("\t\n");
+    board.press(keys![NextLink, Open]);
     assert_eq!(board.app.subject(), Some(Item::Issue(1)));
-    board.press("\u{1b}\u{1b}");
+    board.press(keys![Back, Back]);
     assert_eq!((board.app.view, board.app.subject()), (View::Figures, Some(Item::Figure(1))));
-    board.press("a");
+    board.press(keys![Accept]);
     assert!(board.kept.is_empty() && board.seen().contains("this counts issues"), "{}", board.seen());
     // The list begins where one is.
-    board.press("f↓\n");
+    board.press(keys![Fields, Down, Enter]);
     let seen = board.seen();
     assert!(seen.contains("last 90 days") && !seen.contains("last 30 days"), "{seen}");
 }
@@ -110,20 +110,20 @@ fn ui_44_all_areas_are_reached_in_every_size() {
     let mut board = Board::new(project());
     let message = aged(&board.world, older, |desk, now| loaded(desk, now, Vec::new()));
     board.app.update(message);
-    board.press("7");
+    board.press(keys![View(Figures)]);
     let desk_areas = desk(&board.world, |desk, now| {
         let trk::tui::Message::Loaded(Ok(shown)) = loaded(desk, now, Vec::new()) else { unreachable!() };
         areas(&shown, 1)
     });
     assert_eq!(desk_areas.len(), 12);
     for size in [(60, 15), (80, 24), (130, 40), (180, 50)] {
-        board.press("⇱");
+        board.press(keys![First]);
         let mut seen = String::new();
         for _ in 0..40 {
             let text = lines(&drawn(&mut board, size, false)).join("\n");
             assert_eq!(text, lines(&drawn(&mut board, size, true)).join("\n"));
             seen += &text;
-            board.press("j");
+            board.press(keys![Down]);
         }
         for area in &desk_areas {
             assert!(seen.contains(&area.title[..area.title.len().min(20)]), "{size:?} {}: {seen}", area.title);
@@ -133,6 +133,6 @@ fn ui_44_all_areas_are_reached_in_every_size() {
     // An empty project has no frames around nothing.
     let (world, _claude) = World::new("sqlite");
     let mut board = Board::new(world);
-    board.press("7");
+    board.press(keys![View(Figures)]);
     assert!(board.seen().contains("no issue yet"), "{}", board.seen());
 }

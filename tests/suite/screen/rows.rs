@@ -216,7 +216,7 @@ fn ui_01_an_issue_with_two_open_questions_has_two_rows_to_choose() {
     for _ in 0..8 {
         let now = marked(&screen.text());
         seen.insert(now.clone());
-        screen.press("j");
+        screen.press(keys![Down]);
         let start = std::time::Instant::now();
         while marked(&screen.text()) == now && start.elapsed().as_millis() < 700 {
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -241,9 +241,9 @@ fn fe_01_the_screen_says_that_finished_work_is_only_on_another_branch() {
     anna.ok(&["new", "Table", "--state", "done"]);
     anna.ok(&["new", "Show it", "--state", "todo", "--blocked-by", "1"]);
     let mut screen = terminal::Terminal::start(&anna, (150, 40), &[]);
-    screen.press("3");
+    screen.press(keys![View(Work)]);
     screen.shows("PAY-1 is Done, but its commit is not in this branch");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -267,9 +267,9 @@ fn sf_01_the_screen_names_unmerged_work_on_the_same_files() {
     ben.ok(&["next", "1"]);
     claude.ok(&["next", "2"]);
     let mut screen = opened(&claude.at(claude.folder.clone(), claude.home.clone()).person(), (190, 40));
-    screen.press("3/tax\r");
+    screen.press(keys![View(Work), Filter, "tax", Enter]);
     screen.shows("PAY-1 (ben, In Progress) has changed the same files, not merged");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -349,24 +349,24 @@ fn ui_23_the_screen_has_the_local_time_for_what_it_takes_back_and_for_a_day_that
     let local = at.plus(5 * 3600 + 45 * 60).to_string()[..16].replace('T', " ");
     let mut screen = terminal::Terminal::start(&anna, (120, 40), &[("SSH_CONNECTION", "test"), ("TZ", "XXX-05:45")]);
     screen.until("the tracker", is_open);
-    screen.press("3u");
+    screen.press(keys![View(Work), TakeBack]);
     // The words are broken inside the frame of the dialog.
     let words = |text: &str| text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
     screen.until(&format!("the change of {local}"), |text| words(text).contains(&format!("priority of {local}? It is")));
-    screen.press("\u{1b}");
+    screen.press(keys![Clear]);
     screen.until("closed", |text| !text.contains("Take back"));
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 
     // The same zone for a day that is typed.
     anna.ok(&["new", "Wait", "--state", "needs-attention"]);
     let mut screen = terminal::Terminal::start(&anna, (120, 40), &[("SSH_CONNECTION", "test"), ("TZ", "XXX-05:45")]);
     screen.until("what waits", |text| text.contains("Wait"));
-    screen.press("slater\r");
+    screen.press(keys![Sort, "later", Enter]);
     screen.until("the question", |text| words(text).contains("come back?"));
-    screen.press("\u{15}2030-07-15\r");
+    screen.press(keys![WIPE, "2030-07-15", Enter]);
     screen.until("the decision", |text| !words(text).contains("come back?"));
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
     let snoozed = anna.ok(&["show", "2", "--json", "snoozed"]);
     assert!(snoozed.contains("2030-07-14T18:15:00Z"), "{snoozed}");
@@ -481,7 +481,7 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
     ] {
         let mut screen = terminal::Terminal::start(&anna, size, &[("SSH_CONNECTION", "test")]);
         screen.until("the tracker", |text| text.contains("ou") && !text.contains("reading") && !text.lines().next().unwrap_or_default().contains('…'));
-        screen.press("3");
+        screen.press(keys![View(Work)]);
         let text = screen.until("the rows", |text| text.contains("PAY-1↑"));
         for word in says {
             assert!(text.contains(word), "{size:?} {word}: {text}");
@@ -491,20 +491,20 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
         }
         // The line of tabs always says where one is, and that there are others.
         let tabs = text.lines().next().unwrap();
-        assert!(tabs.contains("[3 Work") && (size.0 > 50 || tabs.contains(['‹', '›'])), "{text}");
+        assert!(tabs.contains(&format!("[{}", tab(View::Work))) && (size.0 > 50 || tabs.contains(['‹', '›'])), "{text}");
         // All rows end their columns at the same place.
         if size.0 == 99 {
             let end = |word: &str| text.lines().find_map(|line| line.find(word).map(|at| line[..at].chars().count() + word.chars().count())).unwrap();
             assert_eq!(end("○ 0/1 parts"), end("◑ 1/2"), "{text}");
         }
-        screen.press("6");
-        let text = screen.until("the board", |text| text.contains("[6 Board"));
+        screen.press(keys![View(Board)]);
+        let text = screen.until("the board", |text| text.contains(&format!("[{}", tab(View::Board))));
         assert!(text.contains("PAY-1↑ Export"), "{size:?}: {text}");
         if size == (60, 15) {
             assert!(text.contains("Todo · 4") && text.contains("Backlog · 1"), "two columns: {text}");
             assert!(text.contains("of a year as a file") || text.contains("a year as a file"), "the title goes on: {text}");
         }
-        screen.press("q");
+        screen.press(keys![Quit]);
         assert!(screen.ends().success());
     }
 }
@@ -516,16 +516,22 @@ fn ui_32_every_tab_and_box_can_be_drawn_in_every_size() {
     let (world, _claude, anna) = waiting("sqlite");
     anna.ok(&["milestone", "Release"]);
     anna.ok(&["set", "1", "--milestone", "M1"]);
-    for keys in ["1", "2", "3", "4", "5", "6", "3r", "3p", "3n", "3\n", "3/", "3f", "?", "c"] {
+    // An empty tab and one about figures have no chosen row, and a box may cover it.
+    use trk::tui::View;
+    let has_row = |view| matches!(view, View::You | View::Work | View::Milestones | View::Order | View::Board);
+    let tabs = View::TABS.map(|view| (keys![View(view)], has_row(view)));
+    let others =
+        [keys![Answer], keys![Priority], keys![New], keys![Open], keys![Filter], keys![Fields]].map(|keys| Keys([keys![View(Work)].0, keys.0].concat()));
+    for (keys, has_row) in tabs.into_iter().chain(others.into_iter().chain([keys![Help], keys![Commands]]).map(|keys| (keys, false))) {
         let mut app = trk::tui::App::of("here".into());
         app.update(seen(&world, Vec::new()));
-        deciding::press(&mut app, keys);
+        deciding::press(&mut app, keys.clone());
         for (width, height) in [(20, 6), (24, 9), (31, 7), (40, 12), (52, 10), (59, 15), (60, 15), (99, 20), (100, 20), (200, 50)] {
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal.draw(|frame| trk::tui::draw(frame, &mut app, trk::tui::Theme { color: false })).unwrap();
             let text = terminal.backend().to_string();
             assert!(!text.contains("needs 20"), "{keys} {width} x {height}: {text}");
-            assert!(keys.len() > 1 || "2?c".contains(keys) || text.contains("> "), "{keys} {width} x {height}: {text}");
+            assert!(!has_row || text.contains("> "), "{keys} {width} x {height}: {text}");
         }
     }
 }

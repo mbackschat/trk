@@ -41,8 +41,8 @@ impl Board {
 fn ui_42_tabs_rows_keys_and_boxes_are_used_with_the_mouse() {
     let (world, _claude, _anna) = waiting("sqlite");
     let mut board = Board::new(world);
-    board.click("3 Work");
-    assert!(board.seen().contains("[3 Work"));
+    board.click(&tab(View::Work));
+    assert!(board.seen().contains(&format!("[{}", tab(View::Work))));
     // One click chooses, another one on the same row opens, and beside it is the way back.
     board.click("PAY-3  Receipt");
     assert!(chosen(&board.seen(), "PAY-3") && board.app.place() == At::List);
@@ -50,23 +50,23 @@ fn ui_42_tabs_rows_keys_and_boxes_are_used_with_the_mouse() {
     assert!(chosen(&board.seen(), "PAY-2") && board.app.place() == At::List);
     board.click("PAY-2  Export");
     assert_eq!(board.app.place(), At::Issue);
-    board.click("Esc back");
+    board.click(&label(Act::Back));
     assert_eq!(board.app.place(), At::List);
     // A key in the last lines, a choice in a box, and the button that closes it.
-    board.click("s change state");
+    board.click(&label(Act::Sort));
     assert!(board.seen().contains("Where does PAY-2 go?"));
-    board.click("Esc close");
+    board.click(&label(Act::Close));
     assert!(!board.seen().contains("Where does PAY-2 go?"));
-    board.press("p");
+    board.press(keys![Priority]);
     board.click("High");
     assert!(board.kept.len() == 1 && board.seen().contains("→ priority high"), "{}", board.seen());
     // A click beside it closes a box as well, and decides nothing.
-    board.press("s");
+    board.press(keys![Sort]);
     assert!(board.seen().contains("Where does PAY-2 go?"));
     board.does(MouseEventKind::Down(MouseButton::Left), (3, 35));
     assert!(!board.seen().contains("Where does PAY-2 go?") && board.kept.len() == 1);
     // What is under the pointer shows that it can be clicked.
-    let tab = board.at("6 Board");
+    let tab = board.at(&tab(View::Board));
     let Message::Mouse(over) = event(MouseEventKind::Moved, tab) else { unreachable!() };
     assert!(board.app.feels(over) && !board.app.feels(over), "only entering it changes the picture");
     assert!(drawn(&mut board, SIZE, false)[tab].modifier.contains(ratatui::style::Modifier::UNDERLINED));
@@ -77,7 +77,7 @@ fn ui_42_tabs_rows_keys_and_boxes_are_used_with_the_mouse() {
 fn ui_42_a_filter_is_chosen_by_clicks_alone() {
     let (world, _claude, _anna) = waiting("sqlite");
     let mut board = Board::new(world);
-    board.press("3");
+    board.press(keys![View(Work)]);
     let name = board.at("State: all");
     board.click("State: all");
     let title = board.at("Show only these: State");
@@ -99,7 +99,7 @@ fn ui_42_the_wheel_scrolls_what_is_under_the_pointer() {
     let long = (0..80).map(|n| format!("Line {n}\n\n")).collect::<String>();
     claude.ok(&["new", "Long", "--state", "todo", "--description", &long]);
     let mut board = Board::new(world);
-    board.press("3");
+    board.press(keys![View(Work)]);
     board.choose(5);
     board.read(5);
     let text = board.at("Line 2");
@@ -119,7 +119,7 @@ fn ui_42_a_card_is_dragged_to_another_column() {
     let (world, claude, _anna) = waiting("sqlite");
     claude.ok(&["new", "Later", "--state", "todo"]);
     let mut board = Board::new(world);
-    board.press("6");
+    board.press(keys![View(Board)]);
     let card = board.at("PAY-5");
     let drag = |board: &mut Board, from, to| {
         board.does(MouseEventKind::Down(MouseButton::Left), from);
@@ -148,22 +148,22 @@ fn ui_42_the_mouse_can_be_left_to_the_terminal() {
     assert_eq!(count(&screen, ON), 1);
     // As a terminal says it: the button, the column and the row, from 1 on.
     let text = screen.text();
-    let at = text.lines().next().unwrap().find("3 Work").unwrap() + 1;
-    screen.press(&format!("\u{1b}[<0;{at};1M\u{1b}[<0;{at};1m"));
-    screen.shows("[3 Work");
-    screen.press("M");
+    let at = text.lines().next().unwrap().find(&tab(View::Work)).unwrap() + 1;
+    screen.sends(&format!("\u{1b}[<0;{at};1M\u{1b}[<0;{at};1m"));
+    screen.shows(&format!("[{}", tab(View::Work)));
+    screen.press(keys![Mouse]);
     screen.shows("the mouse selects text now");
     assert_eq!(count(&screen, OFF), 1);
-    screen.press("M");
+    screen.press(keys![Mouse]);
     screen.shows("the mouse works here again");
     assert_eq!(count(&screen, ON), 2);
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
     assert_eq!(count(&screen, OFF), 2);
     let mut screen = terminal::Terminal::start(&anna, (130, 40), &[("SSH_CONNECTION", "test"), ("TRK_MOUSE", "off")]);
     screen.until("the tracker", is_open);
     assert_eq!(count(&screen, ON), 0);
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -184,8 +184,8 @@ fn ui_42_what_is_copied_is_chosen_and_reaches_the_clipboard() {
     let mut board = Board::new(world);
     board.choose(2);
     let copied = |effects: Vec<Effect>| effects.into_iter().find_map(|effect| if let Effect::Copy(text) = effect { Some(text) } else { None });
-    assert_eq!(copied(board.press("y\n")).as_deref(), Some("trk show 2"));
-    assert_eq!(copied(board.press("y↓\n")).as_deref(), Some("PAY-2"));
-    board.press("y");
+    assert_eq!(copied(board.press(keys![Copy, Enter])).as_deref(), Some("trk show 2"));
+    assert_eq!(copied(board.press(keys![Copy, Down, Enter])).as_deref(), Some("PAY-2"));
+    board.press(keys![Copy]);
     assert_eq!(copied(board.click("https://example.org/pull/7")).as_deref(), Some("https://example.org/pull/7"));
 }

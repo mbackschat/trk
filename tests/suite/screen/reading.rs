@@ -23,25 +23,25 @@ fn ui_43_a_long_list_and_a_long_page_say_what_and_where() {
         claude.ok(&["new", &format!("More {n}"), "--state", "todo"]);
     }
     let mut board = Board::new(world);
-    board.press("3");
+    board.press(keys![View(Work)]);
     board.choose(5);
     board.read(5);
     for size in [(130, 30), (70, 20)] {
         let text = lines(&drawn(&mut board, size, false)).join("\n");
         assert!(text.contains("↓ 2 of 35"), "{text}");
     }
-    board.press("\n");
+    board.press(keys![Open]);
     for size in [(130, 30), (70, 20)] {
-        board.press("⇱");
+        board.press(keys![First]);
         let top = lines(&drawn(&mut board, size, false)).join("\n");
         assert!(top.contains("↓ ") && top.contains(" %"), "{top}");
         for _ in 0..10 {
-            board.press("j");
+            board.press(keys![Down]);
         }
         let text = lines(&drawn(&mut board, size, false)).join("\n");
         assert!(!text.contains("Line 1 ") && text.contains("Todo · PAY-5  Long story"), "{text}");
         assert!(text.contains("↑↓ "), "{text}");
-        board.press("⇲");
+        board.press(keys![Last]);
         let end = lines(&drawn(&mut board, size, false)).join("\n");
         assert!(end.contains("Line 79") && end.contains("↑ 100 %"), "{end}");
     }
@@ -52,8 +52,8 @@ fn ui_43_a_long_list_and_a_long_page_say_what_and_where() {
 fn ui_43_all_lines_of_the_chosen_one_stand_out() {
     let (world, _claude, _anna) = waiting("sqlite");
     let mut board = Board::new(world);
-    for tab in ["1", "6"] {
-        board.press(tab);
+    for tab in [keys![View(You)], keys![View(Board)]] {
+        board.press(tab.clone());
         board.choose(3);
         let text = lines(&drawn(&mut board, (130, 40), false)).join("\n");
         let rows = drawn(&mut board, (130, 40), false);
@@ -71,7 +71,7 @@ fn ui_43_what_a_search_has_found_is_underlined() {
     claude.ok(&["new", "Round Refunds", "--state", "todo"]);
     claude.ok(&["new", "Something else", "--state", "todo", "--description", "About a **ref**und of cents"]);
     let mut board = Board::new(world);
-    board.press("3/refund\n");
+    board.press(keys![View(Work), Filter, "refund", Enter]);
     let message = desk(&board.world, |desk, now| {
         let trk::tui::Message::Loaded(Ok(mut shown)) = loaded(desk, now, Vec::new()) else { unreachable!() };
         shown.filter = "refund".into();
@@ -90,7 +90,7 @@ fn ui_43_what_a_search_has_found_is_underlined() {
         let text = lines(&drawn(&mut board, size, false)).join("\n");
         assert!(text.contains("in the text"), "{text}");
     }
-    board.press("6");
+    board.press(keys![View(Board)]);
     let text = lines(&drawn(&mut board, (150, 30), false)).join("\n");
     assert!(text.contains("in the text"), "{text}");
 }
@@ -105,7 +105,7 @@ fn ui_43_tables_code_and_finished_parts_are_told_apart() {
     claude.ok(&["new", "Open part", "--parent", "5", "--state", "todo"]);
     claude.ok(&["new", "Depends", "--state", "todo", "--blocked-by", "7"]);
     let mut board = Board::new(world);
-    board.press("3");
+    board.press(keys![View(Work)]);
     board.choose(5);
     board.read(5);
     let screen = drawn(&mut board, (130, 40), false);
@@ -133,7 +133,7 @@ fn ui_43_tables_code_and_finished_parts_are_told_apart() {
 fn ui_43_the_window_says_how_much_waits() {
     let (_world, _claude, anna) = waiting("sqlite");
     let mut screen = opened(&anna, (80, 24));
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
     let bytes = String::from_utf8_lossy(&screen.bytes()).into_owned();
     let (kept, named) = (bytes.find("\u{1b}[22;0t").unwrap(), bytes.find("\u{1b}]0;trk PAY · ").unwrap());
@@ -146,11 +146,11 @@ fn ui_43_the_window_says_how_much_waits() {
 fn ui_08_keys_with_long_names_stand_apart_from_their_words() {
     let (world, _claude, _anna) = waiting("sqlite");
     let mut board = Board::new(world);
-    board.press("?");
+    board.press(keys![Help]);
     let mut seen = String::new();
     for _ in 0..12 {
         seen += &lines(&drawn(&mut board, (130, 40), false)).join("\n");
-        board.press("j");
+        board.press(keys![Down]);
     }
     for binding in trk::tui::KEYS.iter().filter(|binding| binding.sign.chars().count() > 8) {
         assert!(seen.contains(&format!("{}  ", binding.sign)) || !seen.contains(binding.sign), "{}: {seen}", binding.sign);

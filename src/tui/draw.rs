@@ -567,10 +567,10 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
             let count = count(view).filter(|_| size < 3 || size < 4 && view == View::You).map(|count| format!(" {count}")).unwrap_or_default();
             // The brackets say it as well where nothing can be shown reversed.
             if here {
-                spans.push(Span::styled(format!("[{} {name}{count}]", view as usize + 1), theme.tab()));
+                spans.push(Span::styled(format!("[{} {name}{count}]", keys::sign(Act::View(view))), theme.tab()));
             } else {
                 let waits = if view == View::You && count != " 0" { theme.stage(Stage::Person).patch(theme.title()) } else { Style::new() };
-                spans.push(Span::styled(format!(" {}", view as usize + 1), theme.heading()));
+                spans.push(Span::styled(format!(" {}", keys::sign(Act::View(view))), theme.heading()));
                 spans.extend([Span::raw(format!(" {name}")), Span::styled(count, waits), Span::raw(" ")]);
             }
             places.push((view, from, wide(&spans) - from));
@@ -591,8 +591,8 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
 fn strip(app: &App, theme: Theme, width: usize, waiting: Option<usize>) -> Tabs {
     let tabs: Vec<View> = app.tabs().collect();
     let words = |view: View| match waiting {
-        Some(waiting) if view == View::You => format!(" 1 You {waiting} "),
-        _ => format!(" {} {} ", view as usize + 1, if view == View::You { "You" } else { name(view) }),
+        Some(waiting) if view == View::You => format!(" {} You {waiting} ", keys::sign(Act::View(view))),
+        _ => format!(" {} {} ", keys::sign(Act::View(view)), if view == View::You { "You" } else { name(view) }),
     };
     let here = tabs.iter().position(|view| *view == app.view).unwrap_or_default();
     let (mut from, mut to) = (here, here + 1);

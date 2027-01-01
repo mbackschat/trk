@@ -1,5 +1,6 @@
 //! The picture of `trk tui` on the front page, drawn by the code of the screen from a synthetic tracker. SVG is text, so it stays small and sharp.
 //! After a change of the screen: `cargo test --test suite picture -- --ignored`
+use super::screen::pressing::keys;
 use super::{
     cli::World,
     screen::{aged, loaded},
@@ -86,14 +87,14 @@ fn picture_of_the_screen() {
                 row.asks.iter_mut().for_each(|asked| asked.seconds = Some(age));
             }
             app.update(Message::Loaded(Ok(shown)));
-            super::screen::deciding::press(&mut app, "↓");
+            super::screen::deciding::press(&mut app, keys![Down]);
             app.update(Message::Issue(2, Ok(desk.issue(2).unwrap().map(Box::new))));
             let mut terminal = Terminal::new(TestBackend::new(SIZE.0, SIZE.1)).unwrap();
             terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
             keep("screen.svg", terminal.backend().buffer(), "PAY-2");
             // The board while somebody chooses what it shows.
-            super::screen::deciding::press(&mut app, "6");
-            super::screen::deciding::press(&mut app, "fprio\n↓ ");
+            super::screen::deciding::press(&mut app, keys![View(Board)]);
+            super::screen::deciding::press(&mut app, keys![Fields, "prio", Enter, Down, Confirm]);
             let mut terminal = Terminal::new(TestBackend::new(SIZE.0, 24)).unwrap();
             terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
             keep("board.svg", terminal.backend().buffer(), "✔ high");
@@ -154,7 +155,7 @@ fn picture_of_the_figures() {
         let mut app = App::of("here".into());
         app.update(Message::Fetched(Ok(String::new())));
         app.update(loaded(desk, now, Vec::new()));
-        super::screen::deciding::press(&mut app, "7");
+        super::screen::deciding::press(&mut app, keys![View(Figures)]);
         let mut terminal = Terminal::new(TestBackend::new(SIZE.0, 41)).unwrap();
         terminal.draw(|frame| draw(frame, &mut app, Theme { color: true })).unwrap();
         keep("stats.svg", terminal.backend().buffer(), "Created and finished");

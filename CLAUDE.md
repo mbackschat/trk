@@ -53,6 +53,8 @@ The language is Rust.
 - `scripts/walkthrough.sh record`: after an intended change of a reply, updates the [tour](docs/walkthrough.md) and the [script examples](docs/scripts.md), which `check.sh` compares with real replies using mdrun. Review its diff.
 - `scripts/check.sh <filter>`: only matching tests, for example `scripts/check.sh contract::sqlite`. Use this while working.
 
+**Name actions, not keys.** A key of the screen is written once, in the table `src/tui/keys.rs`. Code and messages take it from there with `sign(Act::Sort)`, tests press `keys![View(Work), Filter, "refund", Enter]` and expect `label(Act::Sort)` or `tab(View::Work)` from `tests/suite/screen/pressing.rs`. `literally(…)` is only for tests about the keys themselves. After a change of a key, UI-21 names the lines of the documents to correct.
+
 Keep checks light: a test uses `sqlite`, or `server` if several people take part, and `git` only if it is about pushes, commits, the remote, waiting notes or recovery ([why](docs/architecture.md#decisions)). Two or three writers in a test, no performance or load tests and no runs that break the code on purpose unless the owner asks ([why](docs/architecture.md#decisions)).
 
 Keep temporary data small. Throwaway builds go into `target/scratch`, which `scripts/check.sh` deletes, never into the session's scratchpad. Finish with the script after using Cargo directly, run Cargo commands one after another, and delete downloads and prototypes once their result is recorded. New integration tests are modules of `tests/suite`.

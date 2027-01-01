@@ -36,14 +36,19 @@ impl Board {
 #[test]
 fn ui_48_the_work_is_listed_by_what_belongs_together() {
     let mut board = Board::new(planned());
-    board.press("g");
+    board.press(keys![Sections]);
     assert!(board.seen().contains("only the list of 3 can be sectioned in another way"), "{}", board.seen());
-    board.press("3");
-    assert!(board.seen().contains("[3 Work 5]") && board.seen().contains("List by: state ▾"), "{}", board.seen());
+    board.press(keys![View(Work)]);
+    assert!(board.seen().contains(&format!("[{} 5]", tab(View::Work))) && board.seen().contains("List by: state ▾"), "{}", board.seen());
     let by = |board: &mut Board, name: &str| {
-        board.press(&format!("g{name}\n"));
+        board.press(keys![Sections, name, Enter]);
         let seen = board.seen();
-        assert!(seen.contains(&format!("Open issues by {name}")) && seen.contains(&format!("List by: {name} ▾")) && seen.contains("[3 Work 5]"), "{seen}");
+        assert!(
+            seen.contains(&format!("Open issues by {name}"))
+                && seen.contains(&format!("List by: {name} ▾"))
+                && seen.contains(&format!("[{} 5]", tab(View::Work))),
+            "{seen}"
+        );
         board.sections().iter().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
     };
     assert_eq!(by(&mut board, "milestone"), ["▾ M1 Beta · 3 1/3 ███░░░░░░░", "▾ No milestone · 2 0/2 ░░░░░░░░░░"]);
@@ -51,11 +56,11 @@ fn ui_48_the_work_is_listed_by_what_belongs_together() {
     assert_eq!(by(&mut board, "assignee"), ["▾ anna · 1 0/1 ░░░░░░░░░░", "▾ No assignee · 4 1/4 ██░░░░░░░░"]);
     assert_eq!(by(&mut board, "parent"), ["▾ PAY-1 Refunds · 2 1/2 █████░░░░░", "▾ No parent · 3 0/3 ░░░░░░░░░░"]);
     // The chosen issue stays chosen, and the board keeps its columns.
-    board.press("⇱");
+    board.press(keys![First]);
     assert!(chosen(&board.seen(), "PAY-2"));
-    board.press("gstate\n");
+    board.press(keys![Sections, "state", Enter]);
     assert!(chosen(&board.seen(), "PAY-2") && !board.seen().contains("Open issues by"));
-    board.press("glabel\n6");
+    board.press(keys![Sections, "label", Enter, View(Board)]);
     assert!(board.seen().contains("Todo · 3") && !board.seen().contains("Urgent work · 1"), "{}", board.seen());
 }
 
@@ -63,37 +68,43 @@ fn ui_48_the_work_is_listed_by_what_belongs_together() {
 #[test]
 fn ui_48_a_section_is_folded_and_never_looks_empty() {
     let mut board = Board::new(planned());
-    board.press("3");
-    board.press("jz");
+    board.press(keys![View(Work)]);
+    board.press(keys![Down, Fold]);
     let seen = board.seen();
     assert!(board.app.is_folded(&trk::work::By::State("todo".into())) && seen.contains("> ○ Todo · 3") && seen.contains("folded"), "{seen}");
-    assert!(seen.contains("3 issues") && seen.contains("PAY-4  Icon") && seen.contains("Enter open the section") && seen.contains("[3 Work 5]"), "{seen}");
+    assert!(
+        seen.contains("3 issues")
+            && seen.contains("PAY-4  Icon")
+            && seen.contains(&format!("{} open the section", sign(Act::Open)))
+            && seen.contains(&format!("[{} 5]", tab(View::Work))),
+        "{seen}"
+    );
     // A key for an issue says why it does nothing, and the next row is that of the next section.
-    board.press("p");
+    board.press(keys![Priority]);
     assert!(board.seen().contains("this section is folded"), "{}", board.seen());
-    board.press("\u{1b}j");
+    board.press(keys![Close, Down]);
     assert!(chosen(&board.seen(), "PAY-5"));
     // A new look at the tracker, or another tab, changes nothing about it.
     board.reload();
-    board.press("53");
+    board.press(keys![View(Order), View(Work)]);
     assert!(board.seen().contains("▸ ○ Todo · 3") && chosen(&board.seen(), "PAY-5"), "{}", board.seen());
-    board.press("k\n");
+    board.press(keys![Up, Open]);
     assert!(chosen(&board.seen(), "PAY-1") && board.seen().contains("▾ ○ Todo · 3"), "{}", board.seen());
     // All at once, and back.
-    board.press("Z");
+    board.press(keys![FoldAll]);
     let seen = board.seen();
     assert!(board.sections().is_empty() && seen.contains("> ○ Todo · 3") && seen.lines().filter(|line| line.contains('▸')).count() == 2, "{seen}");
-    board.press("Z");
+    board.press(keys![FoldAll]);
     assert_eq!(board.sections().len(), 3);
     // With the mouse, and in the tab of the milestones, where the milestone is its own row.
     board.click("Backlog · 1");
     assert!(board.seen().contains("> · Backlog · 1"), "{}", board.seen());
     board.click("Backlog · 1");
-    board.press("4");
+    board.press(keys![View(Milestones)]);
     board.click("> M1");
     let seen = board.seen();
     assert!(seen.contains("> M1  Beta  2 open, folded") && !seen.contains("  PAY-2  Round  "), "{seen}");
-    board.press("z");
+    board.press(keys![Fold]);
     assert!(board.seen().contains("> M1  Beta") && !board.seen().contains("folded"), "{}", board.seen());
 }
 
@@ -105,7 +116,7 @@ fn ui_16_an_issue_is_dragged_to_its_place() {
         claude.ok(&["new", title, "--state", "todo", "--priority", priority]);
     }
     let mut board = Board::new(world);
-    board.press("5");
+    board.press(keys![View(Order)]);
     let hold = |board: &mut Board, from: &str, to: &str| {
         let from = board.at(from);
         board.does(MouseEventKind::Down(MouseButton::Left), from);

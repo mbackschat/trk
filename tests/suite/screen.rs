@@ -7,6 +7,7 @@ mod look;
 mod milestones;
 mod mouse;
 mod planning;
+pub(super) mod pressing;
 mod reading;
 mod rows;
 mod sections;
@@ -14,8 +15,10 @@ mod stored;
 mod typing;
 
 use crate::cli::World;
+use pressing::{Keys, keys, label, literally, tab};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use trk::tui::{Act, Plan, View, sign};
 use trk::{
     rules::{self, Action, Context, Decision, Edit, Issue, Obstacle, Reason, Time, Waits},
     storage::{self, Place},
@@ -158,8 +161,20 @@ pub(super) mod terminal {
             self.until(what, |text| text.contains(what) || super::in_box(text).contains(what))
         }
 
-        pub fn press(&mut self, keys: &str) {
-            self.keyboard.write_all(keys.as_bytes()).unwrap();
+        pub fn press(&mut self, keys: super::Keys) {
+            for event in keys.0.iter().flat_map(|stroke| stroke.events(None)) {
+                let bytes = super::pressing::bytes(event);
+                self.sends(&bytes);
+                // Directly before another key it would be read as Alt.
+                if bytes == "\u{1b}" {
+                    thread::sleep(Duration::from_millis(60));
+                }
+            }
+        }
+
+        /// What only a terminal says, such as where the mouse is, in one piece.
+        pub fn sends(&mut self, bytes: &str) {
+            self.keyboard.write_all(bytes.as_bytes()).unwrap();
         }
 
         pub fn signal(&self, signal: i32) {
@@ -223,23 +238,18 @@ fn small() -> (World, crate::cli::Desk) {
 
 /// Everything a person does to three rows, without storage and network: what is asked, what is kept, and what leaves when.
 pub(super) mod deciding {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::time::{Duration, Instant};
     use trk::tui::{App, Effect, Message};
 
-    pub fn press(app: &mut App, keys: &str) -> Vec<Effect> {
-        let one = |c: char| match c {
-            '\n' => KeyEvent::from(KeyCode::Enter),
-            '\u{1b}' => KeyEvent::from(KeyCode::Esc),
-            '↓' => KeyEvent::from(KeyCode::Down),
-            '⇱' => KeyEvent::from(KeyCode::Home),
-            '⇲' => KeyEvent::from(KeyCode::End),
-            '\t' => KeyEvent::from(KeyCode::Tab),
-            '⇤' => KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT),
-            c if c.is_uppercase() => KeyEvent::new(KeyCode::Char(c), KeyModifiers::SHIFT),
-            c => KeyEvent::from(KeyCode::Char(c)),
-        };
-        keys.chars().flat_map(|c| app.update(Message::Key(one(c)))).collect()
+    pub fn press(app: &mut App, keys: super::Keys) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for stroke in keys.0 {
+            // Where it is pressed is known only then, because the one before it may have opened something.
+            for event in stroke.events(Some(app.place())) {
+                effects.extend(app.update(Message::Key(event)));
+            }
+        }
+        effects
     }
 
     /// Whether something is sent so many seconds after the first look.
@@ -378,7 +388,7 @@ impl Board {
     }
 
     /// Presses the keys and keeps what they decide.
-    fn press(&mut self, keys: &str) -> Vec<trk::tui::Effect> {
+    fn press(&mut self, keys: Keys) -> Vec<trk::tui::Effect> {
         let effects = deciding::press(&mut self.app, keys);
         self.keep(&effects);
         effects
@@ -406,10 +416,10 @@ impl Board {
 
     fn choose(&mut self, number: u64) {
         for _ in 0..self.app.items().len() {
-            self.press("k");
+            self.press(keys![Up]);
         }
         while self.app.items()[self.app.row()].0 != trk::tui::Item::Issue(number) {
-            self.press("j");
+            self.press(keys![Down]);
         }
     }
 }

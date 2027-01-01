@@ -18,35 +18,35 @@ fn ui_10_several_selected_issues_are_planned_in_one_push_and_a_loop_is_refused_a
     let pushes = || store.query_row("SELECT count(*) FROM commands", [], |row| row.get::<_, i64>(0)).unwrap();
     let before = pushes();
     let mut screen = opened(&anna, (140, 40));
-    screen.press("3H");
-    screen.shows("held until S");
-    screen.press("  ");
+    screen.press(keys![View(Work), Hold]);
+    screen.shows(&format!("held until {}", sign(Act::SendNow)));
+    screen.press(keys![Mark, Mark]);
     screen.until("two of them", |text| text.contains("2 selected") && text.contains(" *○ PAY-1  Table") && text.contains(" *○ PAY-2  Show it"));
-    screen.press("phigh\r");
+    screen.press(keys![Priority, "high", Enter]);
     screen.until("the priority", |text| text.matches("→ priority high").count() == 2);
     // One label for both, and the other one is taken from the only issue that has it.
-    screen.press("l");
+    screen.press(keys![Labels]);
     screen.until("the labels", |text| text.contains("Labels of PAY-1, PAY-2") && text.contains("– Old  (some of them)") && text.contains("○ Backend"));
-    screen.press("back \r");
+    screen.press(keys!["back", Confirm, Enter]);
     screen.until("the label", |text| text.matches("→ +Backend").count() == 2 && !text.contains("-Old"));
-    screen.press("mcart\r");
+    screen.press(keys![Milestone, "cart", Enter]);
     screen.until("the milestone", |text| text.matches("→ M1").count() == 2);
-    screen.press("oben\r");
+    screen.press(keys!["oben", Enter]);
     screen.until("who does it", |text| text.matches("→ for ben").count() == 2);
-    screen.press("w");
+    screen.press(keys![Blockers]);
     screen.shows("What has to be done before PAY-1, PAY-2?");
-    screen.press("draw \r");
+    screen.press(keys!["draw", Confirm, Enter]);
     screen.until("the order", |text| text.matches("→ waits for PAY-3").count() == 2 && text.contains("10 held"));
     // PAY-3 cannot wait for one that waits for it, although nothing of this is stored.
-    screen.press("\u{1b}");
+    screen.press(keys![Clear]);
     screen.until("none selected", |text| !text.contains("selected"));
-    screen.press("w");
+    screen.press(keys![Blockers]);
     screen.shows("What has to be done before PAY-3?");
-    screen.press("table \r");
+    screen.press(keys!["table", Confirm, Enter]);
     let text = screen.shows("this was not kept");
     assert!(text.contains("10 held") && text.contains("PAY-1") && text.contains("PAY-3"), "{text}");
     assert_eq!(pushes(), before, "nothing has left yet");
-    screen.press("S");
+    screen.press(keys![SendNow]);
     screen.shows("10 decisions stored");
     assert_eq!(pushes(), before + 1);
     let fields = "priority,labels,milestone,assignee,blocked_by";
@@ -54,7 +54,7 @@ fn ui_10_several_selected_issues_are_planned_in_one_push_and_a_loop_is_refused_a
     for (id, labels) in [("1", json!(["Backend", "Old"])), ("2", json!(["Backend"]))] {
         assert_eq!(read(id), json!({"priority": 2, "labels": labels, "milestone": "M1", "assignee": "ben", "blocked_by": [3]}), "{id}");
     }
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -68,14 +68,14 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     }
     anna.ok(&["batch", "Whole", "3", "4", "--state", "todo"]);
     let mut screen = opened(&anna, (120, 40));
-    assert!(!screen.text().contains("8 Sprint"), "a tab that this project cannot use");
-    screen.press("3Ht");
+    assert!(!screen.text().contains(&tab(View::Sprint)), "a tab that this project cannot use");
+    screen.press(keys![View(Work), Hold, InSprint]);
     screen.shows("there are no sprints. Plan them with trk sprint --start");
-    screen.press("\u{1b}");
+    screen.press(keys![Close]);
     screen.until("the list", |text| !text.contains("there are no sprints"));
-    screen.press("8");
-    screen.until("how to begin", |text| text.contains("[3 Work") && text.contains("there are no sprints"));
-    screen.press("q");
+    screen.press(keys![View(Sprint)]);
+    screen.until("how to begin", |text| text.contains(&format!("[{}", tab(View::Work))) && text.contains("there are no sprints"));
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     anna.ok(&["sprint", "--start", &Time(now - 86_400).to_string()[..10], "--weeks", "1", "--plan", "2", "--goal", "Refunds"]);
@@ -83,14 +83,14 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
     let pushes = || store.query_row("SELECT count(*) FROM commands", [], |row| row.get::<_, i64>(0)).unwrap();
     let before = pushes();
     let mut screen = opened(&anna, (120, 40));
-    screen.press("8H");
-    screen.until("by sprint", |text| text.contains("[8 Sprint]") && text.contains("no sprint"));
+    screen.press(keys![View(Sprint), Hold]);
+    screen.until("by sprint", |text| text.contains(&format!("[{}]", tab(View::Sprint))) && text.contains("no sprint"));
     // One, and both parts of the batch.
-    screen.press(" j  t");
+    screen.press(keys![Mark, Down, Mark, Mark, InSprint]);
     screen.until("the choice", |text| text.contains("In which sprint is PAY-1, PAY-3, PAY-4?") && text.contains(", current  Refunds"));
-    screen.press("current\r");
+    screen.press(keys!["current", Enter]);
     screen.until("the plan", |text| text.matches("→ sprint S1").count() == 3);
-    screen.press("S");
+    screen.press(keys![SendNow]);
     screen.shows("3 decisions stored");
     assert_eq!(pushes(), before + 1);
     let planned = || anna.ok(&["ls", "--fresh", "--sprint", "current", "--json", "number"]).matches("number").count();
@@ -100,13 +100,13 @@ fn ui_17_a_person_plans_a_sprint_on_the_screen() {
         text.contains("PAY-1  One") && place("PAY-5  Whole") < place("PAY-2  Two") && place(", current  Refunds") < place("PAY-1  One")
     });
     // And out of it again, which can be taken back.
-    screen.press("\u{1b}");
+    screen.press(keys![Clear]);
     screen.until("none selected", |text| !text.contains("selected"));
-    screen.press("Htno sprint\r");
+    screen.press(keys![Hold, InSprint, "no sprint", Enter]);
     screen.until("out of it", |text| text.contains("→ no sprint"));
-    screen.press("u");
+    screen.press(keys![TakeBack]);
     screen.shows("taken back: ");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -128,27 +128,27 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
         words.join(" ")
     };
     let mut screen = opened(&anna, (99, 40));
-    screen.press("3HK");
-    screen.shows("5 shows the order, and K and J move an issue there");
-    screen.press("5");
+    screen.press(keys![View(Work), Hold, Raise]);
+    screen.shows(&format!("{} shows the order, and {} and {} move an issue there", sign(Act::View(View::Order)), sign(Act::Raise), sign(Act::Lower)));
+    screen.press(keys![View(Order)]);
     screen.until("by priority", |text| text.contains("Agents take the highest priority first") && order(text) == "One Two Three Five Four");
     // Pressed faster than anything can be kept.
-    screen.press("jjKK");
+    screen.press(keys![Down, Down, Raise, Raise]);
     screen.until("first of all", |text| order(text) == "Three One Two Five Four" && text.contains("→ before PAY-1") && text.contains("1 held"));
-    screen.press("K");
-    screen.shows("PAY-3 is the first of its priority already. p changes the priority");
+    screen.press(keys![Raise]);
+    screen.shows(&format!("PAY-3 is the first of its priority already. {} changes the priority", sign(Act::Plan(Plan::Priority))));
     // Two as one block below the next one, with the moved one between them.
-    screen.press("  J");
+    screen.press(keys![Mark, Mark, Lower]);
     screen.until("a block", |text| order(text) == "Two Three One Five Four" && text.contains("2 held"));
-    screen.press("\u{1b}");
+    screen.press(keys![Clear]);
     screen.until("none selected", |text| !text.contains("selected"));
     // Another tab is another list, and this one is as it was left.
-    screen.press("4");
-    screen.until("the milestones", |text| text.contains("[4 Milestones"));
-    screen.press("5");
-    screen.until("the order", |text| text.contains("[5 Order]") && order(text) == "Two Three One Five Four");
+    screen.press(keys![View(Milestones)]);
+    screen.until("the milestones", |text| text.contains(&format!("[{}", tab(View::Milestones))));
+    screen.press(keys![View(Order)]);
+    screen.until("the order", |text| text.contains(&format!("[{}]", tab(View::Order))) && order(text) == "Two Three One Five Four");
     assert_eq!(pushes(), before, "nothing has left yet");
-    screen.press("S");
+    screen.press(keys![SendNow]);
     screen.shows("decisions stored");
     assert_eq!(pushes(), before + 1);
     let numbers = |options: &[&str]| -> Vec<u64> {
@@ -158,15 +158,15 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     assert_eq!(numbers(&["--sort", "priority"]), [2, 3, 1, 5, 4]);
     assert_eq!(numbers(&["--sort", "manual"]), [1, 2, 3, 4, 5]);
     // To and fro is no decision, and what is taken back stands where it was.
-    screen.press("\u{1b}[HHJ");
+    screen.press(keys![First, Hold, Lower]);
     screen.until("moved", |text| order(text) == "Three Two One Five Four" && text.contains("1 held"));
-    screen.press("K");
+    screen.press(keys![Raise]);
     screen.until("back", |text| order(text) == "Two Three One Five Four" && !text.contains("→"));
-    screen.press("J");
+    screen.press(keys![Lower]);
     screen.until("moved", |text| text.contains("→"));
-    screen.press("u");
+    screen.press(keys![TakeBack]);
     screen.until("taken back", |text| text.contains("taken back: ") && order(text) == "Two Three One Five Four");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -178,28 +178,28 @@ fn ui_10_planning_again_adds_nothing_twice_and_binds_only_what_is_changed() {
     claude.ok(&["new", "Table", "--state", "todo", "--priority", "low", "--label", "Small"]);
     claude.ok(&["new", "Chair", "--state", "todo"]);
     let mut board = Board::new(world);
-    board.press("3");
+    board.press(keys![View(Work)]);
     board.choose(1);
-    board.press("phigh\n");
+    board.press(keys![Priority, "high", Enter]);
     assert_eq!(Value::Object(board.kept[0].decision.row.clone()), json!({"priority": "high", "was": {"priority": "low"}}));
-    board.press("purgent\n");
+    board.press(keys![Priority, "urgent", Enter]);
     assert_eq!((board.kept.len(), &board.kept[0].decision.row["priority"]), (1, &json!("urgent")));
-    board.press("plow\n");
+    board.press(keys![Priority, "low", Enter]);
     assert!(board.kept.is_empty(), "{:?}", board.kept);
     // Of some labels an issue has only one.
-    board.press("llarge \n");
+    board.press(keys![Labels, "large", Confirm, Enter]);
     assert_eq!(Value::Object(board.kept[0].decision.row.clone()), json!({"add_labels": ["Large"], "remove_labels": ["Small"]}));
     // The list says what will be, and undoing it by hand leaves nothing.
-    board.press("lsmall \n");
+    board.press(keys![Labels, "small", Confirm, Enter]);
     assert!(board.kept.is_empty(), "{:?}", board.kept);
     // A list that was only looked at decides nothing.
-    board.press("l\n");
+    board.press(keys![Labels, Enter]);
     assert!(board.kept.is_empty());
     // Nobody accepts several with one key if one of them has not been handed over.
-    board.press("  a");
+    board.press(keys![Mark, Mark, Accept]);
     assert!(board.kept.is_empty() && board.app.message.as_ref().unwrap().contains("nobody has handed PAY-1 over yet"));
     // What has left the sight is not changed in passing.
-    board.press("13");
+    board.press(keys![View(You), View(Work)]);
     assert!(board.app.selected.is_empty());
 }
 
@@ -220,24 +220,26 @@ fn ui_24_the_issues_without_a_milestone_stand_with_the_milestones() {
         anna.ok(&["new", title].iter().chain(options).copied().collect::<Vec<_>>());
     }
     let mut screen = opened(&anna, (120, 30));
-    screen.press("4");
+    screen.press(keys![View(Milestones)]);
     let list = screen.shows("No milestone");
     let list: String = list.lines().map(|line| left(line).to_owned() + "\n").collect();
     let below = list.split("No milestone").nth(1).unwrap();
     assert!(["PAY-2", "PAY-3", "PAY-4", "· 3"].iter().all(|name| below.contains(name)) && !below.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
     // An entry before it is opened and left again without going anywhere else (TRK-295).
-    screen.press("jj\r");
-    screen.until("the issue", |text| text.contains("Esc back"));
-    screen.press("\u{1b}");
-    screen.until("the same list", |text| text.contains("[4 Milestones 1]") && text.contains("No milestone") && !text.contains("Esc back"));
+    screen.press(keys![Down, Down, Open]);
+    screen.until("the issue", |text| text.contains(&label(Act::Back)));
+    screen.press(keys![Back]);
+    screen.until("the same list", |text| {
+        text.contains(&format!("[{} 1]", tab(View::Milestones))) && text.contains("No milestone") && !text.contains(&label(Act::Back))
+    });
     // They are planned there as everywhere, and then the heading has nothing left to show.
-    screen.press("   m");
+    screen.press(keys![Mark, Mark, Mark, Milestone]);
     screen.shows("Where does ");
-    screen.press("Release\r");
+    screen.press(keys!["Release", Enter]);
     screen.until("planned", |text| text.matches("→ Release").count() >= 3 || text.matches("→ M1").count() >= 3);
-    screen.press("S");
-    screen.until("none left", |text| text.contains("[4 Milestones 1]") && !text.contains("No milestone"));
-    screen.press("q");
+    screen.press(keys![SendNow]);
+    screen.until("none left", |text| text.contains(&format!("[{} 1]", tab(View::Milestones))) && !text.contains("No milestone"));
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -251,23 +253,23 @@ fn ui_27_a_new_priority_outlives_a_move_in_the_old_one() {
     }
     let order = || serde_json::from_str::<Value>(&anna.ok(&["ls", "--sort", "priority", "--json", "number,priority"])).unwrap();
     let mut screen = opened(&anna, (120, 30));
-    screen.press("5");
+    screen.press(keys![View(Order)]);
     screen.shows("Agents take the highest priority first");
     // The third goes up by one and the fourth behind it. Then the third becomes urgent, so it gives its place up, and the fourth keeps its own.
-    screen.press("jjK");
+    screen.press(keys![Down, Down, Raise]);
     screen.shows("→ after PAY-1");
-    screen.press("jjK");
+    screen.press(keys![Down, Down, Raise]);
     screen.until("both", |text| text.contains("→ after PAY-3"));
-    screen.press("kpUrgent\r");
+    screen.press(keys![Up, Priority, "Urgent", Enter]);
     let text = screen.until("the priority", |text| text.contains("→ priority urgent") && !text.contains("→ after PAY-3"));
     assert!(!text.contains("--within") && !text.contains("not kept") && text.contains("→ after PAY-1"), "{text}");
     // The other way round it is said before anything is decided.
-    screen.press("K");
+    screen.press(keys![Raise]);
     screen.shows("PAY-3 gets another priority first");
-    screen.press("S");
+    screen.press(keys![SendNow]);
     screen.shows("decisions stored");
     assert_eq!(order().as_array().unwrap().iter().map(|row| row["number"].as_u64().unwrap()).collect::<Vec<_>>(), [3, 1, 4, 2], "{}", order());
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -307,7 +309,7 @@ fn ui_15_the_schedule_is_that_of_the_command() {
             .collect()
     };
     let mut screen = opened(&anna, (90, 40));
-    screen.press("4");
+    screen.press(keys![View(Milestones)]);
     let shown = screen.shows("No milestone");
     let list: Vec<&str> = shown
         .lines()
@@ -325,12 +327,12 @@ fn ui_15_the_schedule_is_that_of_the_command() {
     let bars: Vec<usize> = list.iter().filter_map(|line| line.chars().collect::<Vec<_>>().iter().rposition(|c| ['█', '░'].contains(c))).collect();
     assert_eq!(bars, [89; 3], "{shown}");
     // Issues are chosen and planned here as in the other lists.
-    screen.press("jpurgent\r");
+    screen.press(keys![Down, Priority, "urgent", Enter]);
     screen.shows("→ priority urgent");
-    screen.press("uk\r");
+    screen.press(keys![TakeBack, Up, Open]);
     let page = screen.until("the milestone", |text| text.contains("Step 1") && text.contains("Step 2"));
     assert!(page.contains("0 of 3 done"), "{page}");
-    screen.press("q");
+    screen.press(keys![Quit]);
     assert!(screen.ends().success());
 }
 
@@ -343,10 +345,10 @@ fn ui_10_a_chosen_issue_that_leaves_the_list_gives_its_key_to_no_other() {
     ben.ok(&["set", "3", "--met", "1"]);
     let mut board = Board::new(world);
     board.choose(2);
-    board.press(" ");
+    board.press(keys![Mark]);
     ben.ok(&["set", "2", "--state", "done"]);
     board.reload();
-    board.press("a");
+    board.press(keys![Accept]);
     assert!(board.kept.is_empty() && board.app.dialog.is_none(), "{:?}", board.kept);
     let said = board.app.message.as_ref().map(|said| said.words.clone()).unwrap_or_default();
     assert!(said.contains("PAY-2") && said.contains("PAY-3"), "{said}");
@@ -359,17 +361,17 @@ fn ui_10_what_is_not_touched_keeps_what_was_decided_about_it() {
     anna.ok(&["label", "Crate", "Yard"]);
     claude.ok(&["new", "Paint", "--state", "todo"]);
     let mut board = Board::new(world);
-    board.press("3");
+    board.press(keys![View(Work)]);
     board.choose(2);
-    board.press("lcrate \n");
-    board.press("w");
-    board.press("paint \n");
+    board.press(keys![Labels, "crate", Confirm, Enter]);
+    board.press(keys![Blockers]);
+    board.press(keys!["paint", Confirm, Enter]);
     board.choose(2);
-    board.press(" ");
+    board.press(keys![Mark]);
     board.choose(3);
-    board.press(" ");
-    board.press("lyard \n");
-    board.press("wround \n");
+    board.press(keys![Mark]);
+    board.press(keys![Labels, "yard", Confirm, Enter]);
+    board.press(keys![Blockers, "round", Confirm, Enter]);
     let of = |field: &str, number: u64| -> Vec<Value> {
         let own = board.kept.iter().filter(|one| one.decision.issue == Some(number));
         own.filter_map(|one| one.decision.row.get(field)?.as_array().cloned()).flatten().collect()
@@ -396,33 +398,33 @@ fn ui_39_cards_move_to_the_next_column_and_nothing_gets_there_that_work_has_to_b
     let state = |number: &str| serde_json::from_str::<Value>(&anna.ok(&["show", number, "--json", "state"])).unwrap()["state"].as_str().unwrap().to_owned();
 
     let mut screen = opened(&anna, (60, 20));
-    screen.press("6");
+    screen.press(keys![View(Board)]);
     let text = screen.until("the columns beside", |text| text.contains("Backlog 2 ›"));
     let at = |name: &str| text.lines().position(|line| line.contains(name)).unwrap_or_else(|| panic!("{name} in {text}"));
     assert!(at("PAY-1  Invoice") < at("  PAY-4! Total") && at("PAY-4! Total") < at("PAY-3  Receipt"), "{text}");
 
     // Work is begun by whoever claims it.
-    screen.press(RIGHT);
-    screen.shows("it gets to In Progress by work and not by hand. y copies");
+    screen.sends(RIGHT);
+    screen.shows(&format!("it gets to In Progress by work and not by hand. {} copies", sign(Act::Copy)));
     // Handed over goes to done as with the key for it, and the other way asks what is missing.
-    screen.press("\u{1b}[C>");
+    screen.press(keys![Right, MoveRight]);
     screen.shows("→ Done");
-    screen.press(LEFT);
+    screen.sends(LEFT);
     screen.until("taken back", |text| !text.contains("→ Done"));
-    screen.press("<");
+    screen.press(keys![MoveLeft]);
     screen.shows("What is missing in PAY-5?");
-    screen.press("\u{3}");
+    screen.press(keys![Also(Close)]);
 
     // Two ideas together, also while a search hides the rest.
-    screen.press("\u{1b}[C \u{1b}[B ");
+    screen.press(keys![Right, Mark, Down, Mark]);
     screen.shows("2 selected");
-    screen.press("<");
+    screen.press(keys![MoveLeft]);
     screen.shows("this is the first column");
-    screen.press("/Idea\r");
+    screen.press(keys![Filter, "Idea", Enter]);
     screen.shows("Esc shows all");
-    screen.press(RIGHT);
+    screen.sends(RIGHT);
     screen.shows("→ Todo");
-    screen.press("S");
+    screen.press(keys![SendNow]);
     screen.shows("2 decisions stored");
     assert_eq!((state("2"), state("6"), state("5")), ("Todo".into(), "Todo".into(), "Review".into()));
 }

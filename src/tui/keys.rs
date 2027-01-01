@@ -229,7 +229,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Release, "x", "end the claim of somebody", false, (KeyCode::Char('x'), NONE)),
     key!(PAGES, Act::TakeBack, "u", "take back", true, (KeyCode::Char('u'), NONE)),
     key!(PAGES, Act::SendNow, "S", "store all decisions now", false, (KeyCode::Char('S'), KeyModifiers::SHIFT), (KeyCode::Char('S'), NONE)),
-    key!(PAGES, Act::Hold, "H", "hold them until S", false, (KeyCode::Char('H'), KeyModifiers::SHIFT), (KeyCode::Char('H'), NONE)),
+    key!(PAGES, Act::Hold, "H", "hold them until you store them", false, (KeyCode::Char('H'), KeyModifiers::SHIFT), (KeyCode::Char('H'), NONE)),
     key!(PAGES, Act::Commands, "c", "the same as commands", false, (KeyCode::Char('c'), NONE)),
     key!(&[Place::Write], Act::Enter, "Enter", "decide", true, (KeyCode::Enter, NONE)),
     // The last one is what terminals without an Alt key send for it.
