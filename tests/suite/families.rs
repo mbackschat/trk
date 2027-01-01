@@ -2,6 +2,7 @@
 
 use crate::cli::{Desk, World};
 use serde_json::{Value, json};
+use std::fs;
 
 fn person(desk: &Desk, arguments: &[&str]) -> (i32, String) {
     let output = desk.command(arguments).env("TRK_AGENT", "").output().unwrap();
@@ -134,4 +135,29 @@ fn fa_02_a_common_point_that_nobody_has_confirmed_keeps_a_family_open_too() {
     desk.ok(&["new", "Piece", "--state", "todo", "--parent", &number]);
     let (code, text) = person(&desk, &["set", &number, "--state", "done", "--met", "P1"]);
     assert!(code == 1 && text.contains("points that are not met"), "{text}");
+}
+
+/// Unfinished work that looks finished is found by nobody.
+#[test]
+fn fa_04_an_agent_closes_no_parent_over_open_parts_and_a_person_is_told() {
+    let (_world, desk) = family("sqlite", &[]);
+    desk.ok(&["set", "4", "--state", "backlog"]);
+    let parts = "PAY-1 still has open parts: PAY-2, PAY-3";
+    desk.fails(1, &["set", "1", "--state", "done"], &[parts, "--parent none", "Only a person"]);
+    let edits = r#"{"request":"close","edits":[{"id":3,"state":"done"},{"id":4,"state":"todo"}]}"#;
+    fs::write(desk.folder.join("edits.json"), edits).unwrap();
+    desk.fails(1, &["set-many", "edits.json"], &["PAY-3 still has open parts: PAY-4"]);
+    assert_eq!(states(&desk), ["Todo", "Todo", "Todo", "Backlog"]);
+    // Only what can be claimed is offered.
+    desk.fails(1, &["next", "1"], &["Claim one of PAY-2\n"]);
+    desk.fails(1, &["next", "3"], &["none of the open ones can be claimed now: PAY-4"]);
+    let (code, text) = person(&desk, &["set", "3", "--state", "done"]);
+    assert!(code == 0 && text.ends_with("still open below PAY-3: PAY-4 Backlog\n"), "{text}");
+    // What does not belong to it any more, what is canceled and what is closed in the same change do not count.
+    desk.ok(&["set", "4", "--parent", "none"]);
+    desk.ok(&["set", "1", "2", "--state", "done"]);
+    assert_eq!(states(&desk), ["Done", "Done", "Done", "Backlog"]);
+    desk.ok(&["new", "Part"]);
+    desk.ok(&["batch", "Both", "4", "5", "--state", "todo"]);
+    desk.fails(1, &["set", "6", "--state", "done"], &["PAY-6 still has open parts: PAY-4, PAY-5"]);
 }

@@ -2,6 +2,7 @@
 //!
 //! Everything here is a pure function of the stored records and a [`Context`]. Clock, random IDs, files and network belong to the caller, because a command may be applied again to a newer state.
 
+mod acceptance;
 mod agent;
 mod alike;
 mod allocation;
@@ -339,6 +340,7 @@ fn decide<T>(view: &dyn View, context: &Context, rule: impl FnOnce(&mut work::Wo
         let result = rule(&mut work)?;
         families::settle(&mut work, false)?;
         projects::settle(&mut work);
+        acceptance::check(&mut work)?;
         Ok((work.changes()?, result))
     };
     match attempt() {

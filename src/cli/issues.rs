@@ -537,12 +537,26 @@ pub fn set(args: Set) -> Result<String, Exit> {
         let moved: Vec<Issue> = issues.iter().filter(|issue| numbers.contains(&issue.number)).cloned().collect();
         out += &in_order(&s, &moved, place.within)?;
     }
+    out += &left_open(&s, &issues)?;
     out.extend(remarks.iter().map(|text| format!("no effect: {text}\n")));
     let reply = s.present(&out, shown, Some(attempt))?;
     let advice =
         "3 changes one by one. Make the rest with one call and one push: trk set ID ID for the same, trk set-many - for different ones (trk guide plans)";
     s.advise("set", numbers.len(), advice);
     Ok(reply)
+}
+
+/// What stays open below an issue that was just accepted. An agent is refused, and a person may have overlooked it.
+pub(super) fn left_open(s: &Session, issues: &[Issue]) -> Result<String, Exit> {
+    let (tracker, mut out) = (s.tracker()?, String::new());
+    for issue in issues.iter().filter(|issue| issue.completed.is_some_and(|at| at >= s.context.now)) {
+        let open: Vec<Issue> = s.children(issue.number)?.into_iter().filter(Issue::is_open).collect();
+        if !open.is_empty() {
+            let parts: Vec<_> = open.iter().map(|part| format!("{} {}", tracker.name(part.number), tracker.state_name(&part.state))).collect();
+            out += &format!("still open below {}: {}\n", tracker.name(issue.number), parts.join(", "));
+        }
+    }
+    Ok(out)
 }
 
 /// Where moved issues stand now, with the open one before and after them, so that nobody has to look it up.

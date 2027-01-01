@@ -188,6 +188,7 @@ pub fn set(args: &Edits) -> Result<String, Exit> {
     }
     let mut shown = Vec::new();
     if !found.replayed {
+        out += &issues::left_open(&s, &found.issues)?;
         shown.extend(written(&found.created));
         let rewritten = found.issues.iter().filter(|issue| found.rewritten.contains(&issue.number));
         shown.extend(rewritten.map(|issue| (issue.number, Shown { description: Some(issue.description.clone()), ..Shown::default() })));

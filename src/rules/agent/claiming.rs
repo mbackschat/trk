@@ -262,7 +262,18 @@ fn obstacle_beside(work: &mut Work, number: u64, together: &[u64]) -> crate::rul
     }
     let parts = work.open_children(number);
     if !issue.batch {
-        return Ok((!parts.is_empty()).then_some(Obstacle::HasParts(parts)));
+        if parts.is_empty() {
+            return Ok(None);
+        }
+        let mut free = Vec::new();
+        for part in &parts {
+            let issue = work.issue(*part)?.clone();
+            let whole = issue.batch || work.open_children(*part).is_empty();
+            if whole && issue.run().is_none() && work.tracker.planned(&issue.state) && !issue.blocked_by.iter().any(|blocker| work.is_open(*blocker)) {
+                free.push(*part);
+            }
+        }
+        return Ok(Some(Obstacle::HasParts(parts, free)));
     }
     for part in &parts {
         let by = outside(work, *part, &parts)?;

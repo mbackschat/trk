@@ -521,3 +521,45 @@ fn lg_04_bu_26_one_repeat_must_not_approve_an_undisclosed_choice_on_another_targ
     let saved = b.ok(&cmd);
     assert!(saved.matches("Medium, UI").count() == 2 && saved.len() + reason.len() <= 200, "{reason}{saved}");
 }
+
+/// Most work is accepted by agents here, and what has this label is not, whatever way they take.
+#[test]
+fn lg_08_only_a_person_accepts_what_a_label_leaves_to_them() {
+    let (_w, d) = World::new("sqlite");
+    let anna = d.at(d.folder.clone(), d.home.clone()).person();
+    d.ok(&["label", "gate", "ui"]);
+    d.fails(1, &["label", "gate", "--accepted-by", "person"], &["only a person decides"]);
+    assert_eq!(anna.ok(&["label", "gate", "--accepted-by", "person"]), "gate (accepted by a person)\n");
+    for (title, label) in [("Measure", "gate"), ("Draw", "ui"), ("Part", "gate"), ("Other part", "ui")] {
+        d.ok(&["new", title, "--state", "todo", "--label", label]);
+    }
+    d.ok(&["next", "2"]);
+    d.ok(&["finish", "2", "Drawn"]);
+    d.ok(&["set", "2", "--state", "done"]);
+    let why = "only a person accepts PAY-1, because of its label gate";
+    d.fails(1, &["set", "1", "--state", "done"], &[why, "Review"]);
+    // Where finished work goes on without a review, this one waits for its person.
+    anna.ok(&["finish-state", "merging"]);
+    d.ok(&["next", "1"]);
+    assert!(d.ok(&["finish", "1", "Measured"]).starts_with("PAY-1 Review\n"));
+    d.fails(1, &["set", "1", "--state", "merging"], &[why]);
+    d.fails(1, &["set", "1", "--not-label", "gate"], &["only a person takes the label gate from PAY-1"]);
+    d.fails(1, &["set", "1", "--labels", "ui"], &["only a person takes the label gate from PAY-1"]);
+    fs::write(d.folder.join("edits.json"), r#"{"request":"accept","edits":[{"id":1,"state":"done"}]}"#).unwrap();
+    d.fails(1, &["set-many", "edits.json"], &[why]);
+    // A batch is accepted with its parts.
+    d.ok(&["batch", "Both", "3", "4", "--state", "todo"]);
+    d.ok(&["next", "5"]);
+    assert!(d.ok(&["finish", "3", "4", "5", "Both parts"]).contains("PAY-5 Review"));
+    d.fails(1, &["set", "5", "--state", "done"], &["only a person accepts PAY-5"]);
+    anna.ok(&["set", "5", "1", "--state", "done"]);
+    assert_eq!(read(&d, &["ls", "--all"], "state").as_array().unwrap().iter().filter(|one| one["state"] == "Done").count(), 5);
+    // What a person has moved on can be completed by an agent.
+    d.ok(&["new", "Merge it", "--state", "todo", "--label", "gate"]);
+    anna.ok(&["set", "6", "--state", "merging"]);
+    d.ok(&["set", "6", "--state", "done"]);
+    assert!(d.ok(&["label", "--json"]).contains(r#""gate":{"accepted_by":"person"}"#));
+    anna.ok(&["label", "gate", "--accepted-by", "anyone"]);
+    d.ok(&["new", "Free", "--state", "todo", "--label", "gate"]);
+    d.ok(&["set", "7", "--state", "done"]);
+}

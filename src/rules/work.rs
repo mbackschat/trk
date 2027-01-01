@@ -429,6 +429,16 @@ impl<'a> Work<'a> {
         Ok(())
     }
 
+    /// Issues that were there before and that this change has touched.
+    pub fn edited(&self) -> Vec<u64> {
+        self.entries.iter().filter(|(_, e)| e.before.as_ref().is_some_and(|before| *before != e.now)).map(|(n, _)| *n).collect()
+    }
+
+    /// An issue as it was, if it has been loaded.
+    pub fn before(&self, number: u64) -> Option<&Issue> {
+        self.entries.get(&number)?.before.as_ref()
+    }
+
     /// Issues that were open before this change.
     pub fn just_closed(&self) -> Vec<u64> {
         self.entries.iter().filter(|(_, e)| e.before.as_ref().is_some_and(Issue::is_open) && !e.now.is_open()).map(|(n, _)| *n).collect()

@@ -86,6 +86,9 @@ fn needed(work: &mut Work, number: u64, together: &[u64]) -> Rule<Option<String>
     if issue.criteria.iter().any(|point| !point.done) || !super::common::open(work, number)?.is_empty() {
         return Ok(Some(format!("{name} has \"done when\" points that are not met")));
     }
+    if work.context.agent.is_some() && !super::acceptance::marks(work, number)?.is_empty() {
+        return Ok(Some(format!("only a person accepts {name}")));
+    }
     if let Some(question) = issue.blocking_question() {
         return Ok(Some(super::Obstacle::Question(question).text(&work.tracker, number, usize::MAX)));
     }

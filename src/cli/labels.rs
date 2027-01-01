@@ -31,14 +31,17 @@ pub struct Labels {
     /// Not for further issues. Those that have it keep it
     #[arg(long, conflicts_with_all = ["group", "restore"])]
     archive: bool,
+    /// Who accepts issues with this label. Only a person decides that
+    #[arg(long, value_name = "WHO", value_parser = ["person", "anyone"], conflicts_with = "group")]
+    accepted_by: Option<String>,
     /// Use an archived one again
     #[arg(long, conflicts_with = "group")]
     restore: bool,
     /// Preview: give its issues this label instead
-    #[arg(long, value_name = "NAME", conflicts_with_all = ["group", "delete", "description", "rename", "archive", "restore"])]
+    #[arg(long, value_name = "NAME", conflicts_with_all = ["group", "delete", "description", "rename", "archive", "restore", "accepted_by"])]
     merge_into: Option<String>,
     /// Preview: take it from its issues
-    #[arg(long, conflicts_with_all = ["group", "description", "rename", "archive", "restore"])]
+    #[arg(long, conflicts_with_all = ["group", "description", "rename", "archive", "restore", "accepted_by"])]
     delete: bool,
     /// Do what the preview with this approval has shown. Only for a person, and for good
     #[arg(long, value_name = "APPROVAL")]
@@ -54,7 +57,7 @@ impl Labels {
     }
 
     fn edits(&self) -> bool {
-        self.description.is_some() || self.rename.is_some() || self.archive || self.restore
+        self.description.is_some() || self.rename.is_some() || self.archive || self.restore || self.accepted_by.is_some()
     }
 
     fn retires(&self) -> bool {
@@ -107,8 +110,9 @@ impl Labels {
             rename: self.rename.clone(),
             description: self.description.clone(),
             archived: (self.archive || self.restore).then_some(self.archive),
+            accepted_by_person: self.accepted_by.as_deref().map(|who| who == "person"),
         };
-        let key = AttemptKey::v1(&s.context.by(), json!(["label edit", name, edit.rename, edit.description, edit.archived]), None);
+        let key = AttemptKey::v1(&s.context.by(), json!(["label edit", name, edit.rename, edit.description, edit.archived, edit.accepted_by_person]), None);
         let (_, attempt) = s.once_on("label", &key, |copy, context| rules::edit_label(copy, context, name, &edit), |_| format!("label {name}"))?;
         let tracker = s.tracker()?;
         if self.json {
@@ -237,14 +241,18 @@ fn details(tracker: &Tracker) -> BTreeMap<String, serde_json::Value> {
         if info.archived {
             row.insert("archived".into(), json!(true));
         }
+        if info.accepted_by_person {
+            row.insert("accepted_by".into(), json!("person"));
+        }
         Some((name.to_owned(), row.into()))
     })
     .collect()
 }
 
 fn marked(tracker: &Tracker, key: &str) -> String {
-    let archived = tracker.label_info(key).is_some_and(|info| info.archived);
-    format!("{}{}", tracker.label_name(key), if archived { " (archived)" } else { "" })
+    let info = tracker.label_info(key);
+    let person = if info.is_some_and(|info| info.accepted_by_person) { " (accepted by a person)" } else { "" };
+    format!("{}{person}{}", tracker.label_name(key), if info.is_some_and(|info| info.archived) { " (archived)" } else { "" })
 }
 
 fn described(tracker: &Tracker, key: &str) -> String {

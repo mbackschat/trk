@@ -388,7 +388,7 @@ pub fn standing(shown: &Shown, row: &Row) -> String {
             Obstacle::Assigned(member) => format!("for {member}"),
             Obstacle::Blocked(by) => format!("waits for {}", names(tracker, by)),
             Obstacle::PartBlocked { by, .. } => format!("waits for {}", names(tracker, by)),
-            Obstacle::HasParts(parts) => {
+            Obstacle::HasParts(parts, _) => {
                 if parts.len() == 1 {
                     "waits for a part".into()
                 } else {

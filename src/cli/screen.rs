@@ -199,7 +199,13 @@ impl Commands {
                 tracker: desk.tracker.clone(),
                 issues: desk
                     .all()
-                    .map(|issue| Known { number: issue.number, title: issue.title.clone(), open: issue.is_open(), state: issue.state.clone() })
+                    .map(|issue| Known {
+                        number: issue.number,
+                        title: issue.title.clone(),
+                        open: issue.is_open(),
+                        state: issue.state.clone(),
+                        parent: issue.parent,
+                    })
                     .collect(),
                 collected,
                 drafts,

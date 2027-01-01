@@ -193,4 +193,5 @@ pub struct Known {
     pub title: String,
     pub open: bool,
     pub state: String,
+    pub parent: Option<u64>,
 }

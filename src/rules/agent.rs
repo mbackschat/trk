@@ -285,7 +285,9 @@ pub fn finish(view: &dyn View, context: &Context, run: &RunRef, waiting: &[Waiti
                         }
                     }
                 }
-                let target = work.tracker.finish_state.clone();
+                // What only a person accepts waits for one, wherever finished work goes otherwise.
+                let marked = !super::acceptance::marks(work, run.issue)?.is_empty();
+                let target = if marked { state::REVIEW.into() } else { work.tracker.finish_state.clone() };
                 give_to_review(work, run.issue, &target)?;
                 work.end_run(run.issue, End::Finished)?;
             }

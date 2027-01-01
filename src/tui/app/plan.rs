@@ -525,8 +525,22 @@ impl App {
         self.later = self.wanted;
         // Worth an attempt of its own, whatever has become of the last one.
         self.problem = None;
+        if let Some(words) = self.left_open(&decided) {
+            self.message = Some(words);
+        }
         effects.push(Effect::Decide { instead_of, decided, texts: places });
         effects
+    }
+
+    /// Whoever calls an issue done may have overlooked what is still open below it.
+    fn left_open(&self, decided: &[Decided]) -> Option<String> {
+        let shown = self.shown.as_ref()?;
+        let done: Vec<u64> =
+            decided.iter().filter(|one| one.row.get("state").is_some_and(|to| to == crate::rules::state::DONE)).filter_map(|one| one.issue).collect();
+        let parts: Vec<_> = shown.issues.iter().filter(|one| one.open && !done.contains(&one.number)).collect();
+        let parent = done.iter().find(|number| parts.iter().any(|one| one.parent == Some(**number)))?;
+        let names: Vec<_> = parts.iter().filter(|one| one.parent == Some(*parent)).map(|one| shown.tracker.name(one.number)).collect();
+        Some(format!("still open below {}: {}", shown.tracker.name(*parent), names.join(", ")))
     }
 
     /// Moves the chosen cards, as the same change of the state in the list does it, with what that asks. What begins or ends with the work

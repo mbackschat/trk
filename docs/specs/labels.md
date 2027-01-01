@@ -1,6 +1,6 @@
 # Project labels
 
-Labels classify an issue. A label group can represent components, risk or another project-defined dimension. That changes how values can be assigned and discovered. It gives no authority to claim, own, delegate, verify or publish work.
+Labels classify an issue. A label group can represent components, risk or another project-defined dimension. That changes how values can be assigned and discovered. It gives no authority to claim, own, delegate, verify or publish work. Only one thing can depend on it: a person can say that [only people accept](#what-only-a-person-accepts) the issues with a label.
 
 ## Define the vocabulary
 
@@ -34,6 +34,22 @@ Merging and deleting change closed issues too and cannot be undone, so only a pe
 
 **Limits.** A label belongs to one tracker and is not inherited or shared between trackers. It cannot move from one label group to another: create a new label there and merge the old one into it. The history of an issue and the [files for people](cli.md#issues-as-files) show the name with which a label was created. The first change of this kind makes the tracker unreadable for versions of `trk` without it, because they would assign archived labels.
 
+## What only a person accepts
+
+In many projects agents finish most work on their own, and some of it needs a person: a measurement, a release, a decision. A [review of everything](issues.md#accepting-work) would hold up the rest. So a person marks a label:
+
+```sh
+trk label gate --accepted-by person
+```
+
+1. An agent cannot move an issue with this label to Done or Merging, and not a batch with such a part either. This holds for every command, for plans, imports into existing issues and undoing. The refusal names the label.
+2. Its handover with `trk finish` works as always and ends in Review, also in a project whose finished work goes to Merging. What a person has moved to Merging can then be completed by anybody.
+3. Anybody can give an issue this label. Only a person takes it away, and only a person changes the mark: `--accepted-by anyone` ends it.
+4. An agent can still cancel such an issue or close it as a duplicate, because that says that the work is not done.
+5. `trk label` shows `gate (accepted by a person)`, and `--json` has `accepted_by` in the details. As with every rule about labels, a version of `trk` without it refuses to write to the tracker.
+
+Everything without such a label is accepted by an agent in one call with its evidence, as before. That costs no call and no further text.
+
 ## Assign labels
 
 The following operations concern PAY-7 in a project using the vocabulary above.
@@ -66,4 +82,5 @@ When a command first evaluates a label change, keep its original view of the aff
 | LG-04 | Two editors choosing different siblings, or a contested removal, cannot silently overwrite one another. Keep the draft and preserve independent edits. Protect a stale or restarted attempt, including a target discovered during refresh. Identify each disputed target and label group in the same delivered refusal before accepting a deliberate repeat. An accepted write with a lost reply recovers without reapplying it. A restart without its original comparison must never authorize replacement or removal. |
 | LG-05 | A rename or a description changes no issue, its history or its revision. Earlier names find, claim, assign and compare as before, and nobody else can take them. A claim whose reply was lost recovers although its label has another name now. |
 | LG-06 | An archived label or label group is refused for every further issue, also in plans and imports, and stays assigned, findable and removable where it is. |
+| LG-08 | Only a person accepts an issue with a marked label, takes the label away or changes the mark, whatever command, plan or batch is used. Its handover ends in Review. Everything else stays as it was. |
 | LG-07 | Merging and deleting show their effect first and change nothing. Only a person applies them, once, and only for the assignments that were shown. Conflicting choices and active selections prevent it. A retired name is refused everywhere and never widens a selection, also for a clone that has not seen it yet. |

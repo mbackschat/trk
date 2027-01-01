@@ -23,15 +23,15 @@ pub enum Obstacle {
         part: u64,
         by: Vec<u64>,
     },
-    /// Only its sub-issues can be claimed.
-    HasParts(Vec<u64>),
+    /// Only its open sub-issues can be claimed, and of those the second ones now.
+    HasParts(Vec<u64>, Vec<u64>),
 }
 
 impl Obstacle {
     /// The open issues that have to be closed first. None if it is held up by something else.
     pub fn issues(&self) -> &[u64] {
         match self {
-            Self::Blocked(issues) | Self::PartBlocked { by: issues, .. } | Self::HasParts(issues) => issues,
+            Self::Blocked(issues) | Self::PartBlocked { by: issues, .. } | Self::HasParts(issues, _) => issues,
             _ => &[],
         }
     }
@@ -44,7 +44,7 @@ impl Obstacle {
             Self::NotPlanned(state) => format!("in {}", tracker.state_name(state)),
             Self::Assigned(other) => format!("assigned to {other}"),
             Self::Blocked(by) | Self::PartBlocked { by, .. } => format!("blocked by {}", names(by)),
-            Self::HasParts(_) => "only the parent of its sub-issues".into(),
+            Self::HasParts(..) => "only the parent of its sub-issues".into(),
             Self::Held { member, .. } => format!("held by {member}"),
             Self::Question(_) => "waiting for an answer".into(),
         }
@@ -78,7 +78,10 @@ impl Obstacle {
             Self::Assigned(other) => format!("{name} is assigned to {other}. trk next claims another"),
             Self::Blocked(by) => format!("{name} is blocked by {}. trk next claims another", names(by)),
             Self::PartBlocked { part, by } => format!("{} in batch {name} is blocked by {}", tracker.name(*part), names(by)),
-            Self::HasParts(parts) => format!("{name} is only the parent of its sub-issues. Claim one of {}", names(parts)),
+            Self::HasParts(parts, free) if free.is_empty() => {
+                format!("{name} is only the parent of its sub-issues, and none of the open ones can be claimed now: {}", names(parts))
+            }
+            Self::HasParts(_, free) => format!("{name} is only the parent of its sub-issues. Claim one of {}", names(free)),
         }
     }
 }

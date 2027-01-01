@@ -35,6 +35,9 @@ pub struct LabelInfo {
     pub merged_into: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// Only a person accepts issues with it and takes it from them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub accepted_by_person: bool,
 }
 
 impl LabelInfo {
@@ -52,6 +55,7 @@ pub struct LabelEdit {
     pub rename: Option<String>,
     pub description: Option<String>,
     pub archived: Option<bool>,
+    pub accepted_by_person: Option<bool>,
 }
 
 /// What retiring a label does, before and after it is done.
@@ -220,6 +224,15 @@ pub fn edit_label(view: &dyn View, context: &Context, wanted: &str, edit: &Label
             info.description = text.trim().into();
         }
         info.archived = edit.archived.unwrap_or(info.archived);
+        if let Some(wanted) = edit.accepted_by_person.filter(|wanted| *wanted != info.accepted_by_person) {
+            if group.is_some() {
+                return refuse("a label group is no label of an issue. Say it for each of its labels");
+            }
+            if work.context.agent.is_some() {
+                return refuse("only a person decides who accepts the issues with a label");
+            }
+            info.accepted_by_person = wanted;
+        }
         put(tracker, key, info);
         if !tracker.sound_groups() {
             return refuse("ambiguous labels. Check names and label groups before continuing");

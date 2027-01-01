@@ -63,6 +63,10 @@ Moving an issue to Done or Merging says that its "done when" points are met. If 
 
 A person can accept the work as it is with `--despite "reason"`. The reason and the open points become a comment, and the marks stay as they are. An agent cannot do that, and `trk settings --exceptions false` takes it from everybody. `trk finish` has always refused open points. Issues that are Done already stay so, and Canceled and Duplicate need no points. From Merging to Done nothing is asked again.
 
+An agent cannot move an issue to Done while a part of it is open, because unfinished work would look finished. The refusal names the open parts. Finish them, cancel them or take them out with `--parent none`, also in the same call. A person can do it and is told what stays open: `still open below PAY-3: PAY-4 Backlog`. The screen says the same as soon as it is decided. With [`--close-children`](#closing-a-family) the parts are closed too, and then nothing is open.
+
+Which issues [only a person accepts](labels.md#what-only-a-person-accepts) depends on their labels.
+
 ### Time in each state
 
 `trk show ID --times` gives the time in each state, the number of visits, the time under a claim and who moved the issue when. `--json times` has every visit with `state`, `from`, `until`, `seconds` and `by`. All of it is elapsed time by the clock; only the claims say when somebody worked. What the history does not say is `unknown` or `null`, such as the time before an import, and a sum with an unknown part is unknown too.
@@ -393,6 +397,7 @@ Two people can move issues at the same time. Each move is judged by what is stor
 | CP-03 | An acceptance is judged by the points of that moment, whatever was handed over before. A reviewer with an older list is refused and told the current wording. A lost reply confirms nothing twice, and `--despite` makes up no mark. |
 | FA-01 | Parents and sub-issues close each other only after a person has turned it on. The last sub-issue closes all parents above it in one change, as Done or Canceled, and reply and history name them. Repeating or reopening moves nothing else. |
 | FA-02 | A parent with open points, a claim or a question stays open and can be claimed. Batches keep their rules. Common points count like its own. |
+| FA-04 | An agent closes no parent and no batch over open parts, with any command, and is told which they are. A person is told what stays open. A parent offers only parts that can be claimed now. |
 | FA-03 | A parent that is Done closes everything open below it, or the command is refused and names what still needs somebody. A closed issue keeps its outcome. |
 | ME-01 | A merge gives the original the references, Related links and waiting issues of the duplicate in one change, on every store, and the reply names them. Repeating it changes nothing. What waited for the duplicate is not free before the original is closed. |
 | ME-02 | Undoing a merge restores the earlier state without reviving a claim or an approval, and takes back only what this duplicate alone has brought and nobody has changed. This holds with a second duplicate, another original, a chain, and a loop that is refused. |

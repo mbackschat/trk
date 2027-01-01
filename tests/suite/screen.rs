@@ -299,7 +299,13 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         collected,
         issues: desk
             .all()
-            .map(|issue| trk::tui::Known { number: issue.number, title: issue.title.clone(), open: issue.is_open(), state: issue.state.clone() })
+            .map(|issue| trk::tui::Known {
+                number: issue.number,
+                title: issue.title.clone(),
+                open: issue.is_open(),
+                state: issue.state.clone(),
+                parent: issue.parent,
+            })
             .collect(),
         drafts: BTreeMap::new(),
         filter: String::new(),
