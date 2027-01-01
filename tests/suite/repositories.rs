@@ -231,6 +231,7 @@ fn mr_08_what_was_unfinished_follows_to_the_new_address() {
     let new = copied(&world, &core);
     points_at(&core, Some(&new));
     works(&core, "s1", &["ls"]);
+    works(&client, "s1", &["note", "1", "Between"]);
     // People notice the change by a delivery that fails.
     let away = tracker.with_extension("away");
     fs::rename(&tracker, &away).unwrap();
@@ -244,26 +245,31 @@ fn mr_08_what_was_unfinished_follows_to_the_new_address() {
     works(&slow, "s1", &["note", "1", "Late"]);
     works(&client, "s1", &["finish", "1", "Done"]);
     let found = progress(&client, "1");
-    assert!(["Before", "Late"].iter().all(|words| found.matches(words).count() == 1), "{found}");
+    assert!(["Before", "Between", "Late"].iter().all(|words| found.matches(words).count() == 1), "{found}");
 }
 
-/// One that was kept alone by an interrupted command goes to another address and comes back. The command is still the same one.
+/// A repository works alone for a moment because another command still runs in it. If its command is interrupted then and the address changes, the
+/// command still has to be known after the way back.
 #[test]
 fn mr_08_an_interrupted_command_is_kept_when_the_address_changes() {
     let (world, core) = World::new("sqlite");
-    core.ok(&["new", "One", "--state", "todo"]);
-    let (client, alone) = (beside(&core, "client"), beside(&core, "alone"));
-    let trial = copied(&world, &core);
-    points_at(&alone, Some(&trial));
-    alone.ok(&["ls"]);
-    client.ok(&["ls"]);
-    points_at(&alone, None);
-    unread(&alone, &["new", "Once", "--state", "todo"]);
-    points_at(&alone, Some(&trial));
-    alone.ok(&["ls"]);
-    points_at(&alone, None);
-    alone.ok(&["new", "Once", "--state", "todo"]);
-    assert_eq!(core.ok(&["ls", "Once", "--json", "number"]), "[{\"number\":2}]\n");
+    let (client, research) = (beside(&core, "client"), beside(&core, "research"));
+    for desk in [&core, &client, &research] {
+        desk.ok(&["ls"]);
+    }
+    let all = fs::read_dir(core.home.join("data/trk/copies")).unwrap().map(|entry| entry.unwrap().path());
+    let own = all.into_iter().find(|folder| fs::read_to_string(folder.join("place.json")).unwrap().contains("research")).unwrap();
+    fs::remove_file(own.join("joined")).unwrap();
+    let running = fs::File::open(own.join("used.lock")).unwrap();
+    running.lock_shared().unwrap();
+    unread(&research, &["new", "Once", "--state", "todo"]);
+    running.unlock().unwrap();
+    assert!(own.join("attempts").read_dir().unwrap().next().is_some(), "it is kept in the folder of this repository");
+    points_at(&research, Some(&copied(&world, &core)));
+    research.ok(&["ls"]);
+    points_at(&research, None);
+    research.ok(&["new", "Once", "--state", "todo"]);
+    assert_eq!(core.ok(&["ls", "--json", "number"]), "[{\"number\":1}]\n");
 }
 
 /// A repository that was alone in a trial comes to others. What it did there stays in the trial and hinders nobody.
