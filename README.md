@@ -2,12 +2,13 @@
 
 <p align="center">
   <strong>The project task tracker for coding agents.</strong><br>
-  Agents claim issues and hand them over with evidence. You decide on one screen.
+  Agents claim issues and hand them over with evidence. You decide what counts.
 </p>
 
 <p align="center">
   <a href="#get-started">Get started</a> &middot;
-  <a href="#your-screen">Your screen</a> &middot;
+  <a href="#the-tui-decide-on-one-screen">The TUI</a> &middot;
+  <a href="#glossary">Glossary</a> &middot;
   <a href="docs/walkthrough.md">A day with trk</a> &middot;
   <a href="docs/README.md">Documentation</a>
 </p>
@@ -17,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/guides/screen.md"><img src="docs/media/screen.svg" alt="trk tui with the view For you. On the left four issues wait: a question of an agent, two reviews and a new report to sort. On the right is the chosen review with the summary of the agent, two confirmed points and the two issues that can start once it is accepted." width="100%"></a>
+  <img src="docs/media/agent.svg" alt="A session of a coding agent. It claims PAY-3 with trk next and writes the export. Its first trk finish is refused, because two points are not confirmed. After a check it hands PAY-3 over with --met 1,2 and claims PAY-4. A strip above the prompt says that PAY-2 waits for a person, PAY-4 is in progress and two issues are done." width="100%">
 </p>
 
 trk gives the coding agents of a project a **shared list of issues that they can work on without getting in each other's way**, and you **one screen on which you answer, accept and plan**. An agent claims an issue with one command and hands it over with another, but only with evidence. What needs a person appears on your screen.
@@ -43,7 +44,7 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 
 ## What you get
 
-- **One screen for your decisions.** [`trk tui`](#your-screen) shows what waits for you with its evidence beside it, who works on what, and what comes next.
+- **One screen for your decisions.** [`trk tui`](#the-tui-decide-on-one-screen) shows what waits for you with its evidence beside it, who works on what, and what comes next.
 - **Exclusive claims.** `trk next` takes the most urgent issue that can start. Several related ones go together with `trk next 3 8 12`, and a specialist gets only its part with `trk next --label database`.
 - **Handover with proof.** Points that are checked off one by one, [common points](docs/specs/issues.md#common-points) for every issue, and a review before anything counts as done.
 - **Questions that find a person.** `trk ask` keeps the agent working or stops it, and `trk mine` shows what waits for you. An answer can become a [proposed decision](docs/specs/decisions.md) in your repository.
@@ -54,9 +55,25 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 
 ---
 
-## One tracker for you and your agents
+## Your agents: three commands
 
-### Your screen
+An agent needs only a few commands. Every reply says what was stored or how to go on, as in the picture at the top:
+
+```sh
+trk next                                                                # claims an issue and shows all it needs
+trk ask 1 "Is the ISO code enough?"                                     # asks you and goes on
+trk finish 1 "Receipts show the ISO code, tested with EUR" --met 1,2    # hands it over with its evidence
+```
+
+In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) shows which issues the session works on. Any other agent works the same way without the strip: [set it up once](#let-your-agent-set-it-up).
+
+---
+
+## The TUI: decide on one screen
+
+<p align="center">
+  <a href="docs/guides/screen.md"><img src="docs/media/screen.svg" alt="trk tui with the view For you. On the left four issues wait: a question of an agent, two reviews and a new report to sort. On the right is the chosen review with the summary of the agent, two confirmed points and the two issues that can start once it is accepted." width="100%"></a>
+</p>
 
 `trk tui` is made for the person who gives work to agents. It opens on what waits for you, with the evidence beside each issue. Accepting is one key, an answer one sentence, and the next issue is chosen by itself.
 
@@ -74,21 +91,11 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 
 [Practice it in ten minutes](docs/guides/screen.md#practice) with a small tracker of its own, also offline with `trk guide screen`.
 
-### Your agents
+What the screen does, the command line can do as well: `trk mine`, `trk answer`, `trk set`.
 
-An agent needs only a few commands. Every reply says what was stored or how to go on. Here the first handover is refused, because two points are not confirmed:
+---
 
-<p align="center">
-  <img src="docs/media/handover.gif" alt="An agent claims PAY-1 with trk next. Its first trk finish is refused, because two points are not confirmed. With --met 1,2 the issue goes to Review." width="100%">
-</p>
-
-```sh
-trk next                                                                # claims an issue and shows all it needs
-trk ask 1 "Is the ISO code enough?"                                     # asks you and goes on
-trk finish 1 "Receipts show the ISO code, tested with EUR" --met 1,2    # hands it over with its evidence
-```
-
-What the screen does, the command line can do as well: `trk mine`, `trk answer`, `trk set`. In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) shows which issues the session works on.
+## Files and scripts
 
 ### As files and in your editor
 
@@ -120,7 +127,7 @@ The [script](packaging/install.sh) checks the checksum and puts the program into
 | Instead | Command |
 | --- | --- |
 | [Homebrew](https://brew.sh), macOS and Linux | `brew install mbackschat/tap/trk` |
-| [npm](https://www.npmjs.com/package/trk-cli), where GitHub cannot be reached. It does not get every release | `npm install -g trk-cli` |
+| [npm](https://www.npmjs.com/package/trk-cli), where GitHub cannot be reached. It does not get every release, and the npm package `trk` is another project | `npm install -g trk-cli` |
 | [Rust](https://www.rust-lang.org/tools/install) 1.98 or newer | `cargo install --git https://github.com/mbackschat/trk --locked` |
 | In a Dockerfile or a [sandbox for agents](docs/cookbook.md#sandbox) | the script, ending with `sh -s -- --to /usr/local` |
 
@@ -216,7 +223,7 @@ You look at the work at three points:
 
 1. **Review the plan.** Let an agent split an idea into issues with acceptance criteria. They wait in Backlog until you move them to Todo.
    > *"Break the refund feature into small issues with `trk create-many`. State what must be true for each."*
-2. **Answer questions.** The agent asks with `trk ask`, or stops with `trk stuck` if it cannot go on. Both wait on [your screen](#your-screen).
+2. **Answer questions.** The agent asks with `trk ask`, or stops with `trk stuck` if it cannot go on. Both wait on [your screen](#the-tui-decide-on-one-screen).
    > *"Take the next issue with `trk next`. Ask with `trk ask` instead of guessing."*
 3. **Review the result.** Finished work waits in Review with a summary and its checked points. Accept it, or send it back with what is missing.
 
@@ -278,46 +285,47 @@ A tracker works without any settings. What you decide holds for the whole team a
 
 One word for each thing, in the commands, the replies and the documents.
 
-```mermaid
-flowchart LR
-  tracker[Tracker] -->|contains| issue([Issue])
-  tracker -->|knows| member[Member]
-  milestone[Milestone] -->|is reached by| issue
-  project[Project] -->|is reached by| milestone
-  issue -->|is in a| state[State]
-  issue -->|carries| label[Label]
-  issue -->|is done when| point[Point]
-  issue -->|can have| sub[Sub-issues]
-  batch[Batch] -->|is an issue whose| sub
-  member -->|has work done by| agent[Agent]
-  agent -->|claims in a| run[Run]
-  run -->|works on| issue
-  run -->|ends with a| handover[Handover]
-  handover -->|confirms| point
-  member -->|accepts| handover
-  agent -->|asks a| question[Question]
-  question -->|waits for| member
-```
+### The life of an issue
+
+<p align="center">
+  <img src="docs/media/issue-life.svg" alt="An issue goes from Backlog to Todo when you plan it, to In Progress with trk next, to Review with trk finish, and to Done when you accept it. You can send it back to Todo. With trk stuck it waits in Needs Attention until you answer. Backlog and Todo are the stage open, In Progress is working, Needs Attention is asked, Review and Done are finished." width="100%">
+</p>
+
+| Term | Meaning | Elsewhere |
+| --- | --- | --- |
+| **State** | Where an issue is on its way, such as Backlog, Todo, In Progress, Review or Done. A project can have its own. | Status, column |
+| **Stage** | How far an issue is, whatever the project calls its states: open, working, asked or finished | Status category |
+| **Claim**, **run** | An agent claims an issue, so that nobody else can work on it. The run lasts from the claim to the handover, a stop or a release, also over several sessions. | Assign, start |
+| **Question** | What an agent needs to know from a person. It stops the work only if it has to. | Comment, blocker |
+| **Handover** | The agent says what it did and which points it has checked. A person accepts it or sends it back. | Close, resolve |
+| **Session** | One conversation with a coding agent | Chat, thread |
+
+Canceled and Duplicate end an issue at any time.
+
+### What belongs to an issue
+
+<p align="center">
+  <img src="docs/media/issue-parts.svg" alt="The issue PAY-17 with its state, priority, lead, assignee, label, relation, points, sub-issues, comments and a question. Around it are its milestone and project, a batch, the run of the agent with its session, the handover and your answer." width="100%">
+</p>
+
+| Term | Meaning | Elsewhere |
+| --- | --- | --- |
+| **Issue** | One piece of work with a number, such as `PAY-17`: a feature, a fix, a question or an idea | Task, ticket, work item |
+| **Point** | One thing that must be true before an issue is done, listed under "done when" | Acceptance criterion |
+| **Sub-issue** | An issue that is part of another one, its parent. The parent waits until all are closed. | Subtask, child |
+| **Batch** | A parent whose sub-issues one agent works through in one go | – |
+| **Relation** | Issues block each other, belong together or repeat each other. `trk next` offers nothing that is blocked. | Dependency, link |
+| **Label** | A word to sort issues by. A label group holds those of one kind, such as Component. | Tag, custom field |
+| **Lead**, **assignee** | The member who answers for an issue, and the one who works on it | Owner, reporter |
+| **Milestone** | A goal that several issues reach together, such as a release. In their order, milestones are the schedule. | Release, version, epic |
+| **Project** | A goal that needs several milestones, with somebody in charge. Only for teams that pursue several goals at once. | Initiative, epic |
+
+### Around the issues
 
 | Term | Meaning | Elsewhere |
 | --- | --- | --- |
 | **Tracker** | All issues of a project with their key, such as `PAY`, and the place where they are stored. Most projects have one. | Project, board, workspace |
-| **Issue** | One piece of work with a number, such as `PAY-17`: a feature, a fix, a question or an idea | Task, ticket, work item |
-| **Sub-issue** | An issue that is part of another one, its parent. The parent waits until all are closed. | Subtask, child |
-| **Batch** | A parent whose sub-issues one agent works through in one go | – |
-| **Milestone** | A goal that several issues reach together, such as a release. In their order, milestones are the schedule. | Release, version, epic |
-| **Project** | A goal that needs several milestones, with somebody in charge. Only for teams that pursue several goals at once. | Initiative, epic |
-| **State** | Where an issue is on its way, such as Backlog, Todo, In Progress, Review or Done. A project can have its own. | Status, column |
-| **Stage** | How far an issue is, whatever the project calls its states: open, working, asked or finished | Status category |
-| **Point** | One thing that must be true before an issue is done, listed under "done when" | Acceptance criterion |
-| **Label** | A word to sort issues by. A label group holds those of one kind, such as Component. | Tag, custom field |
-| **Relation** | Issues block each other, belong together or repeat each other. `trk next` offers nothing that is blocked. | Dependency, link |
 | **Member** | A person of the team. Agents act in the name of a member. | User, assignee |
-| **Lead**, **assignee** | The member who answers for an issue, and the one who works on it | Owner, reporter |
-| **Claim**, **run** | An agent claims an issue, so that nobody else can work on it. The run lasts from the claim to the handover, a stop or a release, also over several sessions. | Assign, start |
-| **Session** | One conversation with a coding agent | Chat, thread |
-| **Handover** | The agent says what it did and which points it has checked. A person accepts it or sends it back. | Close, resolve |
-| **Question** | What an agent needs to know from a person. It stops the work only if it has to. | Comment, blocker |
 | **View**, **queue** | Filters under a name. A queue is the view from which `trk next` takes work in a repository. | Saved filter |
 
 ---

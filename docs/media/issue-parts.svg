@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="16.5" xml:space="preserve">
+<title>What belongs to an issue</title>
+<style>
+.bg{fill:#fff;stroke:#d0d7de}.box{fill:#f6f8fa;stroke:#8c959f}.t{fill:#1f2328}.d{fill:#59636e}
+.p{fill:#0969da}.a{fill:#8250df}.lp{stroke:#0969da}.la{stroke:#8250df}.ln{stroke:#8c959f}.l{fill:none;stroke-width:1.6}
+.sp{fill:#ddf4ff;stroke:#0969da}.sa{fill:#fbefff;stroke:#8250df}.band{fill:#eaeef2}
+@media (prefers-color-scheme:dark){.bg{fill:#0d1117;stroke:#30363d}.box{fill:#161b22;stroke:#6e7681}.t{fill:#e6edf3}.d{fill:#9198a1}
+.p{fill:#79c0ff}.a{fill:#d2a8ff}.lp{stroke:#79c0ff}.la{stroke:#d2a8ff}.ln{stroke:#6e7681}
+.sp{fill:#121d2f;stroke:#79c0ff}.sa{fill:#21183c;stroke:#d2a8ff}.band{fill:#21262d}}
+</style>
+<defs>
+<marker id="mp" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="p" d="M0 0L8 4L0 8z"/></marker>
+<marker id="ma" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="a" d="M0 0L8 4L0 8z"/></marker>
+</defs>
+<rect class="bg" x=".5" y=".5" width="999" height="429" rx="9"/>
+<rect class="box" x="300" y="24" width="400" height="382" rx="9"/>
+<text class="t" x="320" y="56" text-anchor="start" font-weight="600" font-size="17">PAY-17  Export for the tax office</text>
+<text class="d" x="320" y="88" text-anchor="start">State</text>
+<text class="t" x="450" y="88" text-anchor="start">In Progress</text>
+<text class="d" x="320" y="113" text-anchor="start">Priority</text>
+<text class="t" x="450" y="113" text-anchor="start">high</text>
+<text class="d" x="320" y="138" text-anchor="start">Lead, assignee</text>
+<text class="t" x="450" y="138" text-anchor="start">ben, anna</text>
+<text class="d" x="320" y="163" text-anchor="start">Label</text>
+<text class="t" x="450" y="163" text-anchor="start">Component: export</text>
+<text class="d" x="320" y="188" text-anchor="start">Relation</text>
+<text class="t" x="450" y="188" text-anchor="start">blocked by PAY-12</text>
+<path class="l ln" d="M320 203H680"/>
+<text class="d" x="320" y="227" text-anchor="start">Done when</text>
+<text class="t" x="332" y="252" text-anchor="start">✔ 1  one row for each refund</text>
+<text class="t" x="332" y="277" text-anchor="start">○ 2  the sums match the receipts</text>
+<path class="l ln" d="M320 292H680"/>
+<text class="d" x="320" y="316" text-anchor="start">Sub-issues</text>
+<text class="t" x="450" y="316" text-anchor="start">PAY-18, PAY-19</text>
+<text class="d" x="320" y="341" text-anchor="start">Comments</text>
+<text class="t" x="450" y="341" text-anchor="start">C1, C2</text>
+<text class="d" x="320" y="366" text-anchor="start">Question</text>
+<text class="t" x="450" y="366" text-anchor="start">Q1  Round up or to even?</text>
+<rect class="box" x="24" y="24" width="240" height="70" rx="7"/>
+<text class="t" x="144" y="47" text-anchor="middle" font-weight="600" font-size="18">Project</text>
+<text class="d" x="144" y="66" text-anchor="middle" font-size="14.5">a goal that needs</text>
+<text class="d" x="144" y="83" text-anchor="middle" font-size="14.5">several milestones</text>
+<rect class="box" x="24" y="128" width="240" height="70" rx="7"/>
+<text class="t" x="144" y="151" text-anchor="middle" font-weight="600" font-size="18">Milestone</text>
+<text class="d" x="144" y="170" text-anchor="middle" font-size="14.5">a goal that several issues</text>
+<text class="d" x="144" y="187" text-anchor="middle" font-size="14.5">reach together</text>
+<path class="l ln" d="M264 163H282V163H300"/>
+<path class="l ln" d="M144 94V128"/>
+<rect class="box" x="24" y="212" width="240" height="70" rx="7"/>
+<text class="t" x="144" y="235" text-anchor="middle" font-weight="600" font-size="18">Point</text>
+<text class="d" x="144" y="254" text-anchor="middle" font-size="14.5">must be true before</text>
+<text class="d" x="144" y="271" text-anchor="middle" font-size="14.5">the issue is done</text>
+<path class="l ln" d="M264 247H282V247H300"/>
+<rect class="box" x="24" y="326" width="240" height="70" rx="7"/>
+<text class="t" x="144" y="349" text-anchor="middle" font-weight="600" font-size="18">Batch</text>
+<text class="d" x="144" y="368" text-anchor="middle" font-size="14.5">a parent whose sub-issues</text>
+<text class="d" x="144" y="385" text-anchor="middle" font-size="14.5">one agent does in one go</text>
+<path class="l ln" d="M264 361H282V311H300"/>
+<rect class="sa" x="736" y="24" width="240" height="70" rx="7"/>
+<text class="t" x="856" y="47" text-anchor="middle" font-weight="600" font-size="18">Claim and run</text>
+<text class="d" x="856" y="66" text-anchor="middle" font-size="14.5">one agent holds the issue</text>
+<text class="d" x="856" y="83" text-anchor="middle" font-size="14.5">until it hands it over</text>
+<path class="l la" d="M736 59H718V59H700"/>
+<rect class="sa" x="736" y="128" width="240" height="70" rx="7"/>
+<text class="t" x="856" y="151" text-anchor="middle" font-weight="600" font-size="18">Session</text>
+<text class="d" x="856" y="170" text-anchor="middle" font-size="14.5">one conversation, a run</text>
+<text class="d" x="856" y="187" text-anchor="middle" font-size="14.5">can need several</text>
+<path class="l la" d="M856 94V128"/>
+<rect class="sa" x="736" y="212" width="240" height="70" rx="7"/>
+<text class="t" x="856" y="235" text-anchor="middle" font-weight="600" font-size="18">Handover</text>
+<text class="d" x="856" y="254" text-anchor="middle" font-size="14.5">what was done, and which</text>
+<text class="d" x="856" y="271" text-anchor="middle" font-size="14.5">points were checked</text>
+<path class="l la" d="M736 247H718V247H700"/>
+<rect class="sp" x="736" y="326" width="240" height="70" rx="7"/>
+<text class="t" x="856" y="349" text-anchor="middle" font-weight="600" font-size="18">Answer</text>
+<text class="d" x="856" y="368" text-anchor="middle" font-size="14.5">you decide, and the agent</text>
+<text class="d" x="856" y="385" text-anchor="middle" font-size="14.5">goes on</text>
+<path class="l lp" d="M736 361H718V361H700"/>
+</svg>

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 430" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif" font-size="16.5" xml:space="preserve">
+<title>The life of an issue</title>
+<style>
+.bg{fill:#fff;stroke:#d0d7de}.box{fill:#f6f8fa;stroke:#8c959f}.t{fill:#1f2328}.d{fill:#59636e}
+.p{fill:#0969da}.a{fill:#8250df}.lp{stroke:#0969da}.la{stroke:#8250df}.ln{stroke:#8c959f}.l{fill:none;stroke-width:1.6}
+.sp{fill:#ddf4ff;stroke:#0969da}.sa{fill:#fbefff;stroke:#8250df}.band{fill:#eaeef2}
+@media (prefers-color-scheme:dark){.bg{fill:#0d1117;stroke:#30363d}.box{fill:#161b22;stroke:#6e7681}.t{fill:#e6edf3}.d{fill:#9198a1}
+.p{fill:#79c0ff}.a{fill:#d2a8ff}.lp{stroke:#79c0ff}.la{stroke:#d2a8ff}.ln{stroke:#6e7681}
+.sp{fill:#121d2f;stroke:#79c0ff}.sa{fill:#21183c;stroke:#d2a8ff}.band{fill:#21262d}}
+</style>
+<defs>
+<marker id="mp" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="p" d="M0 0L8 4L0 8z"/></marker>
+<marker id="ma" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="a" d="M0 0L8 4L0 8z"/></marker>
+</defs>
+<rect class="bg" x=".5" y=".5" width="999" height="429" rx="9"/>
+<rect class="box" x="24" y="112" width="152" height="62" rx="7"/>
+<text class="t" x="100.0" y="140.0" text-anchor="middle" font-weight="600" font-size="18">Backlog</text>
+<text class="d" x="100.0" y="160.0" text-anchor="middle" font-size="14.5">for later</text>
+<rect class="box" x="224" y="112" width="152" height="62" rx="7"/>
+<text class="t" x="300.0" y="140.0" text-anchor="middle" font-weight="600" font-size="18">Todo</text>
+<text class="d" x="300.0" y="160.0" text-anchor="middle" font-size="14.5">may begin</text>
+<rect class="box" x="424" y="112" width="152" height="62" rx="7"/>
+<text class="t" x="500.0" y="140.0" text-anchor="middle" font-weight="600" font-size="18">In Progress</text>
+<text class="d" x="500.0" y="160.0" text-anchor="middle" font-size="14.5">claimed in a run</text>
+<rect class="box" x="624" y="112" width="152" height="62" rx="7"/>
+<text class="t" x="700.0" y="140.0" text-anchor="middle" font-weight="600" font-size="18">Review</text>
+<text class="d" x="700.0" y="160.0" text-anchor="middle" font-size="14.5">handed over</text>
+<rect class="box" x="824" y="112" width="152" height="62" rx="7"/>
+<text class="t" x="900.0" y="140.0" text-anchor="middle" font-weight="600" font-size="18">Done</text>
+<text class="d" x="900.0" y="160.0" text-anchor="middle" font-size="14.5">accepted</text>
+<path class="l lp" d="M178 143.0H221" marker-end="url(#mp)"/>
+<text class="p" x="200" y="98" text-anchor="middle" font-size="16">you plan it</text>
+<path class="l la" d="M378 143.0H421" marker-end="url(#ma)"/>
+<text class="a" x="400" y="98" text-anchor="middle" font-size="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">trk next</text>
+<path class="l la" d="M578 143.0H621" marker-end="url(#ma)"/>
+<text class="a" x="600" y="98" text-anchor="middle" font-size="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">trk finish</text>
+<path class="l lp" d="M778 143.0H821" marker-end="url(#mp)"/>
+<text class="p" x="800" y="98" text-anchor="middle" font-size="16">you accept</text>
+<path class="l lp" d="M700 110V58H300V108" marker-end="url(#mp)"/>
+<text class="p" x="500" y="48" text-anchor="middle" font-size="16">you send it back, with what is missing</text>
+<rect class="box" x="424" y="262" width="152" height="62" rx="7"/>
+<text class="t" x="500.0" y="290.0" text-anchor="middle" font-weight="600" font-size="18">Needs Attention</text>
+<text class="d" x="500.0" y="310.0" text-anchor="middle" font-size="14.5">waits for you</text>
+<path class="l la" d="M500 176V258" marker-end="url(#ma)"/>
+<text class="a" x="512" y="222" text-anchor="start" font-size="16" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">trk stuck</text>
+<path class="l lp" d="M422 293H300V179" marker-end="url(#mp)"/>
+<text class="p" x="312" y="284" text-anchor="start" font-size="16">you answer</text>
+<text class="d" x="624" y="289" text-anchor="start" font-size="16">A question that does not stop the work</text>
+<text class="d" x="624" y="309" text-anchor="start" font-size="16">leaves the issue In Progress: trk ask</text>
+<rect class="band" x="24" y="362" width="352" height="26" rx="5"/>
+<text class="t" x="200.0" y="380" text-anchor="middle" font-size="16">open</text>
+<rect class="band" x="424" y="362" width="152" height="26" rx="5"/>
+<text class="t" x="500.0" y="380" text-anchor="middle" font-size="16">working or asked</text>
+<rect class="band" x="624" y="362" width="352" height="26" rx="5"/>
+<text class="t" x="800.0" y="380" text-anchor="middle" font-size="16">finished</text>
+<text class="d" x="24" y="410" text-anchor="start" font-size="14.5">Stage: how far an issue is, whatever a project calls its states</text>
+<rect class="sa" x="700" y="399" width="13" height="13" rx="3"/>
+<text class="a" x="719" y="410" text-anchor="start" font-size="14.5">by the agent</text>
+<rect class="sp" x="836" y="399" width="13" height="13" rx="3"/>
+<text class="p" x="855" y="410" text-anchor="start" font-size="14.5">by you</text>
+</svg>
