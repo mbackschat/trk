@@ -84,6 +84,7 @@ impl App {
             Act::Right => "this is the last column",
             _ => match self.subject() {
                 Some(Item::Milestone(_)) => "this is a milestone, and that key is for issues",
+                Some(Item::Loose) => "these are several issues, and that key is for one. Open the row to list them",
                 Some(Item::Issue(_)) if self.about().is_none() => "this issue is still being read. Press the key again",
                 _ => "there is nothing to do",
             },

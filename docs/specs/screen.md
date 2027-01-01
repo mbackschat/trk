@@ -9,7 +9,7 @@
 | **1 For you** | What to answer, review, sort or decide, since when, and which issues wait for it |
 | **2 Agents** | Each claim with its agent, the current step, the last note, the last sign of life and the [reported tokens](budgets.md). What nobody has said is called unknown. Notes that are only here, 7 quiet days and a passed deadline are marked. `x` ends a claim. |
 | **3 Work** | What is planned, by state, milestone, sprint, step or priority, or in the [order by hand](issues.md#an-order-by-hand) (`g`), with the reason why something is not ready. `v` shows the same sections as a board, from 120 columns on, and `/` [selects](#planning). |
-| **4 Milestones** | The schedule, as [`trk milestone --steps`](issues.md#milestones) gives it: the open milestones in order, each with its progress, its date, what waits for a person or for work elsewhere, and its next 20 issues with what they wait for. An opened one lists all that is open by its steps. |
+| **4 Milestones** | The schedule, as [`trk milestone --steps`](issues.md#milestones) gives it: the open milestones in order, each with its progress, its date, what waits for a person or for work elsewhere, and its next 20 issues with what they wait for. An opened one lists all that is open by its steps. The last row counts the open issues without a milestone, and opening it lists them in view 3, with those in Backlog. |
 
 - **Two sizes:** From 100 columns on, the chosen issue stands beside the list. Below, `Enter` opens it over the list. It needs 60 × 15 characters.
 - **Which side has the keys:** The highlight shows it. After `Enter` it moves from the row to the title of the issue, the list turns dim and the line between them thick, and `Esc` brings it back.
@@ -57,7 +57,7 @@
 | `w` | What has to be done before it |
 | `K` `J` | Up and down in the two lists that people order: by priority, and by hand. The order within a priority is the one that agents can follow. |
 | `n` | A new issue: title, reason and points, one after the other. `Tab` and `Shift-Tab` go forward and back, and only `Enter` at the end stores it. |
-| `/` | Shows only some work: words, or the options of [`trk ls`](finding.md), such as `--label Backend --all` or `--view mine`. `Tab` completes options and names. Nothing shows everything again. |
+| `/` | Searches: words find issues in every open state, and the options of [`trk ls`](finding.md) choose further, such as `--label Backend --all` or `--view mine`. `Tab` completes options and names. The line below the views names this key from the start, then the present search and how many it has found. `/` opens it again, where typing begins another one and an arrow key goes on with it, and `Esc` ends it. Without words the list leaves out Backlog and says how many issues that are. |
 | `e` | The whole issue in your editor, as with [`trk edit`](cli.md) |
 | `y` | Copies the command for an agent: `trk next 3 8` if all can be claimed, otherwise `trk show 3 8` |
 
@@ -129,6 +129,8 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-13 | Stored work is taken back after a question, or the reason why not is shown. An open issue is closed as done with a reason. An answer becomes a proposed decision. |
 | UI-14 | A claim shows agent, step, last note, last sign and tokens, or that they are unknown. It is ended only after a question that names what it holds, and a claim that began meanwhile stays. |
 | UI-15 | The milestones with their issues have the order and the numbers of `trk milestone --steps`, and say what waits for a person or for work elsewhere. |
+| UI-25 | Each view names the search without a key, also at 60 × 15 characters. While one is active, its words, the number found and the key that ends it stand there. Words find issues in Backlog too, and a list that leaves them out says how many. |
+| UI-24 | The row of the issues without a milestone counts as many as it lists once it is opened, in each open state of the project, with Backlog. They are planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. |
 | UI-17 | Selected issues go into a sprint or out of it in one push, also parts of the same batch, and the sections by sprint have the issues of `trk ls --sprint`. Without a calendar the key says how to plan one, and no section mentions sprints. |
 | UI-18 | Whether the list or the issue has the keys is visible in every width, also without colors. |
@@ -136,4 +138,4 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-20 | The practice of the [guide](../guides/screen.md#practice) works as it is written: its commands build the tracker, and its keys show what the table says. |
 | UI-21 | If a key gets another meaning, each line of the guide and of this page that names it is reported, and so is a key that the table does not know. No message of the program has a key written by hand. |
 | UI-22 | `trk show ID` at a terminal names each part of the issue, in the order what it is, what must be true and what was said. A text cannot steer the terminal. The other commands that describe one thing do the same. An agent gets the [compact form](cli.md#for-a-person-at-a-terminal), also in a terminal. |
-| UI-23 | A time of day on the screen is [local time](cli.md#for-a-person-at-a-terminal): what taking back would undo is named without `Z`, in the zone that `TZ` names, and a day typed to put something off begins at midnight there. |
+| UI-23 | A time of day on the screen is [local time](cli.md#for-a-person-at-a-terminal): what taking back would undo is named without a Z at its end, in the zone that `TZ` names, and a day typed to put something off begins at midnight there. |

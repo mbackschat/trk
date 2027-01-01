@@ -33,7 +33,7 @@ pub enum Category {
 }
 
 impl Category {
-    pub(super) fn closed(self) -> bool {
+    pub fn closed(self) -> bool {
         matches!(self, Self::Completed | Self::Canceled | Self::Duplicate)
     }
 }

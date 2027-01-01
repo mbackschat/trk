@@ -3,6 +3,7 @@ use super::{
     app::Shown,
     decide,
     draw::{Theme, names, since, standing},
+    keys::{Act, Plan, sign},
     worker::Evidence,
 };
 use crate::{
@@ -187,6 +188,23 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
         }
         page.link(&format!("{}  {}", shown.tracker.name(row.issue.number), clean(&row.issue.title)), &standing(shown, row), index, link, theme, width);
     }
+    page
+}
+
+/// What the row below the milestones stands for, and how its issues get one.
+pub fn loose(shown: &Shown, theme: Theme, width: usize) -> Page {
+    let mut page = Page::default();
+    page.say("No milestone", theme.title(), width);
+    let issues = if shown.loose == 1 { "issue" } else { "issues" };
+    page.say(&format!("{} open {issues}, with those in Backlog", shown.loose), theme.quiet(), width);
+    page.lines.push(Line::default());
+    let words = format!(
+        "{} lists them in the view of the work. There {} selects several, and {} puts them into a milestone.",
+        sign(Act::Open),
+        sign(Act::Mark),
+        sign(Act::Plan(Plan::Milestone))
+    );
+    page.say(&words, Style::new(), width);
     page
 }
 

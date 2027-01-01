@@ -69,6 +69,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     frame.render_widget(Paragraph::new(header(app, theme, area.width.into())), head);
     let rule = Paragraph::new("─".repeat(area.width.into())).style(theme.quiet());
     frame.render_widget(rule, upper);
+    frame.render_widget(Paragraph::new(search(app, theme)), Rect { x: upper.x + 1, width: upper.width - 1, ..upper });
     frame.render_widget(Paragraph::new(outgoing(app, theme, area.width.into())), lower);
     frame.render_widget(Paragraph::new(footer(app, theme, area.width.into(), feet)), foot);
     (app.height, app.width) = (body.height.into(), area.width.into());
@@ -161,6 +162,24 @@ fn text(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, lines: Vec<L
     let last = lines.len().saturating_sub(area.height.into());
     more(frame, theme, area, (scroll.min(last) > 0, scroll < last));
     frame.render_widget(Paragraph::new(lines.into_iter().skip(scroll.min(last)).take(area.height.into()).collect::<Vec<_>>()), area);
+}
+
+/// The search, in the line below the views so that it takes none of its own. Nobody finds a key that only the help names.
+fn search(app: &App, theme: Theme) -> Line<'static> {
+    let active = app.view == 2 && !app.filter.is_empty();
+    if app.opened.is_empty() && !active {
+        return Line::from(vec![Span::styled(format!(" {} ", keys::sign(Act::Filter)), theme.chosen()), Span::styled(" search issues ", theme.title())]);
+    }
+    if !active {
+        return Line::default();
+    }
+    // What is on the screen still belongs to the earlier search then.
+    let is_read = app.shown.as_ref().is_some_and(|shown| shown.filter == app.filter);
+    let found = app.page().map_or(0, |page| page.sections.iter().map(|section| section.rows.len()).sum::<usize>());
+    let found = if is_read { format!("{found} found") } else { "searching …".into() };
+    // In an opened issue the same key goes back to the list.
+    let clear = if app.opened.is_empty() { format!(" · {} clears the search", keys::sign(Act::Clear)) } else { String::new() };
+    Line::from(vec![Span::styled(format!(" {} ", keys::sign(Act::Filter)), theme.chosen()), Span::styled(format!(" {found}{clear} "), theme.title())])
 }
 
 fn header(app: &App, theme: Theme, width: usize) -> Line<'static> {
@@ -319,12 +338,16 @@ fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, width: usize) 
             let under: String = rest.chars().take(1).filter(|c| *c != '\n').collect();
             let after = &rest[under.len()..];
             let under = if under.is_empty() { " ".to_owned() } else { under };
-            let spans = vec![Span::raw(before.to_owned()), Span::styled(under, theme.chosen()), Span::raw(after.to_owned())];
+            let others = if app.replaces { theme.chosen() } else { Style::new() };
+            let spans = vec![Span::styled(before.to_owned(), others), Span::styled(under, theme.chosen()), Span::raw(after.to_owned())];
             for line in page::wrap(spans, width.saturating_sub(1)) {
                 if line.spans.iter().any(|span| span.style == theme.chosen()) {
                     place = lines.len();
                 }
                 lines.push(line);
+            }
+            if app.replaces {
+                lines.push(Line::styled(page::fit("What you type replaces it. An arrow key goes on with it", width), theme.quiet()));
             }
             if let Some(why) = wrong {
                 lines.extend(page::wrap(vec![Span::styled(why.clone(), theme.alarm())], width));
@@ -455,8 +478,9 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
         Split::Priority => format!("by priority, in the order by hand: {moving}. Agents follow it after trk settings --priorities-in-order true"),
         Split::Hand => format!("in the order by hand: {moving}"),
     };
+    let hidden = if shown.backlog == 0 { String::new() } else { format!(" · {} more in Backlog: search --state backlog", shown.backlog) };
     let filter = if app.filter.is_empty() { String::new() } else { format!(" · only {}", page::clean(&app.filter)) };
-    let mut lines = vec![Line::styled(page::fit(&format!("{by}{filter}"), width), theme.quiet())];
+    let mut lines = vec![Line::styled(page::fit(&format!("{by}{filter}{hidden}"), width), theme.quiet())];
     for new in shown.collected.iter().filter(|one| one.decision.issue.is_none()) {
         let style = if matches!(new.standing, Standing::Refused(_)) { theme.alarm() } else { theme.good() };
         let words = page::clean(&decide::words(&shown.tracker, &new.decision));
@@ -548,15 +572,15 @@ fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<(Option<usi
                 lines.push((None, Line::styled(format!("    {} more: open the milestone", progress.open.len() - rows.len()), theme.quiet())));
             }
         }
+        if shown.loose > 0 {
+            add(&mut lines, None, vec![("No milestone".into(), format!("{} open", shown.loose), theme.title())]);
+        }
         let mut said = |words: String| lines.push((None, Line::styled(page::fit(&format!("  {words}"), width), theme.quiet())));
         let closed = shown.milestones.iter().filter(|progress| progress.milestone.closed.is_some()).count();
         match (closed, shown.milestones.len()) {
             (_, 0) => said("no milestones yet: trk milestone \"title\"".into()),
             (0, _) => {}
             (n, _) => said(format!("{n} closed: trk milestone --state closed")),
-        }
-        if shown.loose > 0 {
-            said(format!("{} open without a milestone: / with --milestone none", shown.loose));
         }
         if !shown.tracker.planning.in_order && shown.schedule().count() > 1 {
             said("trk next goes by priority across all of them".into());
@@ -758,6 +782,7 @@ fn subject(app: &App, shown: &Shown, theme: Theme, link: Option<usize>, width: u
             Some(progress) => page::milestone(shown, progress, theme, link, width),
             None => Page::default(),
         },
+        Some(Item::Loose) => page::loose(shown, theme, width),
         Some(Item::Issue(number)) => match app.detail.as_ref().filter(|detail| detail.row.issue.number == number) {
             Some(detail) => page::issue(shown, detail, app.commits.as_ref(), &app.screen, theme, link, width),
             None => Page::of(Line::styled(format!("{} …", shown.tracker.name(number)), theme.quiet())),

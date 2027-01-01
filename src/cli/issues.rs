@@ -2294,8 +2294,8 @@ pub(super) fn choosing(s: &Session, tracker: &Tracker) -> std::collections::BTre
     known
 }
 
-/// What `trk ls` with these words would list, for a screen that shows it in its own form.
-pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<std::collections::BTreeSet<u64>, Exit> {
+/// What `trk ls` with these words would list, and how many in Backlog it leaves out, for a screen that shows it in its own form.
+pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<(std::collections::BTreeSet<u64>, usize), Exit> {
     let words = std::iter::once("ls".to_owned()).chain(super::views::split(words)?).collect();
     let args = super::parsed_list(&super::views::expand(words)?)?;
     let form = args.json.is_some() || args.brief || args.markdown || args.tree || args.steps || args.together || args.like.is_some();
@@ -2303,9 +2303,10 @@ pub(super) fn listed(s: &Session, tracker: &Tracker, words: &str) -> Result<std:
         return Err(Exit::usage("this takes words and options that choose issues, not the form of a list"));
     }
     let labels = args.labels.scope(&if args.ready { args.filter.without_labels() } else { Vec::new() }, None, None)?;
-    let (issues, _) = select(s, tracker, &args, &labels)?;
+    let (issues, hidden) = select(s, tracker, &args, &labels)?;
     let conditions = Conditions::of(s, tracker, &args)?;
-    Ok(issues.iter().filter(|issue| conditions.fits(issue)).map(|issue| issue.number).collect())
+    let chosen = issues.iter().filter(|issue| conditions.fits(issue)).map(|issue| issue.number).collect();
+    Ok((chosen, hidden.iter().filter(|issue| conditions.fits(issue)).count()))
 }
 
 /// How many issues a view of the project has now, as `trk ls --view NAME --count` says it.

@@ -290,9 +290,9 @@ The help of a command follows the same rule. A person gets broken lines, and for
 
 A person is whoever types and reads at a terminal without a [known agent](#instructions-for-agents) having started the command. `trk show 17 | less` therefore gives the compact text, and `--markdown` the long form anywhere.
 
-A person reads each time of day in the local time of the computer, or of the zone that `TZ` names, without a `Z`: `2027-01-01 14:05`. Each instant has the offset that held then, also across a change of the clocks. This holds for replies and for `trk tui`. Without an offset `(UTC)` follows, as in `2027-01-01 13:05 (UTC)`: in a zone that has none at that time, and where the system does not know the zone and takes UTC instead. Markdown, HTML and the pages of an export are read by people anywhere, so they have this form always. Everything else stays in UTC with `Z`, also when a person asks for it: what an agent or a pipe reads, `--json`, `--brief`, CSV and stored text.
+A person reads each time of day in the local time of the computer, or of the zone that `TZ` names, without a Z at its end: `2027-01-01 14:05`. Each instant has the offset that held then, also across a change of the clocks. This holds for replies and for `trk tui`. Without an offset `(UTC)` follows, as in `2027-01-01 13:05 (UTC)`: in a zone that has none at that time, and where the system does not know the zone and takes UTC instead. Markdown, HTML and the pages of an export are read by people anywhere, so they have this form always. Everything else stays in UTC with a Z, also when a person asks for it: what an agent or a pipe reads, `--json`, `--brief`, CSV and stored text.
 
-A day that a person types at a terminal or in `trk tui`, as in `--since 2027-01-31` or `--snooze 2027-01-31`, begins at their local midnight. From an agent, a pipe or a file it begins at 00:00 UTC. A time that is typed keeps its `Z`, and dates without a time, such as a due date, stay as they are.
+A day that a person types at a terminal or in `trk tui`, as in `--since 2027-01-31` or `--snooze 2027-01-31`, begins at their local midnight. From an agent, a pipe or a file it begins at 00:00 UTC. A time that is typed keeps the Z at its end, and dates without a time, such as a due date, stay as they are.
 
 ## Markdown for people
 

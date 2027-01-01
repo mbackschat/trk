@@ -87,6 +87,7 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 - **Think again.** Nothing leaves for five seconds, and until then you can take it back. Ten decisions are one push, not ten.
 - **Live beside your agents.** What they do in this checkout appears within a second. The terminal rings when something new waits for you.
 - **Safe.** If somebody has changed the issue meanwhile, your decision is not stored over it, and you see why.
+- **Nothing is lost.** `/` searches all open issues, also those for later, and the top line says so from the start.
 - **Any terminal.** It is used with the keyboard and names its commands at the bottom. It works without colors, over SSH and from 60 × 15 characters on.
 
 [Practice it in ten minutes](docs/guides/screen.md#practice) with a small tracker of its own, also offline with `trk guide screen`.

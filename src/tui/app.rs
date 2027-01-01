@@ -9,7 +9,7 @@ use crate::{
     tracker::{Collected, Decided, Sent, Standing},
     work::{Detail, Page, Progress, Row, Split},
 };
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     time::{Duration, Instant},
@@ -76,6 +76,8 @@ pub struct Shown {
     pub milestones: Vec<Progress>,
     /// Open issues in no milestone.
     pub loose: usize,
+    /// How many issues in Backlog the list of the work leaves out.
+    pub backlog: usize,
     /// Which day it is where the tracker plans, if a date is shown.
     pub today: Option<String>,
     /// Why something that waits here is missing in it.
@@ -207,6 +209,8 @@ pub enum Over {
 pub enum Item {
     Issue(u64),
     Milestone(u64),
+    /// All open issues without a milestone, as the last row of the schedule.
+    Loose,
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -295,6 +299,8 @@ pub struct App {
     /// The person has asked for it, so its end is said as well.
     refreshed: bool,
     pub unused: bool,
+    /// The present search stands in the dialog, and the next character begins another one.
+    pub replaces: bool,
     /// What the last drawing had room for, for a page up or down and the end of a text.
     pub height: usize,
     pub length: usize,
@@ -346,6 +352,7 @@ impl Default for App {
             fetched: false,
             refreshed: false,
             unused: false,
+            replaces: false,
             height: 1,
             length: 0,
             width: 0,
@@ -395,7 +402,8 @@ impl App {
                 let part = |(progress, rows): (&Progress, &[Row])| {
                     std::iter::once(Item::Milestone(progress.milestone.number)).chain(rows.iter().map(issue)).collect::<Vec<_>>()
                 };
-                self.shown.iter().flat_map(|shown| shown.schedule()).flat_map(part).collect()
+                let loose = self.shown.iter().filter(|shown| shown.loose > 0).map(|_| Item::Loose);
+                self.shown.iter().flat_map(|shown| shown.schedule()).flat_map(part).chain(loose).collect()
             }
         };
         let mut counted = BTreeMap::new();
@@ -438,7 +446,7 @@ impl App {
                 let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);
                 detail.iter().flat_map(|detail| &detail.relations).filter(|(.., other)| other.is_some()).map(|(_, n, _)| *n).collect()
             }
-            None => Vec::new(),
+            Some(Item::Loose) | None => Vec::new(),
         }
     }
 
@@ -454,6 +462,9 @@ impl App {
             }
             Message::Paste(text) => match self.dialog.as_mut().and_then(Dialog::typed) {
                 Some(input) => {
+                    if std::mem::take(&mut self.replaces) {
+                        *input = Input::default();
+                    }
                     decide::paste(input, &text);
                     self.look_alike()
                 }
@@ -599,6 +610,7 @@ impl App {
         (self.due, self.left) = (None, None);
         // A key in a dialog is about the issue of the dialog.
         let gone = self.gone.take_if(|_| self.dialog.is_none());
+        let replaces = std::mem::take(&mut self.replaces);
         let act = keys::act(self.place(), key);
         let decides =
             matches!(act, Some(Act::Accept | Act::SendBack | Act::Answer | Act::Sort | Act::Plan(_) | Act::Mark | Act::Copy | Act::Document | Act::Release));
@@ -619,6 +631,10 @@ impl App {
         }
         match self.dialog.as_mut().and_then(Dialog::typed) {
             Some(input) => {
+                let types = matches!(key.code, KeyCode::Char(_)) && !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+                if replaces && (types || key.code == KeyCode::Backspace) {
+                    *input = Input::default();
+                }
                 decide::write(input, key);
                 self.look_alike()
             }
@@ -690,6 +706,7 @@ impl App {
             Act::Forward | Act::Backward => return self.along(act == Act::Forward),
             Act::Close => return self.close(),
             Act::Mark => return self.mark(),
+            Act::Clear if self.selected.is_empty() && self.view == 2 && !self.filter.is_empty() => return self.narrow(String::new()),
             Act::Clear => self.selected.clear(),
             Act::Plan(what) => return self.plan(what),
             Act::Raise => return self.shift(true),
@@ -698,7 +715,13 @@ impl App {
             Act::Copy => return self.copy(),
             Act::Document => return self.document(),
             Act::Release => return self.release(),
-            Act::Filter => self.write(Vec::new(), What::Filter),
+            Act::Filter => {
+                // As in the address bar of a browser: it can be refined, and typing begins another one.
+                self.replaces = !self.filter.is_empty();
+                let input = Input::new(self.filter.clone());
+                self.dialog = Some(Dialog::Write { what: What::Filter, input, wrong: None });
+                self.asked_about.clear();
+            }
             Act::Board => return self.switch_board(),
             Act::Left => return self.across(-1),
             Act::Right => return self.across(1),
@@ -741,6 +764,7 @@ impl App {
             Act::Edit => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some("a milestone has no text to edit here. trk milestone M1 --description changes it".into()),
+                Some(Item::Loose) => self.message = Some(format!("these are several issues. {} lists them", sign(Act::Open))),
                 None => {}
             },
             Act::Open => {
@@ -748,6 +772,13 @@ impl App {
                     Some(opened) => opened.link.and_then(|link| self.links().get(link).copied()).map(Item::Issue),
                     None => self.subject(),
                 };
+                if let (Some(Item::Loose), Some(shown)) = (subject, &self.shown) {
+                    // By their names, because without them a list leaves out Backlog.
+                    let states = shown.tracker.states.iter().filter(|state| !state.category.closed()).map(|state| state.name.as_str());
+                    let filter = format!("--milestone none --state \"{}\"", states.collect::<Vec<_>>().join(","));
+                    self.chosen[2] = None;
+                    return self.narrow(filter);
+                }
                 if let Some(item) = subject {
                     self.opened.push(Opened { item, scroll: 0, link: None });
                     return self.look();
@@ -976,6 +1007,14 @@ impl App {
         self.asked_about = about;
     }
 
+    /// Shows only the work that these words and options of `trk ls` choose.
+    fn narrow(&mut self, filter: String) -> Vec<Effect> {
+        (self.filter, self.dialog, self.view) = (filter, None, 2);
+        self.selected.clear();
+        self.opened.clear();
+        vec![self.load(false)]
+    }
+
     fn enter(&mut self) -> Vec<Effect> {
         let Some(shown) = &self.shown else { return Vec::new() };
         let tracker = &shown.tracker;
@@ -984,11 +1023,8 @@ impl App {
             Some(Dialog::Choose { .. } | Dialog::Check { .. }) => Ok(self.chosen()),
             Some(Dialog::Sure { order, .. }) => Ok(self.run(order)),
             Some(Dialog::Write { what: What::Filter, input, .. }) => {
-                self.filter = input.value().trim().to_owned();
-                (self.dialog, self.view) = (None, 2);
-                self.selected.clear();
-                self.opened.clear();
-                Ok(vec![self.load(false)])
+                let filter = input.value().trim().to_owned();
+                Ok(self.narrow(filter))
             }
             Some(Dialog::Write { what: What::Document(question), input, .. }) => match (input.value().trim(), self.asked_about.first()) {
                 ("", _) | (_, None) => Err(format!("It needs a file. {} closes this", sign(Act::Close))),

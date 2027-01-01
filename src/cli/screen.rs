@@ -156,7 +156,7 @@ impl Commands {
                 Err(exit) => (None, Some(exit.reason)),
             };
             let planned = |issue: &Issue| match &chosen {
-                Some(chosen) => chosen.contains(&issue.number),
+                Some((chosen, _)) => chosen.contains(&issue.number),
                 None => issue.is_open() && issue.state != state::BACKLOG,
             };
             let mut decisions = desk.decisions(&decisions::proposed(s, &desk.tracker)?)?;
@@ -178,6 +178,7 @@ impl Commands {
                 work: desk.issues(planned, split)?,
                 milestones,
                 loose: desk.loose(),
+                backlog: chosen.as_ref().map_or_else(|| desk.all().filter(|issue| issue.state == state::BACKLOG).count(), |(_, hidden)| *hidden),
                 today,
                 filter: if wrong.is_some() { String::new() } else { filter.to_owned() },
                 remark: wrong.unwrap_or_else(|| missing.to_owned()),

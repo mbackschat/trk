@@ -30,8 +30,8 @@ The number in brackets at the top is the view you are in. The line at the bottom
 | Open an issue, scroll with `j` | `Enter` | The highlight moves to its title, `Esc back` |
 | Go back | `Esc` | `Enter open` |
 | See the work as a board, and the list again | `v` `v` | `by state` |
-| Show only some work | `/` `--st` `Tab` `in` `Tab` `Enter` | `only --state 'In Progress'` |
-| Show everything again | `/` `Ctrl-U` `Enter` | `PAY-4` |
+| Search, or show only some work | `/` `--st` `Tab` `in` `Tab` `Enter` | `only --state 'In Progress'` |
+| Show everything again | `Esc` | `PAY-4` |
 | Write down an idea | `n` `Export` | `Perhaps it is there already` |
 | Close it without storing. The text waits for the next `n` | `Esc` | `Enter open` |
 | See how far the milestone is | `4` | `Refunds work` |
@@ -51,7 +51,7 @@ To remove it, run the command that `trk init` has printed as its last line.
    | `sort` | `s` and the state it belongs to, such as Todo. |
 
 2. **`2` Agents.** Who has said nothing for long? The row says when the last sign came and which step it was at. If the session is dead, `x` frees the issue. Notes and points that were stored stay in it.
-3. **`4` Milestones.** What comes next, in the order in which agents get it? What holds a milestone up is below its name.
+3. **`4` Milestones.** What comes next, in the order in which agents get it? What holds a milestone up is below its name. `Enter` on the last row, `No milestone`, lists what belongs to none yet.
 4. **Wait five seconds, or press `S`.** Until then `u` takes the last decision back. The line at the bottom says how many are not sent and when they are stored.
 
 Leave it open beside your agents. What they do in this checkout appears within a second, and the terminal rings when something new waits for you.
@@ -60,11 +60,13 @@ Leave it open beside your agents. What they do in this checkout appears within a
 
 | You want to | Do this |
 | --- | --- |
+| Find an issue | `/` and a word of it, also for what is still in Backlog. `Esc` ends the search. |
+| Give a milestone to what has none | `4`, `Enter` on the last row, `Space` on each, then `m`. `Space` goes on to the next row by itself. |
 | Plan in peace | `H` holds everything until `S` |
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |
 | Write down an idea | `n`. Similar issues appear while you type the title. Text that is not finished is still there after a crash. |
-| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. `/` and `Enter` shows everything again. |
+| See only the work of one team | `/` and `--label payments`, or `--view payments`. `Tab` completes both. `Esc` shows everything again. |
 | See the work as a board | `v`, from 120 columns on. The arrows go through it, and `s` moves an issue. |
 | Give chosen issues to an agent | `y` copies `trk next 3 8`. Paste it into the session. |
 | Repeat something in a script | `c` shows your decisions as commands |

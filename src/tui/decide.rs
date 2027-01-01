@@ -233,7 +233,7 @@ impl What {
             Self::Text => format!("Why is it needed? {} goes on, also without a text, and {} back", sign(Act::Enter), sign(Act::Backward)),
             Self::Points => "When is it done? One point in each line, or none".into(),
             Self::Filter => {
-                format!("Show only: words, or options of trk ls such as --label Backend --all. {} completes them. Nothing shows all", sign(Act::Forward))
+                format!("Search for words, or options of trk ls such as --label Backend. {} completes", sign(Act::Forward))
             }
             Self::Document(question) => format!("In which file is the answer to question {question} of {name} proposed as a decision?"),
         }

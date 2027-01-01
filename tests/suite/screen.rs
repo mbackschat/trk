@@ -825,6 +825,7 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         claims: desk.claims(Time(0)).unwrap(),
         work: desk.issues(|_| true, Split::State).unwrap(),
         loose: 0,
+        backlog: 0,
         today: None,
         milestones: desk.milestones().unwrap(),
         remark: String::new(),
@@ -1623,15 +1624,15 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     screen.press("\u{1b}[Cs");
     screen.shows("anna works on PAY-1. trk release 1 would end that");
     screen.press("vv/");
-    screen.shows("Show only:");
+    screen.shows("Search for words");
     // The options come from the command, and their values from the tracker.
     screen.press("--lab\tb\t");
     screen.shows("--label Backend");
     screen.press("\u{15}--no blockers --all\r");
     let text = screen.until("the filter", |text| text.contains("only --no blockers --all") && !text.contains("PAY-2"));
     assert!(text.contains("PAY-1") && text.contains("PAY-3"), "{text}");
-    screen.press("/ --lable x\r");
-    let text = screen.until("the reason", |text| text.contains("PAY-2") && !text.contains("· only"));
+    screen.press("/\u{15}--lable x\r");
+    let text = screen.until("the reason", |text| text.contains("PAY-2") && !text.contains(" only "));
     assert!(text.lines().last().unwrap().contains("--lable"), "{text}");
     // The command for an agent, as over SSH by the terminal itself.
     screen.press("/table\r");
@@ -1746,6 +1747,72 @@ fn ui_14_a_claim_shows_what_is_known_and_is_ended_only_after_a_question() {
     assert!(screen.ends().success());
 }
 
+/// UI-24: The owner could not get from the number of these issues to the issues, and the advice on the screen showed 1 of 30 (2027-01-01).
+#[test]
+fn ui_24_the_issues_without_a_milestone_are_one_key_away() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["milestone", "Release"]);
+    anna.ok(&["state", "Ready to ship", "--category", "started", "--next", "person"]);
+    for (title, options) in [
+        ("Planned", &["--milestone", "1", "--state", "todo"][..]),
+        ("For later", &[]),
+        ("Next", &["--state", "todo"]),
+        ("Packed", &["--state", "Ready to ship"]),
+        ("Over", &["--state", "canceled"]),
+    ] {
+        anna.ok(&["new", title].iter().chain(options).copied().collect::<Vec<_>>());
+    }
+    let mut screen = opened(&anna, (120, 30));
+    screen.press("4");
+    screen.shows("No milestone");
+    // The last row, and its page says what it is for.
+    screen.press("jj");
+    screen.shows("3 open issues");
+    screen.press("\r");
+    let list = screen.until("the three issues", |text| text.contains("[3 Work 3]") && text.contains(" 3 found"));
+    assert!(["PAY-2", "PAY-3", "PAY-4"].iter().all(|name| list.contains(name)) && !list.contains("PAY-1 ") && !list.contains("PAY-5"), "{list}");
+    // They are planned there as everywhere, and then the row has nothing left to show.
+    screen.press("   m");
+    screen.shows("Where does PAY-2, PAY-3, PAY-4 belong?");
+    screen.press("Release\r");
+    screen.shows("0 found");
+    screen.press("q");
+    assert!(screen.ends().success());
+}
+
+/// UI-25: The owner had used the screen for days and never found out how to search (2027-01-01).
+#[test]
+fn ui_25_the_search_is_visible_from_the_start() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for (title, state) in [("Export rows", "todo"), ("Export later", "backlog"), ("Refund", "todo"), ("Export before", "canceled")] {
+        anna.ok(&["new", title, "--state", state]);
+    }
+    for size in [(60, 15), (120, 30)] {
+        let mut screen = opened(&anna, size);
+        for view in ["1", "2", "3", "4"] {
+            screen.press(view);
+            screen.until(view, |text| text.contains(&format!("[{view} ")) && text.lines().nth(1).unwrap().contains("/  search issues"));
+        }
+        // What is left out is said, and words find it all the same.
+        screen.press("3");
+        screen.shows("1 more in Backlog");
+        screen.press("/export\r");
+        let found = screen.until("both", |text| text.contains("· only export") && text.contains("2 found · Esc clears the search"));
+        assert!(found.contains("PAY-1") && found.contains("PAY-2") && !found.contains("PAY-3") && !found.contains("PAY-4"), "{found}");
+        // The same key refines it or begins another one, and the key that is named ends it.
+        screen.press("/\u{1b}[F later\r");
+        screen.until("one", |text| text.contains("only export later") && text.contains("1 found") && !text.contains("PAY-1 "));
+        screen.press("/refund\r");
+        screen.until("another", |text| text.contains("only refund") && text.contains("1 found") && text.contains("PAY-3"));
+        screen.press("\u{1b}");
+        screen.until("all", |text| text.contains("PAY-3") && text.contains("/  search issues"));
+        screen.press("q");
+        assert!(screen.ends().success());
+    }
+}
+
 /// UI-15: The milestones with their work are the schedule of `trk milestone --steps`, in its order and with its numbers.
 #[test]
 fn ui_15_the_schedule_is_that_of_the_command() {
@@ -1783,7 +1850,7 @@ fn ui_15_the_schedule_is_that_of_the_command() {
     };
     let mut screen = opened(&anna, (90, 40));
     screen.press("4");
-    let shown = screen.shows("1 open without a milestone");
+    let shown = screen.shows("No milestone");
     let list: Vec<&str> = shown
         .lines()
         .skip(2)
