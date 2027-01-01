@@ -543,9 +543,9 @@ impl Pending {
         self.checked(result).map(drop)
     }
 
-    /// Adds what a session has used since the last report to the runs it holds, in equal parts. A run that it held before its first report
-    /// is left out, because its beginning is not known.
-    pub fn spend(&mut self, session: &str, [input, cached, output]: [u64; 3]) -> Result<()> {
+    /// Adds what a session has used since the last report to its live runs, in equal parts. A run that it held before its first report
+    /// is left out, because its beginning is not known. Only the caller knows which are live: an ended one stays here for a repeated command.
+    pub fn spend(&mut self, session: &str, live: &[String], [input, cached, output]: [u64; 3]) -> Result<()> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(0));
         let write = || {
             self.file.execute_batch(USED)?;
@@ -556,6 +556,7 @@ impl Pending {
                 .prepare("SELECT run FROM used JOIN held USING (run) WHERE held.session = ?1 ORDER BY run")?
                 .query_map([session], |row| row.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
+            let runs: Vec<_> = runs.into_iter().filter(|run| live.contains(run)).collect();
             for (index, run) in runs.iter().enumerate() {
                 let (count, index) = (runs.len() as u64, index as u64);
                 let [input, cached, output] = [input, cached, output].map(|all| (all / count + u64::from(index < all % count)).cast_signed());

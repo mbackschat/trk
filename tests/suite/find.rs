@@ -687,6 +687,38 @@ fn bu_80_a_handover_takes_the_tokens_of_its_session_along() {
     assert!(desk.ok(&["stats"]).contains("115 input, 5k cached input, 11 output"), "{}", desk.ok(&["stats"]));
 }
 
+/// About a quarter of the tokens of TRK-271 was missing, because the run handed over before it went on taking its share (2027-01-01).
+#[test]
+fn bu_80_a_run_that_has_ended_takes_no_share_of_the_tokens() {
+    let (_world, desk) = World::new("sqlite");
+    for title in ["Handed over", "Claimed with it", "Released", "Stuck", "Taken away", "Last"] {
+        desk.ok(&["new", title, "--state", "todo"]);
+    }
+    let run = |desk: &Desk, args: &[&str]| {
+        let output = desk.command(args).env("TRK_SESSION", "one").output().unwrap();
+        assert!(output.status.success(), "{args:?} {output:?}");
+    };
+    let spent = |input: &str| run(&desk, &["spent", "--input", input, "--cached", "0", "--output", "0"]);
+    let input = |id: &str| {
+        let issue: Value = serde_json::from_str(&desk.ok(&["show", id, "--json", "runs"])).unwrap();
+        issue["runs"][0]["tokens"]["input"].clone()
+    };
+    spent("1");
+    run(&desk, &["next", "1"]);
+    spent("10");
+    run(&desk, &["finish", "1", "done", "--next"]);
+    spent("100");
+    run(&desk, &["finish", "2", "done"]);
+    assert_eq!((input("1"), input("2")), (10.into(), 100.into()));
+    run(&desk, &["next", "3", "4", "5", "6"]);
+    run(&desk, &["release", "3"]);
+    run(&desk, &["stuck", "4", "Which currency?"]);
+    desk.at(desk.folder.clone(), desk.home.clone()).person().ok(&["release", "5"]);
+    spent("1000");
+    run(&desk, &["finish", "6", "done"]);
+    assert_eq!(input("6"), 1000);
+}
+
 /// A script of ours for the same purpose ran in the project itself (2026-12-31).
 #[test]
 fn tr_17_practice_needs_a_new_folder_outside_of_every_project() {

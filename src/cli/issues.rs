@@ -1502,13 +1502,7 @@ fn before(s: &Session, run: &rules::RunRef) -> Result<String, Exit> {
 
 /// What this session has claimed from this clone and not given back, by what it has noted itself and not by who looks like it.
 fn holds(s: &Session) -> Result<Option<String>, Exit> {
-    let session = project::session();
-    let mut names = Vec::new();
-    for held in s.pending.held()?.into_iter().filter(|held| held.session == session) {
-        if s.known(held.issue)?.is_some_and(|issue| issue.run().is_some_and(|run| run.id == held.run)) {
-            names.push(s.issue_name(held.issue));
-        }
-    }
+    let names: Vec<_> = s.holds(project::session().as_deref())?.iter().map(|held| s.issue_name(held.issue)).collect();
     Ok((!names.is_empty()).then(|| format!("This session holds {}: trk show {}", names.join(", "), names.join(" "))))
 }
 
@@ -2634,7 +2628,9 @@ pub struct Facts {
 /// Without a session nobody could say which claims it belongs to.
 pub fn spent(tokens: [u64; 3]) -> Result<String, Exit> {
     let session = project::session().ok_or_else(|| Exit::usage("trk spent needs the ID of the session in TRK_SESSION"))?;
-    Session::open()?.pending.spend(&session, tokens)?;
+    let mut s = Session::open()?;
+    let live: Vec<_> = s.holds(Some(&session))?.into_iter().map(|held| held.run).collect();
+    s.pending.spend(&session, &live, tokens)?;
     Ok(String::new())
 }
 

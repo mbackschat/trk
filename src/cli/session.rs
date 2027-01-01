@@ -284,6 +284,17 @@ impl Session {
         }
     }
 
+    /// What a session has claimed from this clone and, as far as is known here, still holds. An ended claim stays noted for a repeated command.
+    pub fn holds(&self, session: Option<&str>) -> Result<Vec<Held>, Exit> {
+        let mut live = Vec::new();
+        for held in self.pending.held()?.into_iter().filter(|held| held.session.as_deref() == session) {
+            if self.known(held.issue)?.is_some_and(|issue| issue.run().is_some_and(|run| run.id == held.run)) {
+                live.push(held);
+            }
+        }
+        Ok(live)
+    }
+
     /// An issue as known here. Syncs once if it is not known.
     pub fn issue(&mut self, number: u64) -> Result<Issue, Exit> {
         if let Some(issue) = self.known(number)? {

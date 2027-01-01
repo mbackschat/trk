@@ -545,11 +545,6 @@ fn cl_80_a_repeated_handover_names_what_it_claimed_and_who_has_it_now() {
     ben.ok(&["next", "2"]);
     desk.ok(&["ls", "--fresh"]);
     ends("PAY-2 was claimed with it and ben holds it now. trk next claims the next one");
-    // Nothing was claimed with this one, neither then nor now.
-    desk.ok(&["next", "3"]);
-    desk.ok(&["finish", "3", "Done"]);
-    assert!(desk.ok(&["finish", "3", "Done", "--next"]).ends_with("handed over before, and this session holds no issue. trk next claims the next one\n"));
-
     // In the same second the same member claims in another clone. Time and author are equal then, and it is still not ours.
     let other = desk.at(world.root.0.join("clone"), world.root.0.join("home-clone"));
     fs::create_dir_all(other.folder.join(".trk")).unwrap();
@@ -565,6 +560,17 @@ fn cl_80_a_repeated_handover_names_what_it_claimed_and_who_has_it_now() {
     other.ok(&["next", "5"]);
     desk.ok(&["ls", "--fresh"]);
     assert!(!desk.ok(&["finish", "4", "Done", "--next"]).contains("This session holds"));
+}
+
+/// In a tracker of its own, because times have whole seconds and any other claim in the same one would fit.
+#[test]
+fn cl_80_a_repeated_handover_without_a_claim_says_so() {
+    let (_world, desk) = World::new("sqlite");
+    desk.ok(&["new", "Refund", "--state", "todo"]);
+    desk.ok(&["next", "1"]);
+    desk.ok(&["finish", "1", "Done"]);
+    let reply = desk.ok(&["finish", "1", "Done", "--next"]);
+    assert!(reply.ends_with("handed over before, and this session holds no issue. trk next claims the next one\n"), "{reply}");
 }
 
 /// Several agents in one folder: the claim of one makes trk forget the finished claims of the others.
