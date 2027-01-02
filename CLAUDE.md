@@ -43,11 +43,11 @@ For each feature, start from the need of the user: the complete action, its fail
 
 The language is Rust.
 
-- `scripts/check.sh commit <filter>...`: formatting, linter, manuals and the named tests. Run it before every commit that touches code. Name the checks of the changed specification and the modules of the changed code, and add the backend or recovery tests if storage or claims are involved.
+- `scripts/check.sh commit [filter]...`: formatting, linter, manuals and about 100 tests that [fit the changes](scripts/affected.py): the changed ones, those of the checks whose line you have changed, all that read documents if one has changed, and then the modules that usually change together with your files. Run it before every commit that touches code or documents. It says what had no room. Name from that what matters, and the backend or recovery tests if storage or claims are involved.
 - `scripts/check.sh`: everything including the tour, on two cores, about 13 minutes and tens of thousands of processes on the owner's machine. It puts a high load on that machine, so targeted tests are the rule, also for several issues. For a release it runs [on GitHub](docs/packaging.md#making-a-release). Run it here only at a checkpoint that needs all of it, and once: after a failure repeat only the failed and affected tests, not the whole.
 - Name single checks or a small module as a filter, never `cli::` or another wide one: that alone is almost 200 tests, many with Git processes. Build the release programs once, directly before a release.
 - **One run at a time, with at most four test threads**, also when a request or a hook asks for speed: most of these tests start Git processes, and two parts side by side with eight threads brought the load of a Mac with 8 cores to 203 (2027-01-01). Check `uptime` first and wait while the load is above 20, because other projects run their checks on the same machine. This holds for subagents too: while one builds its copy, nobody else compiles.
-- **Few builds.** Write the whole change with its tests, then compile once with `scripts/check.sh <filter>`, without a separate `cargo check`, `cargo build` or linter run before it: each of them compiles trk again in its own way. After a failure repeat only the failed tests. The commit check runs once for each set of related issues, and its filters name only what has changed since those tests passed last.
+- **Few builds.** Write the whole change with its tests, then compile once with `scripts/check.sh <filter>`, without a separate `cargo check`, `cargo build` or linter run before it: each of them compiles trk again in its own way. After a failure repeat only the failed tests. The commit check runs once for each set of related issues, and a filter names only what the check does not choose by itself.
 - A file has at most 1,000 [lines of code](docs/architecture.md#decisions), a test file 2,000. When the check names one from 600 or 1,000 on, put the next topic into a file beside it, as `src/cli/issues/` and `tests/suite/screen/` do. It needs `brew install mbackschat/tap/locmetry`.
 - Implement related issues together if they change the same code, and commit after each set of related issues.
 - `scripts/walkthrough.sh record`: after an intended change of a reply, updates the [tour](docs/walkthrough.md) and the [script examples](docs/scripts.md), which `check.sh` compares with real replies using mdrun. Review its diff.
@@ -116,6 +116,6 @@ The owner authorizes HIGH and MEDIUM subagents, which are the strongest and the 
 
 Ask the owner for decisions with the question tool of the client (`AskUserQuestion` in Claude Code), not in a paragraph of a report. Give each question its context, so that it can be understood alone, and a recommendation whose facts you have checked just before.
 
-Commit code only after `scripts/check.sh commit <filter>...` has passed. Chain the two, so that a failure stops the commit.
+Commit only after `scripts/check.sh commit` has passed. Chain the two, so that a failure stops the commit.
 
 Before handback inspect `git status --short` and `git diff --check`, and distinguish configured checks from checks that ran. Do not push or create worktrees without explicit instructions.

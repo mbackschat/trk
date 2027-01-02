@@ -1,10 +1,18 @@
 #!/bin/sh
 # Runs all checks and keeps the build folder small. Usage: scripts/check.sh [[commit] test filter...]
-# With filters it runs only the matching tests. With commit before them, also everything that takes seconds. With linux alone, the linter for Linux.
+# With filters it runs only the matching tests. With commit before them, also everything that takes seconds, and the tests that fit the changed
+# files, which scripts/affected.py chooses. With linux alone, the linter for Linux.
 set -eu
 cd "$(dirname "$0")/.."
 
 trap scripts/tidy.sh EXIT
+
+# Before the settings below, because what a person has told Git to ignore is no change.
+if [ "${1:-}" = commit ]; then
+    chosen=$(shift && python3 -B scripts/affected.py "$@")
+    # Few enough tests to have four at a time.
+    RUST_TEST_THREADS="${RUST_TEST_THREADS:-4}"
+fi
 
 # The machine belongs to the person working on it, so builds and tests leave most of it free. The workflow for a release sets more.
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}" RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
@@ -30,6 +38,7 @@ quick() {
     nice -n 10 python3 -B scripts/test_agent_tools.py
     nice -n 10 python3 -B scripts/test_proposals.py
     nice -n 10 python3 -B scripts/test_tidy.py
+    nice -n 10 python3 -B scripts/test_affected.py
     nice -n 10 python3 -B -m unittest discover -s packaging
     nice -n 10 cargo clippy --locked --quiet --all-targets -- -D warnings
     nice -n 10 cargo build --locked --quiet
@@ -47,11 +56,12 @@ fi
 
 if [ "${1:-}" = commit ]; then
     shift
-    [ $# -gt 0 ] || { echo "name the affected tests: scripts/check.sh commit FILTER..." >&2; exit 2; }
     quick
     # All unit tests, because they take less than a second and a filter for the suite skips them.
     nice -n 10 cargo test --locked --quiet --lib
-    nice -n 10 cargo test --locked --quiet --test suite -- "$@"
+    # Names of tests have no spaces.
+    # shellcheck disable=SC2086
+    nice -n 10 cargo test --locked --quiet --test suite -- $chosen
     exit
 fi
 if [ $# -gt 0 ]; then
