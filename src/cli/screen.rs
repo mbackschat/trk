@@ -4,6 +4,7 @@ use super::{
     edit::{self, Edit},
     elsewhere, issues, markdown_files, milestones, questions,
     session::{Session, here, issue_number},
+    settings,
 };
 use crate::{
     project,
@@ -179,8 +180,10 @@ fn shows(screen: Screen) -> Result<String, Exit> {
         1 => format!("1 decision is not stored yet. It is kept here, and {} in trk tui stores it\n", tui::sign(tui::Act::SendNow)),
         n => format!("{n} decisions are not stored yet. They are kept here, and {} in trk tui stores them\n", tui::sign(tui::Act::SendNow)),
     };
-    let running =
-        left.running.map(|issue| format!("Nobody knows yet whether your last change of issue {issue} was stored. Look with trk show {issue} --fresh\n"));
+    let running = left.running.map(|issue| match issue {
+        0 => "Nobody knows yet whether your last change was stored. trk tui shows it\n".to_owned(),
+        _ => format!("Nobody knows yet whether your last change of issue {issue} was stored. Look with trk show {issue} --fresh\n"),
+    });
     Ok(stored + &kept + &running.unwrap_or_default())
 }
 
@@ -473,6 +476,10 @@ impl Source for Commands {
             Order::Release { issue, run } => issues::released(&issue.to_string(), Some(run)),
             Order::Ask { issue, text } => questions::asking(&issue.to_string(), text),
             Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
+            Order::Setting { change, said } => {
+                let more = settings::stored(change).map_err(|exit| exit.reason)?;
+                return Ok(format!("stored: {said}{more}"));
+            }
             Order::Milestone { number, edit } => return milestones::planned(*number, edit).map_err(|exit| exit.reason),
             Order::Status { path, was, to } => return markdown_files::decide(path, was, to).map_err(|exit| exit.reason),
         };

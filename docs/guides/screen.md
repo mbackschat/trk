@@ -111,6 +111,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Move work on a board | `7`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
 | Give chosen issues to an agent | `y` and `Enter` copy `trk next 3 8`. Paste it into the session. The same menu has their numbers and links. |
 | Go to another project | `P`, or click the name of the project in the first line, and choose it. What you have begun here is still there when you come back. |
+| Rename a state, add a label or change a rule of the project | `,` lists everything that holds for the whole project, with what it says now. Letters search it, and before anything is stored you read what it changes. To merge two labels, use [`trk label`](../specs/labels.md). |
 | Repeat something in a script | `c` shows your decisions as commands |
 
 ## When something is refused

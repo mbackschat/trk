@@ -39,6 +39,7 @@ mod plan;
 mod projects;
 mod said;
 mod sections;
+mod settings;
 
 pub use filter::Field;
 pub use form::Part;
@@ -319,6 +320,7 @@ pub struct App {
     /// Those of this computer, as far as they have been read.
     pub(super) projects: Vec<Elsewhere>,
     wants_projects: bool,
+    visit: settings::Visit,
     /// It is being looked at whether this one can be opened.
     trying: Option<Elsewhere>,
     /// What was stored after the person had asked to leave.
@@ -395,6 +397,7 @@ impl Default for App {
             arrived: None,
             alike: (String::new(), Vec::new()),
             running: None,
+            visit: settings::Visit::default(),
             storing: VecDeque::new(),
             moves: Vec::new(),
             together: Vec::new(),
@@ -601,6 +604,7 @@ impl App {
                 // An issue that has left the list gives its place to the next one.
                 self.choose_arrived();
                 self.choose_new_milestone();
+                self.renew_setting();
                 let items = self.items();
                 // Nobody who has accepted something wants to be taken to the end of the list, where it stands now.
                 let has_closed = before.is_some_and(|item| !was_closed && self.is_recent(item));
@@ -801,6 +805,7 @@ impl App {
             Act::Release => return self.release(),
             Act::Mouse => return self.switch_mouse(),
             Act::Projects => return self.choose_project(),
+            Act::Settings => return self.settings(),
             Act::Fields if self.view == View::Documents => {
                 self.message = Some(Said::no(format!("those are fields of issues. Documents are found by their words: {}", sign(Act::Filter))));
             }

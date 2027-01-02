@@ -83,6 +83,7 @@ pub enum What {
     Filter,
     /// The file for the answer to this question.
     Document(usize),
+    Setting(super::settings::Ask),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +111,8 @@ pub enum Pick {
     Status,
     /// Another project of this computer.
     Elsewhere,
+    /// One of the lists with the settings of the project.
+    Setting,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +161,7 @@ pub enum Means {
     Sections(Sections),
     Copy(String),
     Elsewhere(super::app::Elsewhere),
+    Setting(Box<super::settings::Go>),
     Status {
         path: String,
         was: String,
@@ -211,13 +215,15 @@ pub enum Order {
     Milestone { number: Option<u64>, edit: Box<MilestoneEdit> },
     /// What a document says about how far it is. `was` is what the person has seen.
     Status { path: String, was: String, to: String },
+    /// Something for the whole project, and what it is in one sentence.
+    Setting { change: Box<super::settings::Change>, said: String },
 }
 
 impl Order {
     /// The first one, if there are several. Nought if it is about none.
     pub fn issue(&self) -> u64 {
         match self {
-            Self::Milestone { .. } | Self::Status { .. } => 0,
+            Self::Milestone { .. } | Self::Status { .. } | Self::Setting { .. } => 0,
             Self::Undo { changes } => changes.first().map_or(0, |(issue, _)| *issue),
             Self::Release { issue, .. } | Self::Ask { issue, .. } | Self::Document { issue, .. } => *issue,
         }
@@ -243,6 +249,7 @@ impl Pick {
             Self::Copy => format!("What to copy from {name}?"),
             Self::Status => "How far is this document?".into(),
             Self::Elsewhere => "Which project?".into(),
+            Self::Setting => name.to_owned(),
         }
     }
 }
@@ -329,6 +336,7 @@ impl What {
             Self::Points => Part::Points.name().into(),
             Self::Due => Part::Due.name().into(),
             Self::Filter => "Words, or options of trk ls such as --label Backend".into(),
+            Self::Setting(_) => name.to_owned(),
             Self::Document(question) => format!("In which file is the answer to question {question} of {name} proposed as a decision?"),
         }
     }
@@ -349,7 +357,7 @@ impl What {
             Self::Text => "text".into(),
             Self::Points => return Some("new points".into()),
             Self::Due => return Some("new due".into()),
-            Self::Later | Self::Filter | Self::Document(_) => return None,
+            Self::Later | Self::Filter | Self::Document(_) | Self::Setting(_) => return None,
         };
         let numbers: Vec<_> = issues.iter().map(|issue| issue.number.to_string()).collect();
         Some(format!("{} {word}", numbers.join(",")))
@@ -388,7 +396,7 @@ impl What {
                 Some(until) => entry(tracker, issue, json!({ "snooze": until.to_string() })),
                 None => return Err(format!("It needs a time. {} leaves it as it is", sign(Act::Close))),
             },
-            Self::Title | Self::Text | Self::Points | Self::Due | Self::Ask | Self::Filter | Self::Document(_) => {
+            Self::Title | Self::Text | Self::Points | Self::Due | Self::Ask | Self::Filter | Self::Document(_) | Self::Setting(_) => {
                 return Err("this is no decision about an issue".into());
             }
         })
@@ -517,6 +525,7 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         | Means::Sections(_)
         | Means::Copy(_)
         | Means::Elsewhere(_)
+        | Means::Setting(_)
         | Means::Status { .. } => {
             return None;
         }

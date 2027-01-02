@@ -550,6 +550,7 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("c", &[Commands]),
         ("R", &[Refresh]),
         ("P", &[Projects]),
+        (",", &[Settings]),
         ("M", &[Mouse]),
         ("Ctrl-D", &[PageDown]),
         ("Ctrl-U", &[PageUp]),

@@ -269,7 +269,7 @@ Texts are kept as Markdown and never converted. Only empty space around a commen
 
 #### Settings of a tracker
 
-`trk settings` shows them, and only a person changes them, because they hold for everybody.
+`trk settings` shows them, and only a person changes them, because they hold for everybody. The [screen](screen.md#settings-of-the-project) has them in one list, with the states, labels and common points.
 
 | Option | Decides |
 | --- | --- |

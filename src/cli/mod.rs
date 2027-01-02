@@ -36,6 +36,7 @@ mod relations;
 mod repeats;
 mod screen;
 mod session;
+mod settings;
 mod setup;
 mod show;
 mod sprints;

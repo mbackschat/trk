@@ -77,7 +77,7 @@ impl App {
                 What::Cancel(_) => "drop it",
                 What::Later => "put it off",
                 What::Document(_) => "propose it",
-                What::Title | What::Text | What::Points | What::Due | What::Filter => binding.words,
+                What::Title | What::Text | What::Points | What::Due | What::Filter | What::Setting(_) => binding.words,
             },
             (Act::Enter, Some(Dialog::Check { what, .. })) => match what {
                 Ticks::Of(_) => "set them",
@@ -92,7 +92,7 @@ impl App {
                 Pick::Copy => "copy it, letters search",
                 Pick::Status => "write it into the file",
                 Pick::Elsewhere => "open it, letters search",
-                Pick::Same | Pick::Field | Pick::New(_) | Pick::End => binding.words,
+                Pick::Same | Pick::Field | Pick::New(_) | Pick::End | Pick::Setting => binding.words,
             },
             _ => binding.words,
         }

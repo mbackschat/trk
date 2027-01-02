@@ -54,6 +54,9 @@ impl App {
 
     /// The issues of a dialog by name.
     pub fn asked_names(&self) -> String {
+        if let Some(title) = self.setting_title() {
+            return title;
+        }
         let numbers: Vec<_> = self.asked_about.iter().map(|issue| issue.number).collect();
         self.shown.as_ref().map(|shown| crate::tui::draw::names(&shown.tracker, &numbers)).unwrap_or_default()
     }
@@ -212,6 +215,10 @@ impl App {
                         let to = to.clone();
                         return self.go_to(to);
                     }
+                    Means::Setting(go) => {
+                        let go = (**go).clone();
+                        return self.go_setting(go);
+                    }
                     Means::Field(field) => return self.values(*field),
                     Means::Period(place) => {
                         (self.period, self.dialog) = (*place, None);
@@ -245,6 +252,9 @@ impl App {
 
     /// Nothing is thrown away without a reason: a text comes back when the same is asked again, also after a crash.
     pub(super) fn close(&mut self) -> Vec<Effect> {
+        if self.leaves_setting() {
+            return Vec::new();
+        }
         // One step back from the values.
         if let Some(Dialog::Check { what: Ticks::Shown(_), .. } | Dialog::Choose { what: Pick::Value(_), .. }) = self.dialog {
             return self.fields();
@@ -509,6 +519,9 @@ impl App {
                     effects.push(self.load(false));
                     effects.extend(self.documents.is_some().then(|| self.wants_documents()).flatten());
                 }
+                if let Order::Setting { .. } = order {
+                    self.visit_stored();
+                }
                 if let Order::Ask { issue, .. } = order {
                     let place = format!("{issue} ask");
                     self.drafts.remove(&place);
@@ -526,6 +539,10 @@ impl App {
                 } else {
                     String::new()
                 };
+                // The box says it.
+                if matches!(order, Order::Setting { .. }) && self.setting_refused(&why) {
+                    return vec![self.load(true)];
+                }
                 self.message = Some(Said::failed(why + &again));
             }
         }

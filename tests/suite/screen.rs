@@ -15,6 +15,7 @@ mod projects;
 mod reading;
 mod rows;
 mod sections;
+mod settings;
 mod starting;
 mod stored;
 mod typing;

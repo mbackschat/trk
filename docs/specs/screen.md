@@ -44,13 +44,22 @@
 - **Signal:** When a question, stopped work, a review or an arrival comes to wait, the bell of the terminal rings once and the last line names it. What arrives within ten seconds after that is one more signal together. It rings for work that is assigned to you, that you lead or that your agent has done, and for work of nobody. What you have caused yourself gives none, nor does what was already there when the screen was opened. `trk tui --silent` keeps only the line.
 - **Leaving:** After quitting, an error, a signal, `Ctrl-Z` or a visit to the editor the terminal is as before. If the window closes, the program ends, and a Git that was only reading is ended with it. What is being stored is not broken off.
 
-**Left out on purpose:** starting or steering agents, because whoever does the work claims it. Settings, states and rules, which change rarely and have commands. Writing documents, which an editor does better and `E` opens, and access from the network.
+**Left out on purpose:** starting or steering agents, because whoever does the work claims it. Merging and deleting labels for good, and what only programs read, such as colors, which have commands. Writing documents, which an editor does better and `E` opens, and access from the network.
 
 ### Another project
 
 `P`, or a click on the name of the project in the first line, lists the projects of this computer: every tracker that was used here, once for each repository that is still there. Choosing one shows its tracker. One is open at a time, so nothing is mixed, and nobody reads several at once.
 
 Before this screen goes, it is tried whether the other one can be opened. If not, the reason is said and nothing has changed. Then it is left in the same way as with `q`: what is decided is stored first, what is held or cannot be stored is kept there, and so is a text that is not finished. The other screen says so in its last line, and begins as somebody has left it.
+
+### Settings of the project
+
+`,` lists what holds for the whole project: the [states](states.md), the [labels](labels.md), the [points for every issue](issues.md#common-points), the members and the [rules](cli.md#settings-of-a-tracker), each with what it says now. Letters search the list, so nobody has to know a command or where something belongs.
+
+- **One way:** `Enter` goes to the next list and `Esc` one back. A list stays open after a change, because whoever sorts out labels has several of them.
+- **Before it is stored** a box says in a sentence what becomes different and what it means for the issues that have it, and for a rule also what held until now. `Esc` leads back to the words that were typed.
+- **The rules are those of the commands.** What they refuse is said where it was typed. An agent cannot open the screen, and somebody else's change is in the list as soon as it has been read.
+- **Back again:** what the commands can change back is changed back in the same place. These changes have no history of their own, so `u` does not know them.
 
 ### Sections
 
@@ -251,6 +260,7 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-53 | Another project of this computer is chosen from a list, in every size of the window. What is held and a text that is not finished are still there on the way back. One that cannot be opened says why, and the present one stays. |
 | UI-54 | What an agent has recorded as the answer of this person stands in the first tab as `confirm`. One key confirms it, also for several that are selected, and one opens it with its words to correct them. Nobody else has it in their list. |
 | UI-55 | A milestone that an agent proposes to close is named in the line of the project, and its row and page say who proposes it with which evidence. Two keys close it. |
+| UI-56 | States, labels, points, members and the rules of the project are changed from one list, at 60 x 15 and at 130 x 40 characters. Before each change is stored a sentence says what it does, and what the rules refuse is corrected where it was typed. |
 | UI-43 | A long list says which row is chosen, and a page that has been scrolled what it is about and how much has been read. All lines of a chosen row or card are highlighted. What a search has found is underlined, and a row that has it only in its text says so. Tables keep their columns and words, and finished parts are dim. The title of the window says how much waits and is given back. |
 | UI-24 | The open issues without a milestone stand below the milestones, in each open state of the project, with Backlog. They are opened and planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. Dragging an issue there makes the same decision. |

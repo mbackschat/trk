@@ -12,6 +12,7 @@ mod figures;
 mod keys;
 pub(crate) mod page;
 mod row;
+pub(crate) mod settings;
 mod start;
 mod table;
 mod worker;

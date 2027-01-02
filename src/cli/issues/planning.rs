@@ -70,14 +70,33 @@ pub struct Settings {
     remove_member: Vec<String>,
 }
 
-pub fn settings(args: Settings) -> Result<String, Exit> {
-    if let Some(zone) = &args.time_zone {
+/// What a command and the screen do alike.
+pub fn change_settings(s: &mut Session, wanted: &rules::Settings) -> Result<Tracker, Exit> {
+    if let Some(zone) = &wanted.zone {
         // An unknown one would silently be UTC.
         let plain = !zone.is_empty() && !zone.starts_with('/') && zone.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
         if zone != "UTC" && !(plain && Path::new(ZONES).join(zone).is_file()) {
             return Err(Exit::usage(format!("no time zone {zone:?} in {ZONES}. Write it like Europe/Berlin")));
         }
     }
+    Ok(s.change(|copy, context| rules::set_settings(copy, context, wanted), |_| "settings".into())?)
+}
+
+/// What somebody has estimated is not changed behind their back.
+pub fn beside_scale(s: &Session, tracker: &Tracker, wanted: &rules::Settings) -> Result<String, Exit> {
+    if wanted.estimates.is_none() && wanted.larger.is_none() && wanted.zero.is_none() {
+        return Ok(String::new());
+    }
+    let other: Vec<_> =
+        s.copy_all()?.into_iter().filter(|i| i.estimate.is_some_and(|n| !tracker.planning.accepts(n))).map(|i| tracker.name(i.number)).collect();
+    if other.is_empty() {
+        return Ok(String::new());
+    }
+    let more = if other.len() > 10 { format!(" and {} more", other.len() - 10) } else { String::new() };
+    Ok(format!("\nkept although not on this scale: {}{more}", other[..other.len().min(10)].join(", ")))
+}
+
+pub fn settings(args: Settings) -> Result<String, Exit> {
     let wanted = rules::Settings {
         close_parents: args.close_parents,
         close_children: args.close_children,
@@ -93,11 +112,10 @@ pub fn settings(args: Settings) -> Result<String, Exit> {
         remove_members: args.remove_member,
     };
     let changes = wanted != rules::Settings::default();
-    let scale = wanted.estimates.is_some() || wanted.larger.is_some() || wanted.zero.is_some();
     let mut s = Session::open()?;
     let mut age = String::new();
     let tracker = if changes {
-        s.change(|copy, context| rules::set_settings(copy, context, &wanted), |_| "settings".into())?
+        change_settings(&mut s, &wanted)?
     } else {
         age = s.refresh(READ)?;
         s.tracker()?
@@ -105,7 +123,7 @@ pub fn settings(args: Settings) -> Result<String, Exit> {
     let words = |on: bool| if on { "closes" } else { "does not close" };
     let (families, planning) = (&tracker.families, &tracker.planning);
     let also = [(planning.larger, " with larger steps"), (planning.zero, " and 0")].into_iter().filter(|(on, _)| *on).map(|(_, text)| text).collect::<String>();
-    let mut out = format!(
+    let out = format!(
         "{age}finished work goes to {} (trk finish-state)\nthe last sub-issue {} its parent (--close-parents)\na parent that is Done {} its sub-issues (--close-children)\nopen points {} (--exceptions)\nan answer to a blocking question {} (--told-answers)\nestimates: {}{} (--estimates {})\na day ends in {} (--time-zone)\ntrk next {} the order of the milestones (--milestones-in-order)\nand {} an order by hand within a priority (--priorities-in-order)\nmembers: {} (--add-member)",
         tracker.state_name(&tracker.finish_state),
         words(families.close_parents),
@@ -120,13 +138,5 @@ pub fn settings(args: Settings) -> Result<String, Exit> {
         if planning.placed { "follows" } else { "does not follow" },
         tracker.members.iter().map(String::as_str).collect::<Vec<_>>().join(", "),
     );
-    if scale {
-        // What somebody has estimated is not changed behind their back.
-        let other: Vec<_> = s.copy_all()?.into_iter().filter(|i| i.estimate.is_some_and(|n| !planning.accepts(n))).map(|i| tracker.name(i.number)).collect();
-        if !other.is_empty() {
-            let more = if other.len() > 10 { format!(" and {} more", other.len() - 10) } else { String::new() };
-            out += &format!("\nkept although not on this scale: {}{more}", other[..other.len().min(10)].join(", "));
-        }
-    }
-    Ok(out)
+    Ok(out + &beside_scale(&s, &tracker, &wanted)?)
 }

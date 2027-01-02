@@ -180,7 +180,14 @@ impl App {
         let done = match self.dialog.clone() {
             None | Some(Dialog::Note(_) | Dialog::Keys { .. }) => Ok(Vec::new()),
             Some(Dialog::Choose { .. } | Dialog::Check { .. }) => Ok(self.chosen()),
+            // The list stays open, because whoever sorts out labels has several of them.
+            Some(Dialog::Sure { order: order @ Order::Setting { .. }, .. }) => {
+                let effects = self.run(order);
+                self.after_setting();
+                Ok(effects)
+            }
             Some(Dialog::Sure { order, .. }) => Ok(self.run(order)),
+            Some(Dialog::Write { what: What::Setting(ask), input, .. }) => self.setting_written(&ask, input.value()),
             Some(Dialog::Write { what: What::Filter, input, .. }) => {
                 let filter = input.value().trim().to_owned();
                 Ok(self.narrow(filter))
