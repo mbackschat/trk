@@ -18,7 +18,7 @@ const KEEP: Duration = Duration::from_secs(1);
 
 impl App {
     /// What can be selected here: the rows of this tab, also those that the search leaves out at the moment.
-    fn reach(&self) -> impl Iterator<Item = &Row> {
+    pub(super) fn reach(&self) -> impl Iterator<Item = &Row> {
         let shown = self.shown.as_deref();
         let whole = shown.and_then(|shown| shown.whole(self.view));
         let loose = shown
@@ -414,6 +414,10 @@ impl App {
     pub(super) fn proposal(about: &[Issue], what: &What) -> String {
         match what {
             What::Later => "7d".into(),
+            What::Answer(question) => {
+                let answer = about.first().and_then(|issue| issue.questions().get(question - 1)?.answers.last());
+                answer.map(|answer| answer.text.clone()).unwrap_or_default()
+            }
             What::Document(question) => {
                 let text = about.first().and_then(|issue| issue.questions().get(question - 1).map(|question| question.text.clone())).unwrap_or_default();
                 let words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).take(6).map(str::to_lowercase).collect::<Vec<_>>();

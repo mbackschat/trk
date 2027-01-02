@@ -562,3 +562,78 @@ fn is_16_bu_30_fix_question_and_revision_syntax_without_requeue_or_duplicate_dia
     assert_eq!(after["questions"][0]["answers"].as_array().unwrap().len(), 2);
     assert_eq!(after["questions"][0]["answers"][1]["text"], "GBP");
 }
+
+/// IS-22, BU-84: what people decided while they talked to an agent stayed in the chat (TRK-326).
+#[test]
+fn is_22_bu_84_what_a_person_said_is_recorded_in_one_call_and_waits_only_for_them() {
+    let (world, claude) = World::new("sqlite");
+    let ben = world.joins(&claude, "ben", "");
+    let anna = |arguments: &[&str]| {
+        let output = claude.command(arguments).env("TRK_AGENT", "").output().unwrap();
+        (output.status.code().unwrap(), String::from_utf8([output.stdout, output.stderr].concat()).unwrap())
+    };
+    claude.ok(&["new", "Export", "--claim", "--criterion", "Verified"]);
+    let said = claude.ok(&["ask", "1", "Which currency?", "--told", "EUR only"]);
+    assert_eq!(said, "PAY-1/Q1 answered v1 for anna to confirm. In Progress\n");
+    assert!(said.len() <= 90);
+    // The same words again are no second question, and others need the version.
+    assert!(claude.ok(&["ask", "1", "Which currency?", "--told", "EUR only "]).contains("PAY-1/Q1 already answered v1"));
+    claude.fails(1, &["ask", "1", "Which currency?", "--told", "USD"], &["EUR only", "--revise 1"]);
+    let record = issue(&ben, "1");
+    let answers = record["questions"][0]["answers"].as_array().unwrap();
+    assert!(record["questions"].as_array().unwrap().len() == 1 && answers.len() == 1 && answers[0]["by"] == "anna (told claude)", "{record}");
+    // Only the one who said it knows whether it is right.
+    let (_, mine) = anna(&["mine"]);
+    assert!(mine.contains("\n  PAY-1/Q1 v1 Which currency? — EUR only\n") && mine.contains("waits for a person: 1 answer to confirm (trk"), "{mine}");
+    assert!(anna(&["status", "--problems"]).1.contains("PAY-1/Q1 "));
+    assert!(!ben.ok(&["mine"]).contains("EUR only") && !ben.ok(&["status"]).contains("to confirm"));
+    claude.fails(1, &["answer", "1/Q1", "--confirm", "1"], &["only the person"]);
+    // The handover of whoever wrote it down is not refused to show it again, and nothing counts as an acceptance.
+    claude.ok(&["finish", "1", "Exported", "--met", "1"]);
+    anna(&["set", "1", "--state", "todo"]);
+    claude.ok(&["next", "1"]);
+    let (code, confirmed) = anna(&["answer", "1/Q1", "--confirm", "1"]);
+    assert!(code == 0 && confirmed.starts_with("PAY-1/Q1 answered v2. In Progress"), "{confirmed}");
+    let (again, mine) = (anna(&["answer", "1/Q1", "--confirm", "1"]), anna(&["mine"]).1);
+    assert!(again.0 == 0 && again.1.contains("PAY-1/Q1 already") && !mine.contains("you said"), "{again:?} {mine}");
+    claude.ok(&["finish", "1", "Exported again"]);
+    assert_eq!(issue(&ben, "1")["state"], "Review");
+    // Other words are a new decision, and it reaches the work.
+    claude.ok(&["new", "Import", "--claim"]);
+    claude.ok(&["ask", "2", "Which zone?", "--told", "UTC"]);
+    assert_eq!(anna(&["answer", "2/Q1", "--revise", "1", "Berlin"]).0, 0);
+    claude.fails(1, &["finish", "2", "Imported"], &["PAY-2/Q1", "Berlin"]);
+    claude.ok(&["finish", "2", "Imported"]);
+}
+
+/// IS-22: also a question that had stopped the work, unless the project wants the person at the terminal.
+#[test]
+fn is_22_a_blocking_question_takes_what_a_person_said_if_the_project_allows_it() {
+    let (world, claude) = World::new("sqlite");
+    let ben = world.joins(&claude, "ben", "");
+    claude.ok(&["new", "Report", "--claim"]);
+    claude.ok(&["ask", "1", "--blocking", "Zone?"]);
+    claude.fails(1, &["answer", "1/Q1", "UTC"], &["A person must answer", "--told"]);
+    claude.fails(1, &["settings", "--told-answers", "false"], &["only a person"]);
+    assert!(ben.ok(&["settings", "--told-answers", "false"]).contains("comes from a person at the terminal"));
+    claude.fails(1, &["answer", "1/Q1", "UTC", "--told"], &["this project wants", "trk answer PAY-1/Q1"]);
+    claude.fails(1, &["ask", "1", "Zone?", "--told", "UTC"], &["this project wants"]);
+    assert_eq!(issue(&ben, "1")["state"], "Needs Attention");
+    ben.ok(&["settings", "--told-answers", "true"]);
+    assert!(claude.ok(&["answer", "1/Q1", "UTC", "--told"]).contains("for anna to confirm. Todo"));
+    claude.fails(2, &["answer", "1", "UTC", "--told"], &["name the question", "trk ask 7"]);
+    // Several in one change, also their confirmation.
+    claude.ok(&["ask", "1", "Format?"]);
+    let many = |desk: &Desk, agent: &str, entry: Value| {
+        std::fs::write(desk.folder.join("edits.json"), json!({"request": entry.to_string(), "edits": [entry]}).to_string()).unwrap();
+        desk.command(&["set-many", "edits.json"]).env("TRK_AGENT", agent).output().unwrap().status.success()
+    };
+    assert!(many(&claude, "claude", json!({"id": 1, "answers": {"Q2": {"text": "CSV", "told": true}}})));
+    assert!(!many(&claude, "claude", json!({"id": 1, "answers": {"Q2": {"confirm": 1}}})));
+    assert!(!many(&claude, "", json!({"id": 1, "answers": {"Q2": {"confirm": 1, "text": "PDF"}}})));
+    assert!(!many(&claude, "", json!({"id": 1, "answers": {"Q2": {"confirm": 2}}})));
+    assert!(many(&claude, "", json!({"id": 1, "answers": {"Q1": {"confirm": 1}, "Q2": {"text": "PDF", "revise": 1}}})));
+    let record = issue(&ben, "1");
+    let last = |question: usize| record["questions"][question]["answers"].as_array().unwrap().last().unwrap().clone();
+    assert!(last(0)["text"] == "UTC" && last(0)["by"] == "anna" && last(1)["text"] == "PDF" && last(1)["version"] == 2, "{record}");
+}

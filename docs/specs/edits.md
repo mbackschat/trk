@@ -17,7 +17,7 @@ echo '{"request":"review-7","edits":[{"id":17,"add_criteria":["Empty exports kee
 | `related`, `add_links` | Arrays of issues, or of references such as a URL or `[Title](reference)`. Added to what is there. |
 | `remove_links` | Array of references or titles |
 | `description` | Replaces the text that this session has read, or the one given as `was.description`. If it has changed since, the refusal shows the present one. |
-| `answers` | Answers to open [questions](issues.md#questions-and-decisions) of the issue, such as `{"Q1":"EUR only"}`. A blocking one needs a person. One that somebody else has answered meanwhile is refused with that answer. |
+| `answers` | Answers to open [questions](issues.md#questions-and-decisions) of the issue, such as `{"Q1":"EUR only"}`. `{"Q1":{"text":"EUR only","told":true}}` records what a person said, `"revise":1` beside the text replaces that version, and `{"Q1":{"confirm":1}}` confirms it. A blocking one needs a person. One that somebody else has answered meanwhile is refused with that answer. |
 | `title`, `priority`, `milestone`, `project`, `estimate`, `due` | Replace the value. `"milestone":"none"` takes the issue out, and `none` clears an estimate or a due date. |
 | `despite` | The reason why a person accepts work with open points, together with `state` |
 | `before`, `after`, `within` | A place in [an order by hand](issues.md#an-order-by-hand): the number of an issue or `all`, and `priority` or `parent` for the order that is meant. The moves come after all other edits, as the request lists them. |

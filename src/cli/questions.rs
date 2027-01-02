@@ -6,7 +6,7 @@ use super::{
     session::Session,
 };
 use crate::{
-    rules::{self, Decision, Issue, Question, RunRef, View},
+    rules::{self, Decision, Issue, Question, Reply, RunRef, View, Voice},
     tracker::{Attempt, Shown},
 };
 use clap::Args;
@@ -20,6 +20,9 @@ pub struct Ask {
     /// Stop this work in Needs Attention until a person answers
     #[arg(long)]
     pub(super) blocking: bool,
+    /// What a person has already answered in the conversation. Stored with the question, and they can confirm it later
+    #[arg(long, value_name = "ANSWER", conflicts_with = "blocking")]
+    pub(super) told: Option<String>,
 }
 
 #[derive(Args)]
@@ -30,10 +33,16 @@ pub struct Answer {
     #[arg(long, value_name = "Qn", value_parser = question)]
     question: Option<usize>,
     /// Replace the answer only if it still has this version
-    #[arg(long, requires = "question", value_name = "VERSION")]
+    #[arg(long, value_name = "VERSION")]
     revise: Option<std::num::NonZeroUsize>,
+    /// A person said this in the conversation, and you record it for them. They can confirm or correct it later
+    #[arg(long)]
+    told: bool,
+    /// Yes, I said what an agent has recorded as this version. Only for the person
+    #[arg(long, value_name = "VERSION", conflicts_with_all = ["told", "revise", "decision", "text", "file"])]
+    confirm: Option<std::num::NonZeroUsize>,
     /// Propose the latest answer as a decision in this Markdown file, which is written if it does not exist
-    #[arg(long, requires = "question", conflicts_with = "revise", value_name = "FILE")]
+    #[arg(long, conflicts_with = "revise", value_name = "FILE")]
     pub(super) decision: Option<String>,
     /// Not the latest answer but this one
     #[arg(long, requires = "decision", value_name = "VERSION")]
@@ -77,14 +86,15 @@ pub fn ask(args: Ask) -> Result<String, Exit> {
 pub(super) fn asking(id: &str, text: &str) -> Result<(String, Attempt), Exit> {
     let mut s = Session::open()?;
     let about = issues::About { id: id.to_owned(), text: Some(text.to_owned()), file: None };
-    let (number, result, _, attempt) = asked(&mut s, Ask { about, blocking: false })?;
+    let (number, result, _, attempt) = asked(&mut s, Ask { about, blocking: false, told: None })?;
     Ok((said(&mut s, number, result, &attempt)?, attempt))
 }
 
 fn asked(s: &mut Session, args: Ask) -> Result<(u64, Option<rules::Receipt>, Option<RunRef>, Attempt), Exit> {
     let (number, text) = issues::about(s, "ask", args.about)?;
     let name = s.issue_name(number);
-    let intent = intent::ask(number, &text, args.blocking, &s.context.by());
+    let told = args.told.as_deref();
+    let intent = intent::ask(number, &text, args.blocking, told, &s.context.by());
     let run = if args.blocking { s.active_run(number)? } else { None };
     let waiting = run.as_ref().map(|r| s.waiting(&r.id)).transpose()?.unwrap_or_default();
     let mut original = None;
@@ -97,7 +107,7 @@ fn asked(s: &mut Session, args: Ask) -> Result<(u64, Option<rules::Receipt>, Opt
         if bound != run {
             return Ok(Decision::Refuse(format!("the original claim on {name} changed. Check trk questions {name} --all").into()));
         }
-        let request = rules::Asking { text: &text, blocking: args.blocking, command: &attempt.id, run: bound.as_ref(), waiting: &waiting };
+        let request = rules::Asking { text: &text, told, blocking: args.blocking, command: &attempt.id, run: bound.as_ref(), waiting: &waiting };
         let decision = rules::ask(copy, context, number, &request)?;
         if let Decision::Nothing(receipt) = &decision {
             attempt.reference.set(Some(receipt.question));
@@ -127,7 +137,14 @@ pub fn answer(args: Answer) -> Result<String, Exit> {
         }
         (args.about.id, args.question) = (id.to_owned(), Some(q));
     }
-    let Some(q) = args.question else { return issues::answer(args.about) };
+    let Some(q) = args.question else {
+        if args.told || args.confirm.is_some() || args.revise.is_some() || args.decision.is_some() {
+            return Err(Exit::usage(
+                "name the question too, as in trk answer 7/Q1 or with --question Q1. For one that is not stored yet: trk ask 7 \"question\" --told \"answer\"",
+            ));
+        }
+        return issues::answer(args.about);
+    };
     if let Some(file) = &args.decision {
         if args.about.text.is_some() || args.about.file.is_some() {
             return Err(Exit::usage("answer first, then propose the answer with --decision"));
@@ -135,14 +152,19 @@ pub fn answer(args: Answer) -> Result<String, Exit> {
         return decisions::propose(&args.about.id, q, args.version, file);
     }
     let mut s = Session::open()?;
-    let (number, text) = issues::about(&s, "answer", args.about)?;
+    let (number, reply) = match args.confirm {
+        Some(version) => (s.number(&args.about.id)?, Reply { text: String::new(), revise: Some(version.get()), voice: Voice::Confirm }),
+        None => {
+            let (number, text) = issues::about(&s, "answer", args.about)?;
+            (number, Reply { text, revise: args.revise.map(|i| i.get()), voice: if args.told { Voice::Told } else { Voice::Own } })
+        }
+    };
     let name = s.issue_name(number);
-    let revision = args.revise.map(|i| i.get());
-    let intent = intent::answer_question(number, &text, q, revision, &s.context.by());
+    let intent = intent::answer_question(number, q, &reply, &s.context.by());
     let (result, attempt) = s.once_with(
         &format!("questions {name} --all"),
         &intent,
-        |copy, context, attempt| rules::answer_question(copy, context, number, q, revision, &text, &attempt.id),
+        |copy, context, attempt| rules::answer_question(copy, context, number, q, &reply, &attempt.id),
         |_| format!("{name}/Q{q} answered"),
     )?;
     report(&mut s, number, result, None, attempt)
@@ -153,6 +175,11 @@ fn report(s: &mut Session, number: u64, result: Option<rules::Receipt>, run: Opt
     // A blocking question takes parts out of the batch like trk stuck, so their feedback has to arrive as well (CL-35).
     match run {
         Some(run) => s.with_news_once(run, out, attempt),
+        // Whoever has recorded it knows it. Otherwise the handover would be refused to show them their own words (IS-16).
+        None if s.context.agent.is_some() => {
+            let answers = s.issue(number)?.decisions();
+            s.present(&out, vec![(number, Shown { answers, ..Shown::default() })], Some(attempt))
+        }
         None => Ok(super::reply(&out, attempt)),
     }
 }
@@ -160,8 +187,16 @@ fn report(s: &mut Session, number: u64, result: Option<rules::Receipt>, run: Opt
 fn said(s: &mut Session, number: u64, result: Option<rules::Receipt>, attempt: &Attempt) -> Result<String, Exit> {
     let name = s.issue_name(number);
     let out = if let Some(r) = result {
-        let action = if r.version == 0 { "asked".into() } else { format!("answered v{}", r.version) };
-        let mut out = format!("{name}/Q{} {action}. {}", r.question, s.tracker()?.state_name(&r.state));
+        let (state, issue) = (s.tracker()?.state_name(&r.state).to_owned(), s.issue(number)?);
+        let known = issue.questions().get(r.question - 1).map_or(0, |q| q.answers.len());
+        let action = match (r.version, known) {
+            (0, 0) => "asked".into(),
+            (0, known) => format!("already answered v{known}"),
+            (version, _) => format!("answered v{version}"),
+        };
+        let told = issue.questions().get(r.question - 1).and_then(|q| q.unconfirmed()).filter(|(version, _)| *version == r.version);
+        let told = told.and_then(|(_, answer)| answer.told()).map(|(member, _)| format!(" for {member} to confirm")).unwrap_or_default();
+        let mut out = format!("{name}/Q{} {action}{told}. {state}", r.question);
         if !r.left.is_empty() {
             let parts = r.left.iter().map(|n| s.issue_name(*n)).collect::<Vec<_>>().join(", ");
             out += &format!(". {parts} left the batch. Continue with the rest");

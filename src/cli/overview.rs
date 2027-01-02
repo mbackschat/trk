@@ -119,6 +119,7 @@ pub(super) fn for_a_person(totals: &rules::Totals) -> String {
         of(totals.questions, "question", "questions"),
         of(totals.reviews, "review", "reviews"),
         of(totals.documents, "document", "documents"),
+        of(totals.answers, "answer to confirm", "answers to confirm"),
         of(totals.other, "other", "other"),
     ]
     .into_iter()

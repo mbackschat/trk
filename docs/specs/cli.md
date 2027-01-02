@@ -198,6 +198,7 @@ An agent can combine `trk` with `jq`, `xargs` or `grep` in a single tool call. C
 | `trk ask 17 "Which time zone?"` | Add an advisory question. Add `--blocking` if work cannot proceed. The reply includes its permanent reference and any change of state. Repeat after a lost reply, even for a part that the blocking question removed from a batch. |
 | `trk questions [17] [--json]` | Unanswered questions, across the tracker by default. Each entry names its issue, question, kind and author, and shows the question text. Add `--all` for answer history or `--fresh` to force a [refresh](storage.md#freshness-of-reads). |
 | `trk answer 17 --question Q2 "UTC"` | Answer one request. To change the first answer, use `--revise 1` with the new text. A stale revision shows the current decision and version. An invalid question number shows a valid form. A missing version directs the caller to a fresh projection of the questions. Without `--question`, this remains the issue-wide command to send work back. |
+| `trk ask 17 "Which currency?" --told "EUR only"`, `trk answer 17/Q2 "UTC" --told` | An agent records [what a person said](issues.md#questions-and-decisions) in the conversation. The reply says who can confirm it: `PAY-17/Q3 answered v1 for anna to confirm. In Progress`. The person uses `trk answer 17/Q3 --confirm 1`. |
 | `trk show 17 --json questions` | All [questions and decisions](issues.md#questions-and-decisions) on one issue. Each question includes its ID and each answer its version. No internal retry data. |
 
 A JSON queue entry includes the qualified issue, the local question ID, `blocking`, `text`, `by`, `at` and an `answers` array. The same issue projection omits the redundant issue key. An answer includes its integer `version`, `text`, `by` and `at`.
@@ -275,6 +276,7 @@ Texts are kept as Markdown and never converted. Only empty space around a commen
 | `--close-parents BOOL`, `--close-children BOOL` | Whether parents and sub-issues [close each other](issues.md#closing-a-family) |
 | `--estimates SCALE`, `--larger-estimates BOOL`, `--zero-estimates BOOL` | Which [estimates](issues.md#estimates-and-due-dates) are valid |
 | `--exceptions BOOL` | Whether a person can accept work with [open points](issues.md#fields), with `--despite` and a reason. On by default. |
+| `--told-answers BOOL` | Whether an agent can record [what a person said](issues.md#questions-and-decisions) to a question that stops the work. On by default. |
 | `--time-zone ZONE` | When a day ends for due dates |
 | `--milestones-in-order BOOL` | Whether `trk next` follows the [order of the milestones](issues.md#milestones). Off by default. |
 | `--priorities-in-order BOOL` | Whether `trk next` follows [an order by hand](issues.md#an-order-by-hand) within a priority. Off by default. |

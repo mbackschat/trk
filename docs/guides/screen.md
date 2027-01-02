@@ -68,6 +68,7 @@ What the signs in front of the issues mean: `○` can be taken, `◐` is being w
    | --- | --- |
    | `answer` | `r` and your answer. Is it worth keeping for others? `d` makes it a [proposed decision](../specs/decisions.md) in a file. |
    | `review` | `a` accepts. If a point is open, it asks what you have checked. `b` sends it back, and your text says what is missing. |
+   | `confirm` | You said this to an agent, and it has written it down. `a` if that is right. `r` opens it with its words, so that you can correct them. |
    | `sort` | `s` and the state it belongs to, such as Todo. |
 
 2. **`2` Agents.** Who has said nothing for long? Such an issue is marked. If the session is dead, `x` frees it. Notes and points that were stored stay in it.

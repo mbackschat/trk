@@ -31,6 +31,7 @@ impl App {
         match act {
             // Open points are asked about, if it is only one.
             Act::Accept | Act::SendBack if self.decides_document() => true,
+            Act::Accept if !self.recorded().is_empty() => true,
             Act::Sort | Act::Edit if self.is_on_document() => act == Act::Edit || self.decides_document(),
             Act::Accept => all(Action::Accept) || matches!(rows.as_slice(), [row] if matches!(row.can.get(&Action::Accept), Some(Err(Reason::OpenPoints(_))))),
             Act::SendBack => all(Action::SendBack),
@@ -58,6 +59,8 @@ impl App {
             (Act::Open, None) if matches!(self.subject(), Some(Item::Folded(_))) => "open the section",
             (Act::Sort, None) if on_milestone => "close it",
             (Act::SendBack, None) if self.decides_document() => "reject it",
+            (Act::Accept, None) if !self.recorded().is_empty() => "confirm it",
+            (Act::Answer, None) if !self.recorded().is_empty() => "correct it",
             (Act::Sort, None) if self.is_on_document() => "change its status",
             (Act::Edit | Act::Editor, None) if self.is_on_document() => "edit it",
             (Act::Edit, None) if on_milestone => "edit it",

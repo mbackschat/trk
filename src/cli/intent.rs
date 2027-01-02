@@ -1,7 +1,7 @@
 //! Stable identities for interrupted CLI commands. See CL-31 and ST-12.
 
 use crate::{
-    rules::{Edit, MilestoneEdit, Moment, New},
+    rules::{Edit, MilestoneEdit, Moment, New, Reply, Voice},
     tracker::AttemptKey,
 };
 use serde_json::{Map, Value, json};
@@ -166,13 +166,21 @@ pub fn finish_and_claim((numbers, summary, wanted): (&[u64], &str, Option<u64>),
     AttemptKey::v1(by, json!(["finish-next", numbers, summary, session, wanted]), None)
 }
 
-pub fn ask(number: u64, text: &str, blocking: bool, by: &str) -> AttemptKey {
+pub fn ask(number: u64, text: &str, blocking: bool, told: Option<&str>, by: &str) -> AttemptKey {
+    if let Some(told) = told {
+        return AttemptKey::v1(by, json!(["ask-told", number, text, told]), None);
+    }
     // The last place once named somebody else's claim. Without it, an interrupted question of an earlier version would be asked twice.
     AttemptKey::v1(by, json!(["ask", number, text, blocking, null]), None)
 }
 
-pub fn answer_question(number: u64, text: &str, position: usize, revision: Option<usize>, by: &str) -> AttemptKey {
-    AttemptKey::v1(by, json!(["answer-question", number, position, revision, text]), None)
+pub fn answer_question(number: u64, position: usize, reply: &Reply, by: &str) -> AttemptKey {
+    let command = match reply.voice {
+        Voice::Own => "answer-question",
+        Voice::Told => "answer-question-told",
+        Voice::Confirm => "answer-question-confirmed",
+    };
+    AttemptKey::v1(by, json!([command, number, position, reply.revise, reply.text]), None)
 }
 
 pub fn single(command: &str, number: u64, text: Option<&str>, by: &str, name: &str) -> AttemptKey {

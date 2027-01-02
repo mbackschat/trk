@@ -57,6 +57,7 @@ From an idea to its acceptance, with the people Anna and Ivo and two agents. Eac
 | Decide that it is done, by whom it is answered for, and what it touches | `trk set 17 --state todo --lead ivo --label Database --milestone M2` |
 | An agent takes the next one of its kind | `trk next --label Database --not label=Security` |
 | It asks without stopping, and a person answers | `trk ask 17 "Round up?"`, `trk answer 17 --question Q1 "To even"` |
+| You decide while you talk to it, and it records that for you to confirm | `trk ask 17 "Round up?" --told "To even"`, `trk answer 17/Q1 --confirm 1` |
 | The answer becomes a proposed decision of the project | `trk answer 17 --question Q1 --decision docs/decisions/rounding.md` |
 | Hand over with the points that were checked | `trk finish 17 "Rounds to even, tested with 0.005" --met 1,2` |
 | Accept, or send back with a reason | `trk set 17 --state done`, `trk set 17 --state todo --comment "why"` |

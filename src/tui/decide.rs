@@ -363,7 +363,12 @@ impl What {
         }
         Ok(match self {
             // Whether somebody else has answered meanwhile is checked for each question, and what else has changed does not matter.
-            Self::Answer(question) => Decided { issue: Some(issue.number), row: fields(json!({ "answers": { (format!("Q{question}")): text } })) },
+            Self::Answer(question) => {
+                // Other words for an answer replace only the one that stands there.
+                let version = issue.questions().get(question - 1).map_or(0, |asked| asked.answers.len());
+                let answer = if version == 0 { json!(text) } else { json!({ "text": text, "revise": version }) };
+                Decided { issue: Some(issue.number), row: fields(json!({ "answers": { (format!("Q{question}")): answer } })) }
+            }
             Self::GoOn | Self::SendBack => entry(tracker, issue, json!({"state": state::TODO, "comment": text})),
             // Bound to nothing: it is as true after any other change.
             Self::Comment => Decided { issue: Some(issue.number), row: fields(json!({ "comment": text })) },
@@ -448,6 +453,12 @@ pub fn accept(tracker: &Tracker, issue: &Issue, met: &[Mark]) -> Decided {
         decided.row["was"]["criteria"] = json!(crate::rules::texts(issue));
     }
     decided
+}
+
+/// Yes, this is what I said. Bound to the version that the person has read.
+pub fn confirm(issue: &Issue, question: usize) -> Option<Decided> {
+    let (version, _) = issue.questions().get(question.checked_sub(1)?)?.unconfirmed()?;
+    Some(Decided { issue: Some(issue.number), row: fields(json!({ "answers": { (format!("Q{question}")): { "confirm": version } } })) })
 }
 
 /// Other words for an issue. Bound only to the ones that are replaced, so that no correction of somebody else is lost and nothing else matters.
@@ -703,7 +714,12 @@ pub fn words(tracker: &Tracker, decided: &Decided) -> String {
     said.extend(Some(list("blocked_by").join(", ")).filter(|names| !names.is_empty()).map(|names| format!("waits for {names}")));
     said.extend(Some(list("not_blocked_by").join(", ")).filter(|names| !names.is_empty()).map(|names| format!("waits no longer for {names}")));
     said.extend(target(decided).map(|(number, after)| format!("{} {}", if after { "after" } else { "before" }, tracker.name(number))));
-    said.extend(row.get("answers").and_then(Value::as_object).into_iter().flatten().filter_map(|(name, answer)| Some(format!("{name}: {}", answer.as_str()?))));
+    said.extend(row.get("answers").and_then(Value::as_object).into_iter().flatten().map(
+        |(name, answer)| match answer.get("text").unwrap_or(answer).as_str() {
+            Some(text) => format!("{name}: {text}"),
+            None => format!("{name} confirmed"),
+        },
+    ));
     said.extend(["despite", "comment"].into_iter().filter_map(|field| Some(format!("{field}: {}", text(field)?))));
     said.join(", ")
 }
@@ -738,7 +754,11 @@ pub fn command(tracker: &Tracker, decided: &Decided) -> Vec<String> {
     };
     let mut commands = Vec::new();
     for (question, answer) in decided.row.get("answers").and_then(Value::as_object).into_iter().flatten() {
-        commands.push(format!("trk answer {name} --question {question} {}", quoted(&plain(answer))));
+        let version = |field: &str| answer.get(field).map(|version| format!(" --{field} {version}"));
+        let text = answer.get("text").unwrap_or(answer);
+        let text = text.as_str().map(|text| format!(" {}", quoted(text))).unwrap_or_default();
+        let version = version("confirm").or_else(|| version("revise")).unwrap_or_default();
+        commands.push(format!("trk answer {name} --question {question}{version}{text}"));
     }
     const OPTIONS: [(&str, &str); 20] = [
         ("title", "title"),

@@ -1,6 +1,7 @@
 //! What a screen gets to show, `docs/specs/screen.md`. The commands are the oracle: both ask the same rules, and nobody may notice a difference.
 
 mod backlog;
+mod confirming;
 mod documents;
 mod figures;
 mod finding;

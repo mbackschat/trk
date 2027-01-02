@@ -46,6 +46,7 @@ impl Item {
         let mut parts = Vec::new();
         match (self.kind, self.question) {
             (Kind::Document, question) => parts.push(format!("Proposed, from {}/Q{}", tracker.name(self.issue), question.unwrap_or_default())),
+            (Kind::Told, _) => parts.push("your answer as an agent has recorded it".into()),
             (Kind::Stopped, Some(_)) => parts.push("stops the work".into()),
             (_, Some(_)) => {}
             _ => parts.push(tracker.state_name(&self.state).to_owned()),
@@ -73,6 +74,8 @@ pub enum Kind {
     Question,
     Review,
     Document,
+    /// An agent has recorded what this member said, who has not confirmed it yet.
+    Told,
     Other,
 }
 
@@ -82,12 +85,13 @@ pub struct Totals {
     pub questions: usize,
     pub reviews: usize,
     pub documents: usize,
+    pub answers: usize,
     pub other: usize,
 }
 
 impl Totals {
     pub fn all(&self) -> usize {
-        self.stopped + self.questions + self.reviews + self.documents + self.other
+        self.stopped + self.questions + self.reviews + self.documents + self.answers + self.other
     }
 
     pub fn of(items: &[Item]) -> Self {
@@ -98,6 +102,7 @@ impl Totals {
                 Kind::Question => &mut totals.questions,
                 Kind::Review => &mut totals.reviews,
                 Kind::Document => &mut totals.documents,
+                Kind::Told => &mut totals.answers,
                 Kind::Other => &mut totals.other,
             } += 1;
         }
@@ -114,6 +119,10 @@ fn concerns(issue: &Issue, member: &str) -> bool {
     let people = [issue.assignee.as_deref(), issue.lead.as_deref(), issue.runs.last().map(|run| run.member.as_str())];
     let mut people = people.into_iter().flatten().peekable();
     people.peek().is_none() || people.any(|name| name == member)
+}
+
+pub(super) fn first_line(text: &str) -> String {
+    text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim().chars().take(100).collect()
 }
 
 /// An agent acts under the name of its member with its own behind it.
@@ -140,11 +149,10 @@ pub(super) fn items(work: &mut Work, proposed: &[Proposed], wanted: &dyn Fn(&Iss
                 continue;
             }
             let kind = if question.blocking { Kind::Stopped } else { Kind::Question };
-            let text = question.text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim().chars().take(100).collect();
             items.push(Item {
                 issue: *number,
                 name: format!("{name}/Q{}", index + 1),
-                text,
+                text: first_line(&question.text),
                 kind,
                 seconds: Some(ago(question.at)),
                 waiting: 0,
@@ -153,6 +161,26 @@ pub(super) fn items(work: &mut Work, proposed: &[Proposed], wanted: &dyn Fn(&Iss
                 without_summary: false,
                 state: issue.state.clone(),
                 calls: question.by != work.context.member && concerns(issue, &work.context.member),
+            });
+        }
+        // Only whoever said it knows whether it is right.
+        for (index, question) in issue.questions().iter().enumerate() {
+            let Some((_, answer)) = question.unconfirmed().filter(|(_, answer)| answer.told().is_some_and(|(member, _)| member == work.context.member)) else {
+                continue;
+            };
+            items.push(Item {
+                issue: *number,
+                name: format!("{name}/Q{}", index + 1),
+                text: format!("{} — {}", first_line(&question.text), first_line(&answer.text)),
+                kind: Kind::Told,
+                seconds: Some(ago(answer.at)),
+                waiting: 0,
+                question: Some(index + 1),
+                open_points: (0, 0),
+                without_summary: false,
+                state: issue.state.clone(),
+                // They have just said it themselves.
+                calls: false,
             });
         }
         // The question that has stopped it stands for it.
@@ -204,8 +232,8 @@ pub(super) fn items(work: &mut Work, proposed: &[Proposed], wanted: &dyn Fn(&Iss
         return Ok(items);
     }
     let behind = steps::behind(work)?;
-    // Work does not wait for a document. It went on with the answer.
-    for item in items.iter_mut().filter(|item| item.kind != Kind::Document) {
+    // Work does not wait for a document or a confirmation. It went on with the answer.
+    for item in items.iter_mut().filter(|item| !matches!(item.kind, Kind::Document | Kind::Told)) {
         item.waiting = behind.get(&item.issue).copied().unwrap_or_default();
     }
     items.sort_by_key(|item| (item.kind != Kind::Stopped, Reverse(item.waiting), Reverse(item.seconds), item.issue));

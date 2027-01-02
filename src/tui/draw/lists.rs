@@ -476,6 +476,7 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
         Waits::Stopped | Waits::Question => "answer",
         Waits::Review => "review",
         Waits::Document => "decide",
+        Waits::Told => "confirm",
         Waits::Other => "sort",
     };
     let mut about = Vec::new();
@@ -485,6 +486,9 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
                 .into_iter()
                 .map(|span| (span.content.into_owned(), span.style)),
         );
+    }
+    if asked.kind == Waits::Told {
+        about.push(("you said so to an agent".into(), theme.stage(Stage::Person)));
     }
     if asked.kind == Waits::Document {
         about.push((page::clean(&asked.name), theme.quiet()));
@@ -502,7 +506,7 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
     if !row.blocks.is_empty() {
         about.push((format!("{} {} for it", names(&shown.tracker, &row.blocks), if row.blocks.len() == 1 { "waits" } else { "wait" }), theme.quiet()));
     }
-    let mut first = vec![Span::styled(format!("{word:6}  "), theme.stage(Stage::Person))];
+    let mut first = vec![Span::styled(format!("{word:7} "), theme.stage(Stage::Person))];
     first.extend(page::mark(vec![Span::raw(format!("{}  {}", shown.tracker.name(row.issue.number), page::clean(&asked.text)))], &shown.words));
     let mut lines = vec![(first, vec![Span::styled(asked.seconds.map(ago).unwrap_or_default(), theme.quiet())])];
     if !about.is_empty() {

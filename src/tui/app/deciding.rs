@@ -5,7 +5,7 @@ use crate::{
     tracker::{Decided, Standing},
     tui::{
         decide::{self, Dialog, Matter, Order, Pick, What},
-        keys::{Act, sign},
+        keys::{Act, View, sign},
     },
     work::Row,
 };
@@ -71,7 +71,24 @@ impl App {
         rows.pop()
     }
 
+    /// Answers that an agent has recorded for this person, if only such are meant: the chosen row, or those of all selected issues.
+    pub(super) fn recorded(&self) -> Vec<(Issue, usize)> {
+        if self.view != View::You || !self.opened.is_empty() {
+            return Vec::new();
+        }
+        let told = |row: &Row| row.asks.as_ref().filter(|asked| asked.kind == Waits::Told).and_then(|asked| Some((row.issue.clone(), asked.question?)));
+        if self.selected.is_empty() {
+            return self.about().and_then(told).into_iter().collect();
+        }
+        self.reach().filter(|row| self.selected.contains(&row.issue.number)).map(told).collect::<Option<_>>().unwrap_or_default()
+    }
+
     pub(super) fn accept(&mut self) -> Vec<Effect> {
+        let recorded = self.recorded();
+        if !recorded.is_empty() {
+            let decided = recorded.iter().filter_map(|(issue, question)| Some((Matter::Answer(format!("Q{question}")), decide::confirm(issue, *question)?)));
+            return self.collect(decided.collect(), Vec::new());
+        }
         let mut rows = self.meant();
         if let [row] = rows.as_mut_slice()
             && let Some(Err(Reason::OpenPoints(open))) = row.can.get(&Action::Accept)
@@ -98,6 +115,10 @@ impl App {
     }
 
     pub(super) fn answer(&mut self) -> Vec<Effect> {
+        if let [(issue, question)] = self.recorded().as_slice() {
+            self.write(vec![issue.clone()], What::Answer(*question));
+            return Vec::new();
+        }
         let rows = self.meant();
         let [row] = rows.as_slice() else {
             let asks = |row: &Row| row.may(Action::Answer) || row.issue.questions().iter().any(|question| question.answers.is_empty());

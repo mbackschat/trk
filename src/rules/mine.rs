@@ -1,5 +1,5 @@
 //! What concerns one member now, and what is new in the issues they follow (CL-52).
-use super::{Category, Context, Issue, Time, View, overview::observe, planning};
+use super::{Category, Context, Issue, Time, View, decide::first_line, overview::observe, planning};
 use crate::storage::Result;
 use std::{
     cmp::Reverse,
@@ -12,7 +12,18 @@ pub struct Concern {
     pub why: Vec<String>,
 }
 
+/// What a member said in a conversation, as an agent has recorded it.
+pub struct Told {
+    /// Such as `PAY-7/Q1`.
+    pub name: String,
+    pub version: usize,
+    pub question: String,
+    pub answer: String,
+}
+
 pub struct Mine {
+    /// The latest first. Only this member knows whether they are right.
+    pub told: Vec<Told>,
     /// Each issue once, in the first group that fits.
     pub groups: Vec<(&'static str, Vec<Concern>)>,
     /// Issues that this member has changed last, without those above.
@@ -32,6 +43,18 @@ pub fn mine(view: &dyn View, context: &Context, today: &str) -> Result<Mine> {
                 waiting.insert(*number);
             }
         }
+        let mut told = Vec::new();
+        for (number, issue) in &open {
+            for (index, question) in issue.questions().iter().enumerate() {
+                let Some((version, answer)) = question.unconfirmed().filter(|(_, answer)| answer.told().is_some_and(|(member, _)| member == context.member))
+                else {
+                    continue;
+                };
+                let name = format!("{}/Q{}", work.name(*number), index + 1);
+                told.push((Reverse(answer.at), Told { name, version, question: first_line(&question.text), answer: first_line(&answer.text) }));
+            }
+        }
+        told.sort_by_key(|(at, _)| *at);
         let me = |name: &Option<String>| name.as_deref() == Some(context.member.as_str());
         let mut groups = [("working", Vec::new()), ("assigned", Vec::new()), ("lead", Vec::new()), ("created", Vec::new())];
         for (number, issue) in open {
@@ -79,7 +102,7 @@ pub fn mine(view: &dyn View, context: &Context, today: &str) -> Result<Mine> {
             }
         }
         recent.sort_by_key(|(at, number, _)| (*at, *number));
-        Ok(Mine { groups, recent: recent.into_iter().map(|(.., issue)| issue).collect(), waiting })
+        Ok(Mine { told: told.into_iter().map(|(_, one)| one).collect(), groups, recent: recent.into_iter().map(|(.., issue)| issue).collect(), waiting })
     })
 }
 

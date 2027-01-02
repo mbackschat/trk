@@ -72,7 +72,7 @@ pub(super) fn proposing(id: &str, question: usize, version: Option<usize>, file:
     let name = tracker.name(number);
     let asked = issue.questions().get(question - 1).ok_or_else(|| format!("{name} has no Q{question}. See trk questions {name} --all"))?;
     let latest = asked.answers.len();
-    let version = version.unwrap_or(latest);
+    let version = version.or(asked.decided().map(|(version, _)| version)).unwrap_or(latest);
     let Some(answer) = version.checked_sub(1).and_then(|at| asked.answers.get(at)) else {
         let why = if latest == 0 { "has no answer yet".into() } else { format!("has no v{version}, only v1 to v{latest}") };
         return Err(format!("{name}/Q{question} {why}").into());
@@ -98,7 +98,7 @@ pub(super) fn proposing(id: &str, question: usize, version: Option<usize>, file:
         let missing = if cites(&known, &citation) { String::new() } else { format!(". It does not name it yet, so add this line:\n{from}") };
         format!("{path} belongs to {citation}{missing}\n")
     };
-    if version < latest {
+    if asked.decided().is_some_and(|(decided, _)| version < decided) {
         out += &format!("v{latest} is newer\n");
     }
     let mut link = Link::new(Link::DECISION, path.clone());
@@ -308,7 +308,8 @@ fn one(tracker: &Tracker, root: &Path, issue: &Issue, all: bool) -> (String, Vec
         let mut documents = Vec::new();
         for link in issue.links.iter().filter(|link| link.kind == Link::DECISION) {
             let Some(version) = link.other.get(&id).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok()) else { continue };
-            let (said, open) = judged(root, link, &citation(tracker, issue.number, index + 1, version), version < latest);
+            let (said, open) =
+                judged(root, link, &citation(tracker, issue.number, index + 1, version), asked.decided().is_some_and(|(decided, _)| version < decided));
             if open || all {
                 documents.push((link.url.clone(), version, said));
             }

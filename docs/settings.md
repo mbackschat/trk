@@ -48,6 +48,7 @@ These are stored with the issues and hold for everybody who uses the tracker. `t
 | `--close-parents` | false | Whether the last sub-issue [closes its parent](specs/issues.md#closing-a-family) |
 | `--close-children` | false | Whether a parent that is Done closes its sub-issues |
 | `--exceptions` | true | Whether a person can [accept work with open points](specs/issues.md#accepting-work) |
+| `--told-answers` | true | Whether an agent can record [what a person said](specs/issues.md#questions-and-decisions) to a blocking question |
 | `--estimates` | numbers | The [scale](specs/issues.md#estimates-and-due-dates) |
 | `--larger-estimates` | false | Also the two next larger steps |
 | `--zero-estimates` | false | Whether a scale has 0 |

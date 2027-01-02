@@ -3,7 +3,7 @@
 mod creation;
 mod edits;
 
-use super::{Category, Description, Edit, Rule, Stop, find, milestone_number, people, state_key, work::Work};
+use super::{Category, Description, Edit, Reply, Rule, Stop, Voice, find, milestone_number, people, state_key, work::Work};
 pub use creation::{Created, Plan, create_many};
 pub(super) use creation::{draft, identifier};
 pub use edits::{Changed, Edits, Finished, Handovers, set_many};
@@ -712,15 +712,15 @@ impl Fields<'_> {
         Some(Description { text, read: read.or_else(|| edits.read.get(&number).cloned()).unwrap_or_default() })
     }
 
-    /// Texts by the name of the question, as in `{"Q1": "EUR only"}`.
-    fn answers(&mut self) -> Vec<(usize, String)> {
+    /// Texts by the name of the question, as in `{"Q1": "EUR only"}`, or `{"Q1": {"confirm": 1}}` for one that an agent has recorded.
+    fn answers(&mut self) -> Vec<(usize, Reply)> {
         let Some(given) = self.row.0.get("answers") else { return Vec::new() };
         let read = given.as_object().and_then(|answers| {
-            let one = |(name, text): (&String, &Value)| Some((name.strip_prefix(['Q', 'q'])?.parse().ok()?, text.as_str()?.to_owned()));
+            let one = |(name, text): (&String, &Value)| Some((name.strip_prefix(['Q', 'q'])?.parse().ok()?, reply(text)?));
             answers.iter().map(one).collect::<Option<Vec<_>>>()
         });
         read.filter(|answers| !answers.is_empty()).unwrap_or_else(|| {
-            self.error(r#"answers must name questions and their texts, such as {"Q1":"EUR only"}"#);
+            self.error(r#"answers must name questions and their texts, such as {"Q1":"EUR only"} or {"Q1":{"text":"EUR only","told":true}}"#);
             Vec::new()
         })
     }
@@ -779,4 +779,22 @@ impl Fields<'_> {
         }
         Ok(())
     }
+}
+
+/// What one entry says to a question: a text, or an object with `text`, `revise` and `told`, or with `confirm`.
+fn reply(value: &Value) -> Option<Reply> {
+    if let Some(text) = value.as_str() {
+        return Some(Reply { text: text.into(), revise: None, voice: Voice::Own });
+    }
+    let fields = value.as_object()?;
+    let version = |name: &str| fields.get(name).map(|n| n.as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0));
+    if let Some(version) = version("confirm") {
+        let reply = Reply { text: String::new(), revise: Some(version?), voice: Voice::Confirm };
+        return (fields.len() == 1).then_some(reply);
+    }
+    let known = fields.keys().all(|name| ["text", "revise", "told"].contains(&name.as_str()));
+    let revise = version("revise").map_or(Some(None), |version| version.map(Some))?;
+    let told = fields.get("told").map_or(Some(false), Value::as_bool)?;
+    let text = fields.get("text")?.as_str().filter(|_| known)?;
+    Some(Reply { text: text.into(), revise, voice: if told { Voice::Told } else { Voice::Own } })
 }

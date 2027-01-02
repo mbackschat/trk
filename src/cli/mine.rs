@@ -91,6 +91,14 @@ impl Mine {
                 let _ = writeln!(out, "  {}{why}", show::line(&tracker, &row.issue));
             }
         }
+        let told = mine.told.iter().map(|one| json!({"question": one.name, "version": one.version, "text": one.question, "answer": one.answer}));
+        if !mine.told.is_empty() {
+            object.insert("told".into(), told.collect());
+            let _ = writeln!(out, "you said, as an agent has recorded it (trk answer {} --confirm {}, or --revise)", mine.told[0].name, mine.told[0].version);
+        }
+        for one in mine.told.iter().take(self.limit) {
+            let _ = writeln!(out, "  {} v{} {} — {}", one.name, one.version, one.question, one.answer);
+        }
         let (mut seen, mut followed, mut list) = (Vec::new(), Vec::new(), None);
         for item in focus.list()? {
             if list.as_ref() != Some(&item.list) {

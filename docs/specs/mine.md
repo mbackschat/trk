@@ -21,6 +21,7 @@ you changed last: PAY-3 Done, PAY-7 Review
 | assigned to you | Other open issues with you as assignee |
 | you answer for | Other open issues with you as [lead](issues.md#who-answers-and-who-works) |
 | you have filed | Other open issues that you or your agent have created, also by an import |
+| you said | What an agent has [recorded as your answer](issues.md#questions-and-decisions), until you confirm or correct it |
 | you follow | What you have put there, in your order, also closed issues |
 | you changed last | Up to five others, the latest first |
 
@@ -57,7 +58,7 @@ waiting for a person: 4
   PAY-3/Q1 4 days  Is the ISO code enough?
 ```
 
-1. The list has finished work, stopped agents, open questions also of issues in Backlog, except for a person those that they have asked themselves and that stop nothing, and documents that came from an answer and still say Proposed, also of closed issues. A document that is not where its link says is not searched for here, but by `trk questions --review`. An issue that was stopped by its question appears once, as the question. What was [put off](states.md) stays out with its questions until its time comes.
+1. The list has finished work, stopped agents, open questions also of issues in Backlog, except for a person those that they have asked themselves and that stop nothing, documents that came from an answer and still say Proposed, also of closed issues, and for the person who gave them, [answers that an agent has recorded](issues.md#questions-and-decisions). A document that is not where its link says is not searched for here, but by `trk questions --review`. An issue that was stopped by its question appears once, as the question. What was [put off](states.md) stays out with its questions until its time comes.
 2. **Order:** what has stopped work, then what most other open issues wait for, then the oldest. The time is that of the question, the state or the answer. A name such as `PAY-2/Q1` works with `trk answer`.
 3. `trk mine` and `trk status` say in one line that something waits: `waits for a person: 1 stopped, 2 questions, 1 review, 1 document (trk status --problems)`. `trk status` says it instead of its number of waiting issues.
 4. It is the whole tracker, not only what is yours: a question has no addressee, and with a guess some would belong to nobody. `trk mine` keeps your own issues under its headings.

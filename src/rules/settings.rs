@@ -9,6 +9,8 @@ pub struct Settings {
     pub close_children: Option<bool>,
     /// Whether a person may accept work with open points.
     pub exceptions: Option<bool>,
+    /// Whether an agent may record what a person told it as the answer to a blocking question.
+    pub told_answers: Option<bool>,
     pub estimates: Option<String>,
     pub larger: Option<bool>,
     pub zero: Option<bool>,
@@ -24,6 +26,7 @@ pub struct Settings {
 pub fn set_settings(view: &dyn View, context: &Context, wanted: &Settings) -> Result<Decision<Tracker>> {
     decide(view, context, |work| {
         let before = work.tracker.clone();
+        work.tracker.answers_at_terminal = wanted.told_answers.map_or(before.answers_at_terminal, |allowed| !allowed);
         let (families, planning) = (&mut work.tracker.families, &mut work.tracker.planning);
         families.close_parents = wanted.close_parents.unwrap_or(families.close_parents);
         families.close_children = wanted.close_children.unwrap_or(families.close_children);

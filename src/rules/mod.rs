@@ -90,7 +90,7 @@ pub use places::{Move, Place, Places, Side, Within, placed};
 pub use planning::{Planning, SCALES, days_after, days_until, distance, due, estimated, overdue};
 pub use problems::{KINDS as PROBLEMS, Problems, Quiet, problems, quiet_claims};
 pub use projects::{Project, ProjectEdit, edit_project, project_progress};
-pub use questions::{Answer, Asking, Decisions, Journal, Question, Receipt, answer_question, ask};
+pub use questions::{Answer, Asking, Decisions, Journal, Question, Receipt, Reply, Voice, answer_question, ask};
 pub use records::*;
 pub use repair::{Found, Traces, accept_lost, damaged, missing_issues, repair, unreadable, without_original_id};
 pub use repeats::{Again, Every, Repeat, RepeatEdit, Standing, change_repeat, create_due, original, start_repeat};

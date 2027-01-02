@@ -241,6 +241,9 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
             page.say(&format!("{} answered{again}, {} ago:", clean(&answer.by), since(shown.now, answer.at)), theme.quiet(), width);
             blocks(&crate::work::blocks(&answer.text), &mut page.lines, theme, width, "  ");
         }
+        if let Some((member, agent)) = question.unconfirmed().and_then(|(_, answer)| answer.told()) {
+            page.say(&format!("{} has recorded it, and {} has not confirmed it yet", clean(agent), clean(member)), theme.quiet(), width);
+        }
         if question.answers.is_empty() {
             page.say(if question.blocking { "Nobody has answered, and the work has stopped" } else { "Nobody has answered yet" }, theme.alarm(), width);
         }

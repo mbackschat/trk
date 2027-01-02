@@ -76,6 +76,9 @@ pub struct Tracker {
     pub finish_state: String,
     #[serde(default, skip_serializing_if = "Families::is_usual")]
     pub families: Families,
+    /// An agent records no answer of a person to a question that stops the work.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub answers_at_terminal: bool,
     #[serde(default, skip_serializing_if = "Planning::is_usual")]
     pub planning: Planning,
     #[serde(default)]
@@ -159,6 +162,7 @@ impl Tracker {
             next: 1,
             states: states.map(|(key, name, category, actor)| State { key: key.into(), name: name.into(), category, actor, other: Map::new() }).into(),
             finish_state: state::REVIEW.into(),
+            answers_at_terminal: false,
             families: Families::default(),
             planning: Planning::default(),
             repeats: Vec::new(),

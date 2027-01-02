@@ -112,9 +112,21 @@ A field that somebody has changed again is not overwritten: the undo is refused 
 
 ## Questions and decisions
 
-A [question](cli.md#questions-and-answers) belongs to one issue. This requires format 3. Older trackers can still use comments and `stuck` until an explicit [upgrade](trackers.md#classifying-an-existing-tracker). `PAY-17/Q2` always means its second question, independent of comments and edits. The issue owns the question, its kind, author, timestamp and all answers in order. Never delete or reuse positions. Each answer has its own author and timestamp. The latest one is the decision. A person must answer or revise a blocking request. Revisions require the version being replaced. A competing answer never overwrites a decision. A fresh question is a separate request. Repeating an unanswered request from the same author with identical text and kind returns the existing question.
+A [question](cli.md#questions-and-answers) belongs to one issue. This requires format 3. Older trackers can still use comments and `stuck` until an explicit [upgrade](trackers.md#classifying-an-existing-tracker). `PAY-17/Q2` always means its second question, independent of comments and edits. The issue owns the question, its kind, author, timestamp and all answers in order. Never delete or reuse positions. Each answer has its own author and timestamp. The latest one is the decision. A blocking request needs the answer of a person. Revisions require the version being replaced. A competing answer never overwrites a decision. A fresh question is a separate request. Repeating an unanswered request from the same author with identical text and kind returns the existing question.
 
 An advisory request can be asked on any open issue, including during work or review. It does not delay a claim, a handover or approval. A reply received before a handover commits is a requirement. A reply after that handover is information for review and leaves the state alone. An ordinary comment is always advisory. Questions and answers have their own journal and never duplicate their text in the comment stream. A decision for the whole project becomes a [document with a reference](decisions.md) to the answer.
+
+**An answer from the conversation.** People often decide while they talk to the agent, and then the decision is only in the chat. The agent writes it down for them in one call:
+
+| The agent | Result |
+| --- | --- |
+| `trk ask 17 "Which currency?" --told "EUR only"` | Question and answer at once. An open question with the same words is answered, and a decision that is there already stays as it is. |
+| `trk answer 17/Q1 "EUR only" --told` | Answers a question that is stored, also a blocking one. Work that it had stopped returns to Todo. |
+
+1. The author is `anna (told claude)`: anna said it, and claude has recorded it. That is a statement of the agent and no proof. It holds at once, so that the work can go on, and anna sees it in [`trk mine`](mine.md), in the [list of what waits for a person](mine.md#what-waits-for-a-person) and in the first tab of the [screen](screen.md) until the issue is closed. Others are not asked, because only anna knows whether it is right.
+2. `trk answer 17/Q1 --confirm 1` says that version 1 is right. It is stored as the next version with the same words and is no new decision: no run has to read it again, and no document from it is out of date. Other words with `--revise 1` are a new decision, which reaches the work like every other. Both are refused if somebody has changed the answer since. Only a person confirms.
+3. It is an answer and never an acceptance. It marks no point, accepts no work and closes nothing.
+4. A project that wants the answer to a blocking question only from the person at the terminal sets [`trk settings --told-answers false`](cli.md#settings-of-a-tracker).
 
 | When a blocking question is asked | Effect |
 | --- | --- |
@@ -367,6 +379,7 @@ Two people can move issues at the same time. Each move is judged by what is stor
 | IS-19 | Work with open points becomes neither Done nor Merging by a direct change, alone, with others or as part of a batch. The refusal names all points and changes nothing. One corrected call succeeds. Only a person can accept it with a reason, which is kept without inventing marks. |
 | IS-20 | A guarded change is refused if one field, or with a revision anything people decide, is not as it was read, on every store. For several issues all or none change. Notes of a running agent do not matter. |
 | IS-21 | An agent cannot change the state, assignee or marks of an issue that another run holds, neither its own points nor the common ones, alone, among others, as part of a batch or by taking an earlier change back. The refusal names the holder and the ways out, and nothing changes. The run itself and a person can. |
+| IS-22 | An agent records with one call what a person said, with both names in the author, also for a blocking question. The person finds it, and nobody else is asked, until they confirm or correct exactly the version they have read. A confirmation reaches no run again, a correction does. It marks no point and accepts nothing, an agent cannot confirm it, and a project can forbid it for blocking questions. |
 | TI-01 | The time in each state follows from the history alone. Repeated visits count for themselves, changes in the same second take no time, and what is not known is said to be unknown. |
 | TI-02 | A list finds issues that have been in their state for a given time, longest first. Other changes do not move them. |
 | UN-01 | An undo restores every field of one's own last change on all named issues, or changes nothing. Repeating it does not go further back than the creation, and each change is taken back once, also if several were made in the same second. |

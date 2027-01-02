@@ -5,7 +5,7 @@ use super::{
     existing, hash,
 };
 use crate::{
-    rules::{Context, Decision, Edit, Issue, Rule, Stop, Tracker, View, decide, people, refuse, state_key, work::Work},
+    rules::{Context, Decision, Edit, Issue, Reply, Rule, Stop, Tracker, View, decide, people, refuse, state_key, work::Work},
     storage::Result,
 };
 use serde::{Deserialize, Serialize};
@@ -247,13 +247,13 @@ pub fn set_many(view: &dyn View, context: &Context, edits: &Edits, all_errors: b
 struct Asked {
     name: String,
     edit: Edit,
-    answers: Vec<(usize, String)>,
+    answers: Vec<(usize, Reply)>,
 }
 
-pub(super) fn apply(work: &mut Work, number: u64, edit: &Edit, answers: &[(usize, String)]) -> Rule<()> {
+pub(super) fn apply(work: &mut Work, number: u64, edit: &Edit, answers: &[(usize, Reply)]) -> Rule<()> {
     let command = work.receipt.as_ref().expect("a request with several edits").command();
-    for (question, text) in answers {
-        crate::rules::questions::answered(work, number, *question, None, text, &command)?;
+    for (question, reply) in answers {
+        crate::rules::questions::answered(work, number, *question, reply, &command)?;
     }
     people::apply(work, number, edit)
 }

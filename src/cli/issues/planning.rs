@@ -41,6 +41,9 @@ pub struct Settings {
     /// Whether a person can accept work with open points, with --despite and a reason
     #[arg(long, value_name = "BOOL")]
     exceptions: Option<bool>,
+    /// Whether an agent can record with --told what a person said to a question that stops the work
+    #[arg(long, value_name = "BOOL")]
+    told_answers: Option<bool>,
     /// numbers (any), linear (1 to 5), fibonacci (1, 2, 3, 5, 8), exponential (1, 2, 4, 8, 16), shirts (XS to XL) or off
     #[arg(long, value_name = "SCALE")]
     estimates: Option<String>,
@@ -79,6 +82,7 @@ pub fn settings(args: Settings) -> Result<String, Exit> {
         close_parents: args.close_parents,
         close_children: args.close_children,
         exceptions: args.exceptions,
+        told_answers: args.told_answers,
         estimates: args.estimates,
         larger: args.larger_estimates,
         zero: args.zero_estimates,
@@ -102,11 +106,12 @@ pub fn settings(args: Settings) -> Result<String, Exit> {
     let (families, planning) = (&tracker.families, &tracker.planning);
     let also = [(planning.larger, " with larger steps"), (planning.zero, " and 0")].into_iter().filter(|(on, _)| *on).map(|(_, text)| text).collect::<String>();
     let mut out = format!(
-        "{age}finished work goes to {} (trk finish-state)\nthe last sub-issue {} its parent (--close-parents)\na parent that is Done {} its sub-issues (--close-children)\nopen points {} (--exceptions)\nestimates: {}{} (--estimates {})\na day ends in {} (--time-zone)\ntrk next {} the order of the milestones (--milestones-in-order)\nand {} an order by hand within a priority (--priorities-in-order)\nmembers: {} (--add-member)",
+        "{age}finished work goes to {} (trk finish-state)\nthe last sub-issue {} its parent (--close-parents)\na parent that is Done {} its sub-issues (--close-children)\nopen points {} (--exceptions)\nan answer to a blocking question {} (--told-answers)\nestimates: {}{} (--estimates {})\na day ends in {} (--time-zone)\ntrk next {} the order of the milestones (--milestones-in-order)\nand {} an order by hand within a priority (--priorities-in-order)\nmembers: {} (--add-member)",
         tracker.state_name(&tracker.finish_state),
         words(families.close_parents),
         words(families.close_children),
         if families.strict { "stop everybody from accepting the work" } else { "can be accepted by a person, with --despite and a reason" },
+        if tracker.answers_at_terminal { "comes from a person at the terminal" } else { "can be recorded by the agent that was told it" },
         planning.scale(),
         if planning.scale() == SCALES[0] { "" } else { &also },
         SCALES.join("|"),

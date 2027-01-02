@@ -23,9 +23,51 @@ pub struct Question {
 #[serde(deny_unknown_fields)]
 pub struct Answer {
     pub text: String,
+    /// Who gave it, as `martin`, `martin (claude)` for an agent of theirs, or `martin (told claude)` for what they said to it.
     pub by: String,
     pub at: Time,
     command: String,
+}
+
+impl Answer {
+    /// The member who gave it in a conversation and the agent that recorded it. It stands in the author, because every version since format 3
+    /// shows that and none of them would read a journal with a new field.
+    pub fn told(&self) -> Option<(&str, &str)> {
+        self.by.strip_suffix(')')?.split_once(" (told ")
+    }
+}
+
+impl Question {
+    /// The latest answer if only an agent has it from a person, who has not confirmed it yet, and its version.
+    pub fn unconfirmed(&self) -> Option<(usize, &Answer)> {
+        self.answers.last().filter(|answer| answer.told().is_some()).map(|answer| (self.answers.len(), answer))
+    }
+
+    /// The answer that decided it, and its version. Who confirms an answer says the same again, which is no new decision.
+    pub fn decided(&self) -> Option<(usize, &Answer)> {
+        let (last, before) = self.answers.split_last()?;
+        let confirmed = before.last().filter(|answer| last.told().is_none() && answer.told().is_some() && answer.text == last.text);
+        Some(confirmed.map_or((self.answers.len(), last), |answer| (before.len(), answer)))
+    }
+}
+
+/// What somebody says to a question.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    pub text: String,
+    /// The version that it replaces or confirms.
+    pub revise: Option<usize>,
+    pub voice: Voice,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Voice {
+    /// Whoever writes it also decides it.
+    Own,
+    /// A person said it in a conversation, and the agent writes it down.
+    Told,
+    /// What an agent has written down is what this person said.
+    Confirm,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -89,8 +131,8 @@ impl Issue {
             .iter()
             .enumerate()
             .filter_map(|(i, q)| {
-                let a = q.answers.last()?;
-                let proof = (&self.id, i + 1, &q.text, q.blocking, &q.by, q.at, q.answers.len(), &a.text, &a.by, a.at);
+                let (version, a) = q.decided()?;
+                let proof = (&self.id, i + 1, &q.text, q.blocking, &q.by, q.at, version, &a.text, &a.by, a.at);
                 let digest = Sha256::digest(serde_json::to_vec(&proof).expect("decision fields"));
                 Some((i + 1, format!("{digest:x}")))
             })
@@ -135,6 +177,8 @@ fn enable(work: &mut Work) -> Rule<()> {
 
 pub struct Asking<'a> {
     pub text: &'a str,
+    /// What a person has already said to it.
+    pub told: Option<&'a str>,
     pub blocking: bool,
     pub command: &'a str,
     pub run: Option<&'a RunRef>,
@@ -196,6 +240,9 @@ pub fn ask(view: &dyn View, context: &Context, number: u64, request: &Asking) ->
             return refuse(format!("{name} is closed. Reopen it before asking a question"));
         }
         let by = context.by();
+        if let Some(told) = request.told {
+            return noted(work, number, text, told, request.command);
+        }
         if let Some(i) = issue.questions().iter().position(|q| q.answers.is_empty() && q.by == by && q.blocking == request.blocking && q.text == text) {
             return Ok(Receipt { question: i + 1, state: issue.state.clone(), version: 0, left: Vec::new() });
         }
@@ -216,44 +263,76 @@ pub fn ask(view: &dyn View, context: &Context, number: u64, request: &Asking) ->
     })
 }
 
-pub fn answer_question(
-    view: &dyn View,
-    context: &Context,
-    number: u64,
-    position: usize,
-    revise: Option<usize>,
-    text: &str,
-    command: &str,
-) -> Result<Decision<Receipt>> {
-    decide(view, context, |work| answered(work, number, position, revise, text, command))
+/// A question and its answer in one change, if they come from a conversation. What was asked here before is not asked again.
+fn noted(work: &mut Work, number: u64, text: &str, told: &str, command: &str) -> Rule<Receipt> {
+    let reply = Reply { text: told.trim().into(), revise: None, voice: Voice::Told };
+    let issue = work.issue(number)?;
+    if let Some(i) = issue.questions().iter().position(|q| q.text == text) {
+        if issue.questions()[i].answers.last().is_some_and(|answer| answer.text == reply.text) {
+            return Ok(Receipt { question: i + 1, state: issue.state.clone(), version: 0, left: Vec::new() });
+        }
+        return answered(work, number, i + 1, &reply, command);
+    }
+    enable(work)?;
+    let (by, at) = (work.context.by(), work.context.now);
+    let entries = &mut work.issue(number)?.journal.entries;
+    entries.push(Question { text: text.into(), by, at, blocking: false, command: command.into(), answers: Vec::new() });
+    let position = entries.len();
+    answered(work, number, position, &reply, command)
 }
 
-pub(super) fn answered(work: &mut Work, number: u64, position: usize, revise: Option<usize>, text: &str, command: &str) -> Rule<Receipt> {
-    let (name, context) = (work.name(number), work.context);
+pub fn answer_question(view: &dyn View, context: &Context, number: u64, position: usize, reply: &Reply, command: &str) -> Result<Decision<Receipt>> {
+    decide(view, context, |work| answered(work, number, position, reply, command))
+}
+
+pub(super) fn answered(work: &mut Work, number: u64, position: usize, reply: &Reply, command: &str) -> Rule<Receipt> {
+    let (name, context, at_terminal) = (work.name(number), work.context, work.tracker.answers_at_terminal);
+    let Reply { text, revise, voice } = reply;
     let issue = work.issue(number)?;
     let Some(q) = position.checked_sub(1).and_then(|i| issue.questions().get(i)) else {
         return refuse(format!("{name} has no Q{position}. Use trk questions {name} --all"));
     };
-    if q.blocking && context.agent.is_some() {
-        return refuse(format!("{name}/Q{position} is blocking. A person must answer it"));
+    match (&context.agent, voice) {
+        (Some(_), Voice::Confirm) => return refuse("only the person can confirm what you have recorded for them"),
+        (Some(_), Voice::Told) if q.blocking && at_terminal => {
+            return refuse(format!("this project wants the answer to {name}/Q{position} from the person. Ask them to run trk answer {name}/Q{position} \"…\""));
+        }
+        (Some(_), Voice::Own) if q.blocking => {
+            return refuse(format!("{name}/Q{position} is blocking. A person must answer it. If one has told you the answer, add --told"));
+        }
+        _ => {}
     }
-    if text.trim().is_empty() {
+    if text.trim().is_empty() && *voice != Voice::Confirm {
         return refuse("supply the answer text");
     }
     let current = q.answers.len();
-    if current != revise.unwrap_or_default() || revise == Some(0) {
+    // Confirmed already, perhaps with a reply that was lost.
+    if *voice == Voice::Confirm && q.unconfirmed().is_none() && q.decided().is_some_and(|(version, _)| Some(version) == *revise && version < current) {
+        return Ok(Receipt { question: position, version: 0, state: issue.state.clone(), left: Vec::new() });
+    }
+    if current != revise.unwrap_or_default() || *revise == Some(0) {
         let Some(answer) = q.answers.last() else {
             return refuse(format!("{name}/Q{position} has no answer. Leave out --revise"));
         };
+        let confirm = if *voice == Voice::Confirm && q.unconfirmed().is_some() { format!(", to confirm it --confirm {current}") } else { String::new() };
         let mut shown = issue.decisions();
         shown.retain(|n, _| *n == position);
         return correct(
-            format!("{name}/Q{position} {} — {} (v{current}, {}). To change it use --revise {current}", q.text, answer.text, answer.by),
+            format!("{name}/Q{position} {} — {} (v{current}, {}). To change it use --revise {current}{confirm}", q.text, answer.text, answer.by),
             [Correction::Answers(number, shown)],
         );
     }
+    let text = match (voice, q.unconfirmed()) {
+        (Voice::Confirm, Some((_, answer))) => answer.text.clone(),
+        (Voice::Confirm, None) => return refuse(format!("{name}/Q{position} has no answer that an agent has recorded for a person")),
+        _ => text.trim().into(),
+    };
+    let by = match (&context.agent, voice) {
+        (Some(agent), Voice::Told) => format!("{} (told {agent})", context.member),
+        _ => context.by(),
+    };
     let resume = q.blocking && current == 0 && issue.journal.resume;
-    issue.journal.entries[position - 1].answers.push(Answer { text: text.trim().into(), by: context.by(), at: context.now, command: command.into() });
+    issue.journal.entries[position - 1].answers.push(Answer { text, by, at: context.now, command: command.into() });
     if resume && issue.blocking_question().is_none() {
         issue.journal.resume = false;
         work.move_to(number, state::TODO)?;
