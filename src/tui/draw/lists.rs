@@ -418,7 +418,8 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
     }
     let families: Vec<_> = page.sections.iter().map(|section| app.family(&section.rows.iter().collect::<Vec<_>>())).collect();
     // One without parts leaves the place of the sign free, so that all signs and names stand below each other.
-    let has_families = families.iter().flatten().any(|kin| kin.depth > 0 || kin.folded.is_some());
+    let in_sight = page.sections.iter().zip(&families).filter(|(section, _)| !app.is_folded(&section.by)).flat_map(|(_, family)| family);
+    let has_families = in_sight.into_iter().any(|kin| kin.depth > 0 || kin.folded.is_some());
     let all = page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by)));
     let columns = Columns::of(shown, all, width.saturating_sub(if has_families { 4 } else { 2 }));
     for (section, family) in page.sections.iter().zip(families) {

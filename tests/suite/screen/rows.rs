@@ -559,6 +559,15 @@ fn ui_48_lines_lead_from_a_parent_to_its_parts() {
     screen.until("what was found", |text| text.contains("── ○ PAY-4  Below it") && !text.contains("4 folded"));
     screen.press(keys![Clear]);
     screen.until("folded as before", |text| text.contains("· 4 folded") && !text.contains("── ○ PAY-4"));
+    // Nobody sees a parent in a folded section, so nothing makes room for its sign.
+    anna.ok(&["set", "2", "3", "4", "5", "--parent", "none"]);
+    anna.ok(&["set", "1", "--state", "done"]);
+    anna.ok(&["set", "2", "--state", "done"]);
+    anna.ok(&["set", "2", "--parent", "1"]);
+    screen.until("no free place", |text| text.contains("  ○ PAY-6  Alone") && !text.contains("    ○ PAY-6  Alone") && text.contains("▸ ✔ Closed"));
+    anna.ok(&["set", "1", "2", "--state", "todo"]);
+    anna.ok(&["set", "3", "5", "--parent", "1"]);
+    anna.ok(&["set", "4", "--parent", "3"]);
     // On the board a title wraps, and the line goes on beside it.
     screen.press(keys![View(Board)]);
     let text = screen.until("the cards", |text| text.contains("└ PAY-5 Last with") || text.contains("└ PAY-5  Last with"));
