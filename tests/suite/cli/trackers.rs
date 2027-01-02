@@ -361,9 +361,23 @@ fn the_first_tracker_comes_with_instructions_for_agents() {
     assert!(!second.contains("trk finish"), "{second}");
     let instructions = include_str!("../../../src/cli/guide-agents.md");
     // 1,000 until the owner preferred a complete rule to a shorter one (2026-12-31). 1,200 until two agents in Codex recorded what was asked for
-    // and were refused when they wanted to start it (2027-01-01): 40 tokens in each session are less than one refused call.
-    assert!(instructions.len() < 1_350 && instructions.contains("--claim"), "{} bytes, paid for in every session", instructions.len());
-    for command in ["trk next", "--take-over", "trk finish ID", "--met", "trk stuck ID", "trk note ID", "trk ls", "trk new", "trk show", "trk create-many"] {
+    // and were refused when they wanted to start it (2027-01-01): 40 tokens in each session are less than one refused call. 1,350 until the lines
+    // said where a decision belongs (2027-01-02): a rule in a comment is not found by whoever needs it next.
+    assert!(instructions.len() <= 1_540 && instructions.contains("--claim"), "{} bytes, paid for in every session", instructions.len());
+    for command in [
+        "trk next",
+        "--take-over",
+        "trk finish ID",
+        "--met",
+        "trk stuck ID",
+        "trk note ID",
+        "trk ls",
+        "trk new",
+        "trk show",
+        "trk create-many",
+        "trk ask ID",
+        "--told",
+    ] {
         assert!(instructions.contains(command), "{command}");
     }
 }

@@ -12,7 +12,8 @@ const GUIDES: &[(&str, &str)] = &[
     ("scripts", include_str!("../../docs/scripts.md")),
     ("cookbook", include_str!("../../docs/cookbook.md")),
     ("settings", include_str!("../../docs/settings.md")),
-    (AGENTS, super::instructions::TEXT),
+    // Made for the repository, `instructions::text`.
+    (AGENTS, ""),
 ];
 const AGENTS: &str = "agents";
 
@@ -45,6 +46,8 @@ impl Guide {
             let topics = GUIDES.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(", ");
             return Err(Exit::usage(format!("unknown guide. Choose a topic for trk guide: {topics}")));
         };
+        let lines = if topic == AGENTS { super::instructions::text() } else { String::new() };
+        let body = if topic == AGENTS { lines.as_str() } else { body };
         if let Some(file) = &self.check {
             return if topic == AGENTS { super::instructions::check(file) } else { Err(Exit::usage("--check goes with trk guide agents")) };
         }

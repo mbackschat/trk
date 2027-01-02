@@ -89,13 +89,13 @@ What an agent reads to find its way costs tokens in every session, so each text 
 
 | Text | Read | Contains |
 | --- | --- | --- |
-| [Instructions for the project](../../src/cli/guide-agents.md), printed by `trk init` for `CLAUDE.md` or `AGENTS.md` | In every session | The common cases, so that nothing else has to be read |
+| [Instructions for the project](../../src/cli/guide-agents.md), printed by `trk init` for `CLAUDE.md` or `AGENTS.md` | In every session | The common cases, so that nothing else has to be read, and where something belongs: work in an issue, a choice for one issue in a [question](issues.md#questions-and-decisions), knowledge in a guide, a rule for later work in a [decision document](decisions.md) |
 | [`trk --help`](../../src/cli/help.txt) | When the instructions are missing or do not cover the case | The usual way as an example, then all commands by purpose |
 | Replies and errors | When the case arises | What to do next, such as how to finish a batch, or that a planned issue has no "done when" point yet |
 | [`trk guide plans --section good-issues`](../guides/plans.md#good-issues) | Before creating several issues | What is worth an issue, its size and what a good point is |
 | `trk <command> --help` | Rarely | All options |
 
-`trk guide agents` prints the first of them again at any time. `trk guide agents --check CLAUDE.md` says whether the copy in a file is current (exit 0), of an earlier version, or changed and in which lines (exit 1). If the file only includes another one, as with `@./AGENTS.md`, that one is checked. `trk` writes to no instruction file, because it belongs to the project. A long text would cost tokens in every session. A skill would need an entry in every session and one more call, while a reply comes at the right moment. Whether the advice makes issues better is unproven until a [trial with real agents](../agent-tests.md).
+`trk guide agents` prints the first of them again at any time. In a repository with a [queue](selection.md#a-queue-for-each-repository) or with several trackers in `.trk/config.toml` it adds a line for each, because there `trk next` gives only a part of the work. What somebody has set only for themselves is left out. `trk guide agents --check CLAUDE.md` says whether the copy in a file is current (exit 0), of an earlier version, or changed and in which lines (exit 1). If the file only includes another one, as with `@./AGENTS.md`, that one is checked. `trk` writes to no instruction file, because it belongs to the project. A long text would cost tokens in every session. A skill would need an entry in every session and one more call, while a reply comes at the right moment. Whether the advice makes issues better is unproven until a [trial with real agents](../agent-tests.md).
 
 The usual way takes two calls, `trk next` and `trk finish`. More calls cost more than longer replies, because the agent's whole context is read again for each.
 
@@ -114,7 +114,7 @@ The usual way takes two calls, `trk next` and `trk finish`. More calls cost more
 
 Use `trk guide plans --section retry` to recover a lost creation reply, `trk guide cookbook --section docker` to set up a container, and `trk guide trackers` to separate team and personal work. The [manual](../man/trk.1) and command help point directly to the applicable topic. Keep common agent instructions and recovery actions usable on their own.
 
-Guides are local even in a worker directory. They read no tracker or project settings, refresh no files and need no installation of a separate documentation package. A wrong topic or ID exits 2 and lists valid choices. Require a topic for either selector and reject using both together.
+Guides are local even in a worker directory. Except for the lines for agents, they read no project settings. They read no tracker, refresh no files and need no installation of a separate documentation package. A wrong topic or ID exits 2 and lists valid choices. Require a topic for either selector and reject using both together.
 
 ## Output
 
@@ -414,6 +414,7 @@ A rule covers only `trk` alone. With a pipe, as in `trk show 1 | head`, the whol
 | AI-02 | The advice for an issue without a point comes only to an agent, only for a planned issue, and with a command that works. |
 | AI-03 | `trk guide agents` prints what `trk init` prints. The check tells a current, an old and a changed copy apart and writes nothing. |
 | AI-04 | Every key that the program reads is on the [settings page](../settings.md) with its default, and every key on the page is read by the program. |
+| AI-05 | In a repository with a queue or with several trackers in its versioned configuration, the lines for agents name them, and the check compares a copy with exactly these. Nothing from the configuration of one person is in them. |
 | BR-01 | Bound each title and next step in one line. Keep literal steps and pending markers distinct from row syntax. Keep filters, ordering, freshness, limits and batch identities. Exercise a long Unicode title, a queued note, zero criteria, mixed labels and an unreadable queue. |
 | BR-02 | Request each derived value independently and with a normal field. Match shared progress and the reader's actual decisions. A failed pipe, interrupted read, edit or answer revision cannot acknowledge unseen work. |
 | BR-03 | One selection for five active issues without extra per-issue calls. Keep the ordinary text list unchanged. Verify the full follow-up read on a chosen issue. |

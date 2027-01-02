@@ -1,12 +1,34 @@
 //! The lines about `trk` for `CLAUDE.md` or `AGENTS.md`, and whether a file has them as they are now (AI-03).
-use super::Exit;
+use super::{Exit, session::here};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs};
 
-pub const TEXT: &str = include_str!("guide-agents.md");
+const TEXT: &str = include_str!("guide-agents.md");
+
+/// What only this repository needs. A queue or a tracker of one person is not in it, because the lines are versioned.
+fn own() -> Vec<String> {
+    let trackers = here().map(|project| project.for_everybody()).unwrap_or_default();
+    let mut lines = Vec::new();
+    if let Some((_, Some(queue))) = trackers.first() {
+        lines.push(format!(
+            "- `trk next` gives only the work of this repository, the queue `{queue}`. Other work: `trk next ID --view none`. Work for several repositories is one issue with the label of each."
+        ));
+    }
+    if let [(usual, _), others @ ..] = trackers.as_slice()
+        && let Some((other, _)) = others.first()
+    {
+        let names = others.iter().map(|(name, _)| format!("`{name}`")).collect::<Vec<_>>().join(", ");
+        lines.push(format!("- The usual tracker is `{usual}`. There are also {names}: `TRK_TRACKER={other} trk ls`."));
+    }
+    lines
+}
+
+pub fn text() -> String {
+    own().into_iter().fold(TEXT.to_owned(), |text, line| text + &line + "\n")
+}
 
 /// The first 12 digits of each text that an earlier version printed. Whoever changes the text adds the digest of the one before.
-const EARLIER: [&str; 11] = [
+const EARLIER: [&str; 12] = [
     "3e1aa639c48e",
     "ed763a5d911b",
     "a704689f86fe",
@@ -18,6 +40,7 @@ const EARLIER: [&str; 11] = [
     "a6c743db1159",
     "b6610605450e",
     "fdb0b6d08c15",
+    "c2f080f91300",
 ];
 
 fn digest(text: &str) -> String {
@@ -48,11 +71,13 @@ pub fn check(path: &str) -> Result<String, Exit> {
         let own = if text.contains("trk next") { "has lines of its own about trk. Compare them" } else { "has no lines about trk. Add them" };
         return Err(format!("{path} {own}: trk guide agents").into());
     };
-    if EARLIER.contains(&digest(&found).as_str()) {
+    let own = own();
+    let common = found.lines().filter(|line| !own.iter().any(|one| one == line)).collect::<Vec<_>>().join("\n");
+    if EARLIER.contains(&digest(&common).as_str()) {
         return Err(format!("{path} has the lines of an earlier version. Replace them: trk guide agents").into());
     }
     let lines = |text: &str| text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect::<BTreeSet<_>>();
-    let (theirs, ours) = (lines(&found), lines(TEXT));
+    let (theirs, ours) = (lines(&found), lines(&(TEXT.to_owned() + &own.join("\n"))));
     // Their order and the space between them are up to the project.
     if theirs == ours {
         return Ok(format!("{path} has the current lines\n"));
@@ -71,6 +96,6 @@ mod tests {
     /// If this fails, add the digest that is expected here to EARLIER, and then put the new one here.
     #[test]
     fn ai_03_an_earlier_text_stays_known() {
-        assert_eq!(digest(TEXT), "c2f080f91300");
+        assert_eq!(digest(TEXT), "148df2e70a25");
     }
 }

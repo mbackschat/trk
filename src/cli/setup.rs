@@ -139,7 +139,7 @@ pub fn init(args: &Init) -> Result<String, Exit> {
         out += "\nAgents need the lines of trk guide agents. If you may not commit them here, put them into your own instructions.\n";
     } else if first {
         out += "\nAdd this to AGENTS.md. A CLAUDE.md or GEMINI.md needs only the line @./AGENTS.md (again: trk guide agents):\n\n";
-        out += super::instructions::TEXT;
+        out += &super::instructions::text();
     }
     Ok(out)
 }

@@ -150,7 +150,7 @@ fn cl_37_bu_39_the_readme_refuses_an_unchecked_handover_then_accepts_it() {
     }
     let final_state: serde_json::Value = serde_json::from_str(&cli(&["show", "1", "--json", "state,criteria"], 0)).unwrap();
     assert_eq!(final_state, serde_json::json!({"state":"Review","criteria":[{"text":"Receipt contains EUR","done":true}]}));
-    assert!(total <= 1850, "{total} reply bytes");
+    assert!(total <= 2050, "{total} reply bytes");
 }
 
 /// The words for a project can be printed again, and a copy of them can be compared at any time.
@@ -159,7 +159,7 @@ fn ai_01_ai_03_the_lines_for_agents_are_printed_again_and_a_copy_is_checked() {
     let (_world, desk) = World::unset("sqlite");
     let first = desk.ok(&["init", "--key", "PAY", "--backend", "sqlite"]);
     let lines = desk.ok(&["guide", "agents"]);
-    assert!(first.ends_with(&lines) && first.contains("again: trk guide agents") && lines.len() < 1_350, "{first}");
+    assert!(first.ends_with(&lines) && first.contains("again: trk guide agents") && lines.len() <= 1_540, "{first}");
     let file = desk.folder.join("AGENTS.md");
     let check = ["guide", "agents", "--check", "AGENTS.md"];
     desk.fails(2, &check, &["AGENTS.md: "]);
@@ -283,4 +283,39 @@ fn gu_01_the_page_for_teams_can_be_followed() {
     cleo.ok(&["new", "Cart loses an item", "--label", "checkout"]);
     assert_eq!(anna.ok(&["triage"]), "PAY-4 Triage → Todo by checkout\n");
     assert!(ben.ok(&["next"]).starts_with("PAY-4 In Progress"));
+}
+
+/// AI-05, BU-85: the lines were the same where `trk next` refuses half of the issues and where there is a second tracker (TRK-328).
+#[test]
+fn ai_05_bu_85_the_lines_for_agents_fit_the_repository_and_name_nothing_private() {
+    let (_world, desk) = World::new("server");
+    let usual = desk.ok(&["guide", "agents"]);
+    let folder = desk.folder.join(".trk");
+    let (shared, local) = (folder.join("config.toml"), folder.join("local.toml"));
+    let before = fs::read_to_string(&shared).unwrap();
+    let entry = |name: &str, key: &str| format!("\n[trackers.{name}]\nkey = \"{key}\"\nbackend = \"git\"\nbranch = \"{name}\"\n");
+    // What one person has chosen for themselves is not in a file for everybody.
+    let own = fs::read_to_string(&local).unwrap_or_default();
+    fs::write(&local, format!("{own}{}", entry("solo", "SOLO"))).unwrap();
+    assert_eq!(desk.ok(&["guide", "agents"]), usual);
+    fs::write(
+        &shared,
+        format!("default = \"shop\"\n{}queue = \"web\"\n{}\n[views]\nweb = [\"--label\", \"web\"]\n", entry("shop", "SHOP"), entry("docs", "DOCS")),
+    )
+    .unwrap();
+    let lines = desk.ok(&["guide", "agents"]);
+    let more = lines.strip_prefix(usual.as_str()).unwrap();
+    assert!(more.contains("queue `web`") && more.contains("trk next ID --view none"), "{more}");
+    assert!(more.contains("usual tracker is `shop`") && more.contains("`docs`: `TRK_TRACKER=docs trk ls`") && !more.contains("solo"), "{more}");
+    assert!(more.len() <= 300, "{} bytes, paid for in every session", more.len());
+    // A copy is compared with these, so a queue with another name is found.
+    let check = ["guide", "agents", "--check", "AGENTS.md"];
+    fs::write(desk.folder.join("AGENTS.md"), &lines).unwrap();
+    assert_eq!(desk.ok(&check), "AGENTS.md has the current lines\n");
+    fs::write(desk.folder.join("AGENTS.md"), &usual).unwrap();
+    desk.fails(1, &check, &["- - `trk next` gives only"]);
+    let earlier = include_str!("guide-agents-2026-12-29.md");
+    fs::write(desk.folder.join("AGENTS.md"), format!("{earlier}{more}")).unwrap();
+    desk.fails(1, &check, &["an earlier version"]);
+    fs::write(&shared, before).unwrap();
 }

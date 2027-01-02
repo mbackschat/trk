@@ -82,6 +82,7 @@ For this project also:
 - Turn each request of the owner into an issue, or a "done when" point of one, before you work on it, several in one call, and one that you begin at once with `trk new "title" --claim`. A session can end at any time, and the owner sees what became of it.
 - Give every open check or known fault an issue or a "done when" point as soon as it is found. This needs no approval: `trk new "title" --state todo …`.
 - Finished work waits in Review for the owner, who accepts it with `trk set ID --state done`. If the owner has asked for work without waiting, do that yourself once every point is met and checked, for several issues with their evidence in one [`trk set-many`](docs/specs/edits.md#different-edits-in-one-request).
+- What the owner decides in the conversation about an issue: `trk ask ID "question" --told "answer"`, or `trk answer ID/Q1 "answer" --told` for a question that is stored. They confirm it in `trk tui`. It is never an acceptance.
 - After `trk stuck`, continue with other work. `trk ls --state needs-attention` lists what waits for the owner.
 - Postpone an idea: `trk new "title" --label postponed --description "Reopen when: …"`. All of them: `trk ls --state backlog --label postponed`.
 - Decisions, specifications and guides belong in `docs/`, not into issues.

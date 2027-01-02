@@ -133,6 +133,16 @@ impl Project {
         set(&self.local, "active").or_else(|| set(&self.shared, "default")).or_else(of_clone)
     }
 
+    /// What the versioned configuration says to everybody: its trackers, the usual one first, each with its queue.
+    pub fn for_everybody(&self) -> Vec<(String, Option<String>)> {
+        let Some(tables) = self.shared.get("trackers").and_then(Item::as_table_like) else { return Vec::new() };
+        let usual = self.shared.get("default").and_then(Item::as_str);
+        let entry = |(name, item): (&str, &Item)| (name.to_owned(), item.get(QUEUE).and_then(Item::as_str).map(str::to_owned));
+        let mut found: Vec<_> = tables.iter().map(entry).collect();
+        found.sort_by_key(|(name, _)| Some(name.as_str()) != usual);
+        found
+    }
+
     /// The name of the one tracker every command uses.
     pub fn active(&self) -> Result<&str> {
         let chosen = env::var("TRK_TRACKER").ok().filter(|name| !name.is_empty());
