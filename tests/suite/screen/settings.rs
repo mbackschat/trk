@@ -102,7 +102,7 @@ fn ui_57_a_person_chooses_their_colors() {
     screen.until("a sample", |text| text.contains("> for a dark background") && text.contains("one that waits for a person"));
     assert!(drawn(&screen).contains("38;5;80"), "not seen before it was taken");
     screen.press(keys![Close]);
-    screen.until("as before", |text| text.contains("> Colors: those of the terminal"));
+    screen.until("as before", |text| text.contains("✔ those of the terminal  now"));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
     screen.press(keys![Open, "dark", Enter]);
     screen.until("kept", |text| text.contains("> Colors: for a dark background"));

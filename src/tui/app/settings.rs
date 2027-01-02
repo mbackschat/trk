@@ -46,7 +46,7 @@ impl App {
 
     /// The colors that are chosen in their list and not taken yet.
     pub fn previewed(&self) -> Option<Theme> {
-        let (Some(At::Colors), Some(dialog @ Dialog::Choose { what: Pick::Setting, choices, row, .. })) = (&self.visit.at, &self.dialog) else {
+        let (Some(At::Colors), Some(dialog @ Dialog::Choose { choices, row, .. })) = (self.chooses_setting(), &self.dialog) else {
             return None;
         };
         match &choices[*dialog.visible().get(*row)?].means {
@@ -59,6 +59,11 @@ impl App {
             }
             _ => None,
         }
+    }
+
+    /// The list of choices that is open.
+    pub fn chooses_setting(&self) -> Option<&At> {
+        self.visit.at.as_ref().filter(|_| matches!(self.dialog, Some(Dialog::Choose { what: Pick::Setting, .. })))
     }
 
     /// What the chosen row of the tab leads to.

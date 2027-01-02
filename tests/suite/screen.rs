@@ -26,7 +26,7 @@ use crate::cli::World;
 use pressing::{Keys, is_on, keys, label, literally, tab};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use trk::tui::{Act, Plan, View, sign};
+use trk::tui::{Act, KEYS, Plan, View, sign};
 use trk::{
     rules::{self, Action, Context, Decision, Edit, Issue, Obstacle, Reason, Time, Waits},
     storage::{self, Place},

@@ -19,7 +19,7 @@ use ratatui::{
     layout::{Margin, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders},
+    widgets::{Block, BorderType, Borders, Clear},
 };
 
 /// The one color that is not of the terminal: its blue and light blue have a contrast of 2.4 to 1 on black in the Terminal of macOS, and this one
@@ -230,6 +230,11 @@ pub(super) fn over(area: Rect, question: u16) -> Rect {
     let (width, air) = ((area.width - 8).min(MOST), if area.height >= 20 { 2 } else { 0 });
     let height = (area.height - air).saturating_sub(air / 2 + question).max(3).min(area.height - air);
     Rect { x: area.x + (area.width - width) / 2, y: area.y + air, width, height }
+}
+
+/// Makes room for a box, with an empty edge around it. Without that its frame runs into the words behind it, and the box is overlooked.
+pub(super) fn clear(frame: &mut Frame, area: Rect, within: Rect) {
+    frame.render_widget(Clear, area.outer(Margin::new(1, 1)).intersection(within));
 }
 
 /// A text needs air beside the lines of its frame.

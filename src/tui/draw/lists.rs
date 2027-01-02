@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 pub(super) const SMALL: u16 = 40;
 
 /// The sections beside each other, with the same rows as the list. As many columns as can be read, around the chosen one.
-pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, whole: Rect, boxed: bool) {
+pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, whole: Rect, (boxed, active): (bool, bool)) {
     // A frame takes two of it and the space beside it.
     let column = if boxed { 28 } else { 24 };
     let Some(page) = app.page() else { return };
@@ -53,7 +53,7 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
     let first: Vec<usize> = columns.iter().scan(0, |next, column| Some(std::mem::replace(next, *next + column.rows.len()))).collect();
     let chosen = app.row();
     // Over it stands the opened issue then, and only one place is shown reversed.
-    let (is_active, mark) = (app.opened.is_empty(), if app.opened.is_empty() { theme.chosen() } else { theme.title() });
+    let (is_active, mark) = (active && app.opened.is_empty(), if app.opened.is_empty() { theme.chosen() } else { theme.title() });
     let here = first.iter().rposition(|from| *from <= chosen).unwrap_or_default();
     let most = usize::from(area.width / column).clamp(1, columns.len());
     let from = (here + 1).saturating_sub(most);

@@ -1,11 +1,14 @@
 //! The tab with the settings: its rows, and the page about the chosen one with a sample of the colors.
 use super::{
     Stage, Theme,
+    boxes::Asked,
     lists::nothing,
     page::{self, Page, clean},
+    searched,
 };
 use crate::tui::{
-    app::{App, Shown},
+    app::{App, Item, Shown},
+    decide::Dialog,
     keys::{self, Act},
     settings::{At, Go},
 };
@@ -25,6 +28,8 @@ pub(super) fn rows(app: &App, shown: &Shown, theme: Theme, width: usize) -> Rows
     // Without a page beside it, the chosen one says here what it is for.
     let alone = !app.two_panes;
     let (chosen, mut row, mut lines) = (app.row(), 0, Rows::new());
+    // While its choices beside it have the keys, only one of those is shown reversed.
+    let here = if app.chooses_setting().is_some() && !alone { theme.title() } else { theme.chosen() };
     for group in groups {
         if !lines.is_empty() && !alone {
             lines.push((None, Line::default()));
@@ -35,7 +40,7 @@ pub(super) fn rows(app: &App, shown: &Shown, theme: Theme, width: usize) -> Rows
             let mut words = vec![Span::raw(if is_here { "> " } else { "  " }), Span::raw(format!("{}: ", clean(&one.name)))];
             words.extend(page::mark(vec![Span::styled(clean(&one.now), theme.title())], &shown.words));
             let line = Line::from(page::ends(words, Vec::new(), width));
-            lines.push((Some(row), if is_here { page::plain(&line, theme.chosen()) } else { line }));
+            lines.push((Some(row), if is_here { page::plain(&line, here) } else { line }));
             if is_here && alone {
                 let about = quiet(one.about).into_iter().map(|mut line| {
                     line.spans.insert(0, Span::raw("    "));
@@ -84,6 +89,35 @@ pub(super) fn page(app: &App, shown: &Shown, place: usize, theme: Theme, width: 
     let does = if matches!(one.go, Go::Edit(_)) { "opens it in your editor" } else { "changes it" };
     page.say(&format!("{} {does}", keys::sign(Act::Open)), theme.quiet(), width);
     page
+}
+
+/// The same page while one of its choices is taken. They stand where the page has named them, so that nothing moves and nothing is covered.
+pub(super) fn choosing(app: &App, shown: &Shown, theme: Theme, asked: Asked, width: usize) -> Asked {
+    let (Some(Item::Setting(place)), Some(Dialog::Choose { narrow, .. }), Some(at)) = (app.subject(), &app.dialog, app.chooses_setting()) else {
+        return asked;
+    };
+    let Some((group, one)) = shown.setting(app.theme, place) else { return asked };
+    let mut page = Page::default();
+    page.say(&one.name, theme.title(), width);
+    page.say(&group, theme.quiet(), width);
+    // Further in, the question says what it is about.
+    let is_first = at.back().is_none();
+    if is_first {
+        page.lines.push(Line::default());
+        page.say(one.about, Style::new(), width);
+    }
+    page.heading(&if is_first { searched("To choose from", narrow.value()) } else { asked.title }, theme);
+    let before = page.lines.len();
+    page.lines.extend(asked.lines);
+    if *at == At::Colors {
+        sample(&mut page, app, theme, width);
+    }
+    if is_first {
+        page.heading("Where it is stored", theme);
+        page.say(&one.stored, Style::new(), width);
+    }
+    let spots = asked.spots.into_iter().map(|(line, x, spot)| (line + before, x, spot)).collect();
+    Asked { title: "Setting".into(), lines: page.lines, place: asked.place + before, spots }
 }
 
 /// Every meaning that a color has, in the colors that are tried just now.

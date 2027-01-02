@@ -154,8 +154,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     } else if boxed {
         // Over a window the question stands below it, and how high it is shows only once it is drawn.
         let in_window = !whole && app.part().is_none() && has_window(app);
-        let below = Rect { y: middle.y + middle.height / 3, height: middle.height - middle.height / 3, ..middle };
-        let question = if in_window { popover(frame, app, theme, below, Stands::Bottom, floats) } else { 0 };
+        // The last line stays free, because it says there what is not stored yet.
+        let below = Rect { y: middle.y + middle.height / 3, height: (middle.height - middle.height / 3).saturating_sub(1), ..middle };
+        let question = if in_window { popover(frame, app, theme, below, Stands::Bottom, floats) + 1 } else { 0 };
         let (left, right) = behind(frame, app, theme, middle, boxed, (false, question));
         // What it is about stays as it is. A new issue is about nothing that stands there.
         let evidence = right.filter(|_| !whole && app.part().is_none());
@@ -164,7 +165,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
             dim(frame, &[foot, evidence.unwrap_or_default()]);
         }
         let place = evidence.and(left).map_or(middle, |left| Rect { width: left.width, ..middle });
-        let (place, stands) = if in_window { (below, Stands::Bottom) } else { (place, Stands::Middle) };
+        let (place, stands) = match evidence.filter(|_| app.chooses_setting().is_some()) {
+            Some(page) => (page, Stands::Page),
+            None if in_window => (below, Stands::Bottom),
+            None => (place, Stands::Middle),
+        };
         popover(frame, app, theme, place, stands, floats);
     } else if whole {
         popover(frame, app, theme, middle, Stands::Middle, floats);
@@ -179,8 +184,12 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         };
         let below = Rect { y: middle.bottom() - most, height: most, ..middle };
         let used = popover(frame, app, theme, below, Stands::Bottom, floats);
-        let above = Rect { height: all - used, ..middle };
-        behind(frame, app, theme, above, boxed, (false, 0));
+        let above = Rect { height: (all - used).saturating_sub(u16::from(floats)), ..middle };
+        let (_, evidence) = behind(frame, app, theme, above, boxed, (false, 0));
+        // Without a place beside each other it is the same: only what is asked and what it is about keep their light.
+        if app.previewed().is_none() {
+            dim(frame, &[foot, Rect { y: middle.bottom() - used, height: used, ..middle }, evidence.unwrap_or_default()]);
+        }
     }
     let (lines, spots) = footer(app, theme, area.width.into(), feet, !floats);
     let above = lines.len().saturating_sub(foot.height.into()) as u16;
@@ -239,6 +248,8 @@ enum Stands {
     Bottom,
     /// Under the line above, from this column on.
     Below(u16),
+    /// In all of it, in place of the page that has named the choices.
+    Page,
 }
 
 /// A dialog or the help in a box over the rest, with its keys in the lower edge and the one that closes it in the upper. Returns its height. In a
@@ -250,7 +261,8 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
     const LEAST: u16 = 54;
     let room = if floats && place.width >= LEAST + 8 { place.width - 4 } else { place.width };
     let sides = if floats { 4 } else { 0 };
-    let mut width = room.min(MOST);
+    let is_page = matches!(stands, Stands::Page);
+    let mut width = if is_page { place.width } else { room.min(MOST) };
     let at = app.place();
     let close = leaves(at).map(|(words, _)| words).unwrap_or_default();
     let inner = |width: u16| usize::from(width.saturating_sub(sides));
@@ -265,7 +277,10 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
             let widest = asked.lines.iter().map(|line| Span::raw(line.to_string().trim_end()).width()).max().unwrap_or_default();
             width = (widest as u16 + sides + 1).max(LEAST).min(width);
         }
-        let asked = asked(app, shown, dialog, theme, inner(width));
+        let mut asked = asked(app, shown, dialog, theme, inner(width));
+        if is_page {
+            asked = settings::choosing(app, shown, theme, asked, inner(width));
+        }
         spots = asked.spots;
         (asked.title, asked.lines, asked.place)
     };
@@ -286,16 +301,18 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
         vec![Span::styled(title, theme.heading())]
     };
     let edges = if floats { 2 } else { 1 };
-    let height = (lines.len() as u16).saturating_add(edges).min(place.height);
+    let height = if is_page { place.height } else { (lines.len() as u16).saturating_add(edges).min(place.height) };
     let (x, y) = match stands {
         Stands::Middle => ((place.width - width) / 2, (place.height - height) / 3),
         Stands::Bottom => ((place.width - width) / 2, place.height - height),
         Stands::Below(x) => (x.min(place.width - width), 0),
+        Stands::Page => (0, 0),
     };
     let area = Rect { x: place.x + x, y: place.y + y, width, height };
     app.spot(frame.area(), Spot::Behind);
     app.spot(area, Spot::Inside);
-    frame.render_widget(Clear, area);
+    // A page has its own frame beside it.
+    look::clear(frame, area, if is_page || !floats { area } else { place });
     let inside = pane(frame, theme, area, title, true, floats);
     let inside = padded(inside, floats);
     app.width = inside.width.into();
@@ -365,9 +382,9 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     let in_window = boxed && has_window(app);
     if matches!(app.view, View::Board | View::Figures) && (opened.is_none() || in_window) {
         if app.view == View::Board {
-            board(frame, app, shown, theme, area, boxed);
+            board(frame, app, shown, theme, area, (boxed, active));
         } else {
-            figures::figures(frame, app, shown, theme, area, boxed);
+            figures::figures(frame, app, shown, theme, area, (boxed, active));
         }
         if !in_window {
             return (None, None);
@@ -393,7 +410,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     };
     let (left, right) = if in_window {
         let place = look::over(area, question);
-        frame.render_widget(Clear, place);
+        look::clear(frame, place, area);
         (None, Some(place))
     } else if boxed {
         let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Min(1)]).areas(area);

@@ -30,12 +30,13 @@ struct Placed {
     lines: Lines,
 }
 
-pub(super) fn figures(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, place: Rect, boxed: bool) {
+pub(super) fn figures(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, place: Rect, (boxed, active): (bool, bool)) {
     /// An area needs so much for a title with its value.
     const COLUMN: usize = 56;
     let columns = if boxed { (usize::from(place.width) / COLUMN).clamp(1, 3) } else { 1 };
     let width = (usize::from(place.width) + 1) / columns - 1;
     let chosen = app.row();
+    let is_active = active && app.opened.is_empty();
     // A curve with its rows is seen at once in the lowest window too.
     let tall = (usize::from(place.height) / 6).clamp(4, 9);
     let mut ends = vec![0; columns];
@@ -47,7 +48,7 @@ pub(super) fn figures(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme,
     }
     let mut all: Vec<Placed> = Vec::new();
     for area in &areas {
-        let lines = framed(area, shown, app.period, (theme, width, boxed), (first, tall), chosen);
+        let lines = framed(area, shown, app.period, (theme, width, boxed), (first, tall), (chosen, is_active));
         first += area.entries.iter().filter(|entry| entry.item.is_some()).count();
         // The first of the shortest ones, so that the order is the one of reading.
         let column = (0..columns).min_by_key(|column| ends[*column]).unwrap_or_default();
@@ -87,7 +88,14 @@ pub(super) fn figures(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme,
 }
 
 /// Its lines with a frame around them, or below a rule where there is no room at the sides.
-fn framed(area: &Area, shown: &Shown, period: usize, (theme, width, boxed): (Theme, usize, bool), (first, tall): (usize, usize), chosen: usize) -> Lines {
+fn framed(
+    area: &Area,
+    shown: &Shown,
+    period: usize,
+    (theme, width, boxed): (Theme, usize, bool),
+    (first, tall): (usize, usize),
+    (chosen, is_active): (usize, bool),
+) -> Lines {
     let room = width.saturating_sub(if boxed { 4 } else { 1 });
     let mut lines: Lines = picture(area.picture, shown, period, theme, (room, tall)).into_iter().map(|line| (None, line)).collect();
     let mut row = first;
@@ -99,7 +107,7 @@ fn framed(area: &Area, shown: &Shown, period: usize, (theme, width, boxed): (The
         });
         row += usize::from(entry.item.is_some());
     }
-    let active = (first..row).contains(&chosen);
+    let active = is_active && (first..row).contains(&chosen);
     let edge = if active { theme.accent() } else { theme.quiet() };
     // Where the time matters it is said, because the line with the choice has no room in a low window.
     let more = match area.picture {
