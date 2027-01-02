@@ -391,8 +391,8 @@ pub struct Facts {
 
 /// Adds to a run what only the program knows that has started its agent.
 /// Without a session nobody could say which claims it belongs to.
-pub fn spent(tokens: [u64; 3]) -> Result<String, Exit> {
-    let session = project::session().ok_or_else(|| Exit::usage("trk spent needs the ID of the session in TRK_SESSION"))?;
+pub fn spent(session: Option<String>, tokens: [u64; 3]) -> Result<String, Exit> {
+    let session = session.ok_or_else(|| Exit::usage("trk spent needs the ID of the session in TRK_SESSION"))?;
     let mut s = Session::open()?;
     let live: Vec<_> = s.holds(Some(&session))?.into_iter().map(|held| held.run).collect();
     s.pending.spend(&session, &live, tokens)?;

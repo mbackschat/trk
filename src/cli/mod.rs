@@ -2,6 +2,7 @@
 
 mod bulk;
 mod changelog;
+mod codex;
 mod commits;
 mod decisions;
 mod doctor;
@@ -259,6 +260,9 @@ enum Do {
         #[arg(long)]
         output: u64,
     },
+    /// For the add-on for Codex CLI, see integrations/codex
+    #[command(hide = true, subcommand)]
+    Codex(codex::Codex),
     /// Show or decide where finished work goes: review, or merging to skip it
     FinishState {
         /// review or merging. Without it, shows which one it is
@@ -559,7 +563,8 @@ fn run(command: Do) -> Result<String, Exit> {
         Do::Compact => setup::compact(),
         Do::Doctor(doctor) => doctor::doctor(&doctor),
         Do::Record(facts) => issues::record(&facts),
-        Do::Spent { input, cached, output } => issues::spent([input, cached, output]),
+        Do::Spent { input, cached, output } => issues::spent(crate::project::session(), [input, cached, output]),
+        Do::Codex(call) => call.run(),
         Do::FinishState { state } => issues::finish_state(state.as_deref()),
         Do::Settings(settings) => issues::planning::settings(settings),
         Do::Serve { data, listen, add_member } => match add_member {

@@ -1,0 +1,6 @@
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "trk codex tokens 2>/dev/null || true", "timeout": 5 }] }],
+    "PostModelRequest": [{ "hooks": [{ "type": "command", "command": "trk codex tokens 2>/dev/null || true", "timeout": 5 }] }]
+  }
+}

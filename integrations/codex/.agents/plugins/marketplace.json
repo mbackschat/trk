@@ -1,0 +1,12 @@
+{
+  "name": "trk",
+  "interface": { "displayName": "trk" },
+  "plugins": [
+    {
+      "name": "trk-tokens",
+      "source": { "source": "local", "path": "./trk-tokens" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

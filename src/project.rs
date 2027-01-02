@@ -496,7 +496,9 @@ pub fn agent() -> Option<String> {
 
 /// Tells agent sessions apart that work in the same clone. A person at a terminal has none.
 pub fn session() -> Option<String> {
-    ["TRK_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"].iter().find_map(|name| env::var(name).ok().filter(|v| !v.is_empty()))
+    // In a subagent of Codex the thread is its own and the session that of its parent, for which it works.
+    const NAMES: [&str; 5] = ["TRK_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"];
+    NAMES.iter().find_map(|name| env::var(name).ok().filter(|v| !v.is_empty()))
 }
 
 /// The editor a person has chosen: `$VISUAL`, `$EDITOR` or what git uses.

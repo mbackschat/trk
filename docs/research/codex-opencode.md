@@ -1,6 +1,6 @@
 # Current issues and token counts in Codex CLI and OpenCode
 
-Checked on 2027-01-02 for Codex CLI 0.180.0, which is installed here, and OpenCode 2.7.0, which is not. Researched by a MEDIUM agent for TRK-345 and TRK-346. No session with a model was started, so how it behaves in use is open. It binds nothing: what is built is decided in the two issues.
+Checked on 2027-01-02 for Codex CLI 0.180.0, which is installed here, and OpenCode 2.7.0, which is not. Researched by a MEDIUM agent for TRK-345 and TRK-346. No session with a model was started, so how it behaves in use is open. For Codex CLI a session with a server in place of the model was added on the same day (**T**), and [the count of tokens](../../integrations/codex/README.md) was built from that. It binds nothing: what is built is decided in the two issues.
 
 Basis letters: **D** official documentation (read), **S** official source (read), **T** tried here without a model.
 
@@ -25,7 +25,7 @@ The question: what does [our mod for Claude Code](../../integrations/claude-code
 | How is it installed? | `codex plugin marketplace add` and `codex plugin add` ([plugins](https://developers.openai.com/plugins/build/plugins)). Codex asks for trust in the hooks, and again after each change of them. | D, commands T |
 | What is not possible? | Adding to the built-in line ([69560](https://github.com/openai/codex/issues/69560)) and a sidebar ([62235](https://github.com/openai/codex/issues/62235)). Nothing was found above the prompt. A slow answer leaves "timed out" in the line ([70697](https://github.com/openai/codex/issues/70697)). | Open requests |
 
-Any MCP server makes Codex offer [three more tools](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tools/spec_plan.rs) to the model (S), which cost tokens in each request. So the line with the issues has to be a part of its own that somebody can leave out, and its cost is measured before we recommend it.
+Any MCP server makes Codex offer [three more tools](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tools/spec_plan.rs) to the model (S), which cost tokens in each request. Measured with the sample status line of OpenAI and a server in place of the model: 3,021 bytes more in each request (43,355 instead of 40,334), which is about 750 tokens, usually from the cache. Whoever has another MCP server already pays for most of it. So the line with the issues has to be a part of its own that somebody can leave out (T).
 
 ## OpenCode
 
@@ -40,4 +40,5 @@ Any MCP server makes Codex offer [three more tools](https://github.com/openai/co
 ## Limits of both
 
 - The request in which the agent hands an issue over has ended only after `trk finish`, so its tokens are missing from that issue. In OpenCode this was read in [the source](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/core/src/session/runner/step.ts), in Codex it appears to be so.
-- Open: whether `trk` is found in the search path of the two programs, how much a hook delays, and whether Codex counts requests of its own reviews.
+- In Codex a hook has the search path of the terminal in which Codex was started, and each request waits about 45 ms for `trk` (T).
+- Open: the search path of OpenCode, and whether Codex counts requests of its own reviews.

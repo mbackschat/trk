@@ -5,6 +5,7 @@ mod brief;
 mod bulk;
 mod bulk_recovery;
 mod cli;
+mod codex;
 mod collected;
 mod comment_delivery;
 mod commits;

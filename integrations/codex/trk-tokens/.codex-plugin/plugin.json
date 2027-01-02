@@ -1,0 +1,6 @@
+{
+  "name": "trk-tokens",
+  "version": "0.1.0",
+  "description": "Counts what each trk issue costs in tokens",
+  "hooks": "./hooks/hooks.json"
+}

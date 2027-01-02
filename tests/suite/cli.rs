@@ -128,6 +128,7 @@ impl Desk {
             "TRK_SESSION",
             "CLAUDE_CODE_SESSION_ID",
             "CLAUDECODE",
+            "CODEX_SESSION_ID",
             "CODEX_THREAD_ID",
             "CODEX_SANDBOX",
             "CODEX_SANDBOX_NETWORK_DISABLED",
@@ -135,6 +136,7 @@ impl Desk {
             "GEMINI_CLI",
             "CURSOR_AGENT",
             "OPENCODE",
+            "OPENCODE_SESSION_ID",
             "COPILOT_CLI",
         ] {
             command.env_remove(name);
