@@ -25,7 +25,7 @@ The question: what does [our mod for Claude Code](../../integrations/claude-code
 | How is it installed? | `codex plugin marketplace add` and `codex plugin add` ([plugins](https://developers.openai.com/plugins/build/plugins)). Codex asks for trust in the hooks, and again after each change of them. | D, commands T |
 | What is not possible? | Adding to the built-in line ([69560](https://github.com/openai/codex/issues/69560)) and a sidebar ([62235](https://github.com/openai/codex/issues/62235)). Nothing was found above the prompt. A slow answer leaves "timed out" in the line ([70697](https://github.com/openai/codex/issues/70697)). | Open requests |
 
-Any MCP server makes Codex offer [three more tools](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tools/spec_plan.rs) to the model (S), which cost tokens in each request. Measured with the sample status line of OpenAI and a server in place of the model: 3,021 bytes more in each request (43,355 instead of 40,334), which is about 750 tokens, usually from the cache. Whoever has another MCP server already pays for most of it. So the line with the issues has to be a part of its own that somebody can leave out (T).
+Any MCP server makes Codex offer [three more tools](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/tools/spec_plan.rs) to the model (S), which cost tokens in each request. Measured with the sample status line of OpenAI and a server in place of the model: 3,021 bytes more in each request (43,355 instead of 40,334), which is about 750 tokens, usually from the cache. Whoever has another MCP server already pays for most of it. So the owner has decided against the line on 2027-01-02: for Codex there is only the count (T).
 
 ## OpenCode
 

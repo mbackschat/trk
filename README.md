@@ -87,7 +87,7 @@ The add-on counts the tokens as well, including those of subagents, and every ha
 | Agent | Current issues | Tokens of each issue | Set up |
 | --- | --- | --- | --- |
 | Claude Code | Above the prompt | Yes | [Two commands](integrations/claude-code/README.md#install) |
-| Codex CLI | Planned, below the prompt | Yes | [Two commands](integrations/codex/README.md#install) |
+| Codex CLI | No, a line there would cost the model tokens | Yes | [Two commands](integrations/codex/README.md#install) |
 | OpenCode | Planned, above the prompt | Planned | |
 
 ---

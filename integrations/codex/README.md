@@ -21,7 +21,7 @@ Codex also has to be allowed to run `trk` itself: [the rule for its sandbox](../
 
 ## What it does not show
 
-The strip of [Claude Code](../claude-code/README.md) with the current issues is not there. Codex lets nothing be shown above its prompt, and a line below it would cost the model tokens in each request ([measured](../../docs/research/codex-opencode.md#codex-cli)). Until then `trk ls --session` lists the issues of the session, and `trk tui` shows them in a second terminal.
+The strip of [Claude Code](../claude-code/README.md) with the current issues is not there. Codex lets nothing be shown above its prompt, and a line below it would cost the model about 750 tokens in each request ([measured](../../docs/research/codex-opencode.md#codex-cli)), so we have left it out. `trk tui` shows the current issues in a second terminal.
 
 ## Checks
 
