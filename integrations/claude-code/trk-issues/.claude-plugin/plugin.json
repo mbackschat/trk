@@ -1,6 +1,6 @@
 {
   "name": "trk-issues",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows above the prompt which trk issues this session works on",
   "types": "./types/index.d.ts",
   "userConfig": {

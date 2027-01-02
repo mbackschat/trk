@@ -49,7 +49,7 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 - **Handover with proof.** Points that are checked off one by one, [common points](docs/specs/issues.md#common-points) for every issue, and a review before anything counts as done.
 - **One issue, several repositories.** An agent claims an issue once and works on it in each repository that it touches, with one handover at the end. Dependencies, lists and commits [go across them](docs/multiple-trackers.md#one-product-in-several-repositories).
 - **Questions that find a person.** `trk ask` keeps the agent working or stops it, and `trk mine` shows what waits for you. What you decide in the conversation is recorded too, and you confirm it with one key. An answer can become a [proposed decision](docs/specs/decisions.md) in your repository.
-- **What an issue has cost.** An [add-on for your agent](#in-your-agent-the-current-issues-and-what-each-one-cost) counts the tokens of each issue and shows the current ones at the prompt. The count is there for Claude Code and Codex CLI, the strip for Claude Code. OpenCode is planned.
+- **What an issue has cost.** An [add-on for your agent](#in-your-agent-the-current-issues-and-what-each-one-cost) counts the tokens of each issue and shows the current ones at the prompt. The count is there for Claude Code, Codex CLI and OpenCode, the strip for Claude Code and OpenCode.
 - **Dependency order.** `trk ls --steps` shows what comes first, `trk ls --together` what fits into one session, and `trk impact 17` what a finished issue unlocks.
 - **Changes in bulk.** [Whole plans](docs/specs/creation.md), [different edits](docs/specs/edits.md) and handovers go in one call: all or nothing, and safe to repeat after a lost reply.
 - **Drafts, exports and imports.** [Private drafts](docs/specs/drafts.md), an [export](docs/specs/export.md) for people outside, and [imports](docs/specs/imports.md) from GitHub, Linear, Backlog.md and tables.
@@ -74,11 +74,11 @@ This works the same way in any agent: [set it up once](#let-your-agent-set-it-up
 While you type, a strip at the prompt shows what the session works on and what waits for you:
 
 ```text
-trk · PAY-8 waits for you · 2 of 5 done · 1 in progress · M2 3/8 Tax office
+trk · PAY-8 waits for you · this session: 1 in progress, 1 open, 1 in review, 1 done · M2 3/8 Tax office
   ! PAY-8 Rounding of half cents
   ◼ PAY-12 Export for the tax office
   ◻ PAY-14 Refund in instalments › waits for PAY-12
-  ✔ PAY-3 Receipt lacks the currency
+  ◆ PAY-3 Receipt lacks the currency
   ✔ PAY-5 Reminder by letter
 ```
 
@@ -88,7 +88,7 @@ The add-on counts the tokens as well, including those of subagents, and every ha
 | --- | --- | --- | --- |
 | Claude Code | Above the prompt | Yes | [Two commands](integrations/claude-code/README.md#install) |
 | Codex CLI | No, a line there would cost the model tokens | Yes | [Two commands](integrations/codex/README.md#install) |
-| OpenCode | Planned, above the prompt | Planned | |
+| OpenCode | Above the prompt | Yes | [One command](integrations/opencode/README.md#install) |
 
 ---
 
@@ -250,7 +250,8 @@ After that you only ask for work, in your own words. One thing is different for 
 | --- | --- |
 | Codex CLI | Its sandbox blocks `trk`. [Allow it](docs/cookbook.md#codex) before you start, otherwise Codex asks for each command |
 | Claude Code | Nothing. If you have switched its sandbox on, add `"trk *"` to `sandbox.excludedCommands` in `~/.claude/settings.json` |
-| Gemini CLI, Cursor, OpenCode, Copilot CLI | Nothing that we know of. `trk` recognizes them, but we have not tried them |
+| OpenCode | Nothing that we know of. Tried without a model only |
+| Gemini CLI, Cursor, Copilot CLI | Nothing that we know of. `trk` recognizes them, but we have not tried them |
 | Any other | Set `TRK_AGENT` to its name in its environment. Otherwise `trk` takes it for you, and it could accept its own work |
 
 ---
@@ -310,7 +311,7 @@ A tracker works without any settings. What you decide holds for the whole team a
 | [Work as a team](docs/guides/team.md) | The first day of a member, several teams in one repository, also `trk guide team` |
 | [Decide and plan on one screen](docs/guides/screen.md) | Practice `trk tui` in ten minutes, then use it every day. Also `trk guide screen` |
 | [trk in scripts](docs/scripts.md) | JSON, `jq` and other tools, also `trk guide scripts` |
-| [In Claude Code](integrations/claude-code/README.md) | See above the prompt what a session works on |
+| In [Claude Code](integrations/claude-code/README.md) and [OpenCode](integrations/opencode/README.md) | See above the prompt what a session works on |
 | [Cookbook](docs/cookbook.md) | Moving from Backlog.md and Linear, Docker |
 | [Specifications](docs/specs/README.md) | How everything must behave, each rule with its check |
 | [Architecture](docs/architecture.md) | How it is built, and why |

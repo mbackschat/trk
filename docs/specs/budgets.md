@@ -34,7 +34,7 @@ The [program that started the agent](issues.md#claims-by-a-program) adds what on
 
 ### Tokens of a session
 
-`trk spent --input N --cached N --output N` is for a program that sees the requests of a session, such as the [mod for Claude Code](../../integrations/claude-code/README.md#what-an-issue-has-cost). It says what the session in `TRK_SESSION` has used since the last report. `trk codex tokens` takes the same from the event of a [hook of Codex CLI](../../integrations/codex/README.md), which comes after each request. `trk` keeps the sum on this computer, divided equally among the claims the session holds at that moment, and writes it into the run when it ends. A run whose session was not yet counted at the claim stays unknown, because its sum would be too small. Numbers from `trk record` take precedence.
+`trk spent --input N --cached N --output N` is for a program that sees the requests of a session, such as the [mod for Claude Code](../../integrations/claude-code/README.md#what-an-issue-has-cost). It says what the session in `TRK_SESSION` has used since the last report. `trk codex tokens` takes the same from the event of a [hook of Codex CLI](../../integrations/codex/README.md), which comes after each request. The [add-on for OpenCode](../../integrations/opencode/README.md) reports with `trk spent` too. `trk` keeps the sum on this computer, divided equally among the claims the session holds at that moment, and writes it into the run when it ends. A run whose session was not yet counted at the claim stays unknown, because its sum would be too small. Numbers from `trk record` take precedence.
 
 ### Changed files
 

@@ -43,6 +43,7 @@ mod show;
 mod sprints;
 mod states;
 mod stats;
+mod strip;
 mod templates;
 mod tip;
 mod triage;
@@ -263,6 +264,13 @@ enum Do {
     /// For the add-on for Codex CLI, see integrations/codex
     #[command(hide = true, subcommand)]
     Codex(codex::Codex),
+    /// For the add-ons for agents: what the session works on, as they draw it at the prompt
+    #[command(hide = true)]
+    Strip {
+        /// Also the open issues of this view
+        #[arg(long)]
+        view: Option<String>,
+    },
     /// Show or decide where finished work goes: review, or merging to skip it
     FinishState {
         /// review or merging. Without it, shows which one it is
@@ -565,6 +573,7 @@ fn run(command: Do) -> Result<String, Exit> {
         Do::Record(facts) => issues::record(&facts),
         Do::Spent { input, cached, output } => issues::spent(crate::project::session(), [input, cached, output]),
         Do::Codex(call) => call.run(),
+        Do::Strip { view } => strip::strip(view.as_deref()),
         Do::FinishState { state } => issues::finish_state(state.as_deref()),
         Do::Settings(settings) => issues::planning::settings(settings),
         Do::Serve { data, listen, add_member } => match add_member {

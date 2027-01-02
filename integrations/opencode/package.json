@@ -1,0 +1,8 @@
+{
+  "name": "trk-opencode",
+  "version": "0.1.0",
+  "description": "Shows above the prompt which trk issues the session works on, and counts the tokens of each",
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./server.ts", "./tui": "./tui.tsx" }
+}

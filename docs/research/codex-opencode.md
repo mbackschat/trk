@@ -1,6 +1,6 @@
 # Current issues and token counts in Codex CLI and OpenCode
 
-Checked on 2027-01-02 for Codex CLI 0.180.0, which is installed here, and OpenCode 2.7.0, which is not. Researched by a MEDIUM agent for TRK-345 and TRK-346. No session with a model was started, so how it behaves in use is open. For Codex CLI a session with a server in place of the model was added on the same day (**T**), and [the count of tokens](../../integrations/codex/README.md) was built from that. It binds nothing: what is built is decided in the two issues.
+Checked on 2027-01-02 for Codex CLI 0.180.0, and the source of OpenCode 2.7.0. Researched by a MEDIUM agent for TRK-345 and TRK-346. No session with a model was started, so how it behaves in use is open. Sessions with a server in place of the model were added on the same day (**T**), for OpenCode with 2.5.1 as Homebrew has it. From them [the count of tokens in Codex CLI](../../integrations/codex/README.md) and [the add-on for OpenCode](../../integrations/opencode/README.md) were built. It binds nothing: what is built is decided in the two issues.
 
 Basis letters: **D** official documentation (read), **S** official source (read), **T** tried here without a model.
 
@@ -39,6 +39,8 @@ Any MCP server makes Codex offer [three more tools](https://github.com/openai/co
 
 ## Limits of both
 
-- The request in which the agent hands an issue over has ended only after `trk finish`, so its tokens are missing from that issue. In OpenCode this was read in [the source](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/core/src/session/runner/step.ts), in Codex it appears to be so.
+- The request in which the agent hands an issue over has ended only after `trk finish`, so its tokens are missing from that issue. Both were seen so (T).
 - In Codex a hook has the search path of the terminal in which Codex was started, and each request waits about 45 ms for `trk` (T).
-- Open: the search path of OpenCode, and whether Codex counts requests of its own reviews.
+- OpenCode says what a request has used after the commands of that request and before the next one begins. A subagent runs in the background, in a session below the one that has started it (T).
+- OpenCode has the search path of the terminal in which it was started (T). By default it leaves a service running in the background, which keeps the path of its first start.
+- Open: whether Codex counts requests of its own reviews.

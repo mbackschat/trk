@@ -769,29 +769,3 @@ fn make_old(desk: &Desk) {
     });
     rusqlite::Connection::open(copy.unwrap()).unwrap().execute("UPDATE state SET synced = synced - 7200000", []).unwrap();
 }
-
-/// The strip for Claude Code is written in another language and tested there, so this holds its call and our options together.
-#[test]
-fn ct_05_the_call_of_the_strip_is_understood() {
-    let strip = include_str!("../../integrations/claude-code/trk-issues/hooks/register.tsx");
-    let call = strip.split_once("const argv = ['trk', ").unwrap().1.split_once(']').unwrap().0;
-    let words: Vec<_> = call.split(", ").filter(|word| *word != "...words").map(|word| word.trim_matches('\'')).collect();
-    let (_world, desk) = World::new("sqlite");
-    desk.ok(&["milestone", "Tax"]);
-    desk.ok(&["new", "Shown", "--state", "todo", "--milestone", "M1"]);
-    let of = |args: &[&str]| {
-        let output = desk.command(args).env_remove("TRK_SESSION").env("CLAUDE_CODE_SESSION_ID", "s1").output().unwrap();
-        assert!(output.status.success(), "{args:?} {output:?}");
-        String::from_utf8(output.stdout).unwrap()
-    };
-    of(&["next"]);
-    let rows: Value = serde_json::from_str(&of(&[&words[..], &["--session"]].concat())).unwrap();
-    assert_eq!(
-        rows,
-        json!([{"name": "PAY-1", "number": 1, "title": "Shown", "stage": "working", "blocked_by": [], "milestone_progress": {"name": "M1", "title": "Tax", "done": 0, "issues": 1}}])
-    );
-    desk.ok(&["set", "1", "--milestone", "none"]);
-    assert_eq!(desk.ok(&["ls", "--json", "milestone_progress"]), "[{\"milestone_progress\":null}]\n");
-    let types = include_str!("../../integrations/claude-code/trk-issues/types/index.d.ts");
-    assert!(["open", "working", "asked", "finished"].iter().all(|stage| types.contains(&format!("'{stage}'"))));
-}

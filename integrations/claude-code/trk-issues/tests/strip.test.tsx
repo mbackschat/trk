@@ -6,14 +6,9 @@ const BAND = {
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 100, scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
-const row = (number: number, stage: string, title: string, blocked_by: number[] = [], milestone_progress: unknown = null) => ({
-  name: `PAY-${number}`,
-  number,
-  title,
-  stage,
-  blocked_by,
-  milestone_progress,
-})
+/** An answer of `trk strip`. What belongs into it is checked in tests/suite/strip.rs. */
+const EXPORT = { heading: 'trk · 0 of 1 done · 1 in progress', lines: [{ stage: 'working', text: '◼ PAY-12 Export' }], more: null, working: ['PAY-12'] }
+const NOTHING = { heading: null, lines: [], more: null, working: [] }
 
 const entered: any[] = []
 
@@ -51,7 +46,7 @@ test('CT-10: what the session has used is told to trk before its command runs, a
   let isBusy = true
   on('session.id', () => ({ value: 's1' }))
   on('process.run', (_: unknown, e: any) => {
-    if (e.argv[1] !== 'spent') return { value: { exitCode: 0, stderr: '', stdout: '[]' } }
+    if (e.argv[1] !== 'spent') return { value: { exitCode: 0, stderr: '', stdout: JSON.stringify(NOTHING) } }
     order.push(e.argv.slice(2).join(' '))
     const exitCode = isBusy ? 2 : 0
     isBusy = false
@@ -80,50 +75,47 @@ test('CT-10: nothing is counted if a person has switched it off', { options: { t
   await step($, 0)
   await $.tool.call({ tool: 'Bash', command: 'trk next' })
   await settled()
-  expect(calls).toEqual(['ls'])
+  expect(calls).toEqual(['strip'])
 })
 
 const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
 
-test('CT-01: the strip orders the issues, says what waits, and shortens the list', async ($, on) => {
+test('CT-01: the strip is drawn as trk has put it together, and goes away and comes back with it', async ($, on) => {
   const calls: string[][] = []
-  engine(on, argv => {
-    calls.push(argv)
-    return [row(3, 'finished', 'Currency'), row(12, 'working', 'Export'), row(14, 'open', 'Refund', [12, 3]), row(8, 'asked', 'Rounding'), row(20, 'open', 'Letter'), row(21, 'open', 'Mail')]
-  })
+  let strip: unknown = {
+    heading: 'trk · PAY-8 waits for you',
+    lines: [{ stage: 'asked', text: '! PAY-8 Rounding' }, { stage: 'finished', text: '✔ PAY-3 Currency' }],
+    more: '… +1 done',
+    working: [],
+  }
+  engine(on, argv => (calls.push(argv), strip))
   await $.session.start(START)
   await settled()
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
-    for (const text of [/^trk · PAY-8 waits for you · 1 of 6 done · 1 in progress$/, /^! PAY-8 Rounding$/, /^◼ PAY-12 Export$/, /^◻ PAY-14 Refund › waits for PAY-12$/, /^… \+1 done$/]) {
+    for (const text of [/^trk · PAY-8 waits for you$/, /^! PAY-8 Rounding$/, /^✔ PAY-3 Currency$/, /^… \+1 done$/]) {
       expect((await ui.find({ type: 'Text', text }))?.text).toBeDefined()
     }
-    expect(await ui.find({ type: 'Text', text: /PAY-3 / })).toBeUndefined()
     await ui.unmount()
   }
-  // CT-02: every look is offline.
-  expect(calls.every(argv => argv.includes('--offline') && argv.includes('--session'))).toBe(true)
-})
-
-test('CT-01: the strip goes away once everything is finished and comes back with the next issue', async ($, on) => {
-  let issues = [row(3, 'finished', 'Currency'), row(12, 'finished', 'Export')]
-  engine(on, () => issues)
-  await $.session.start(START)
-  await settled()
-  const before = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await before.find({ type: 'Text', text: /trk|PAY/ })).toBeUndefined()
-  await before.unmount()
-  issues = [...issues, row(14, 'working', 'Refund')]
-  await $.tool.call({ tool: 'Bash', command: 'trk next' })
-  await settled()
-  const after = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await after.find({ type: 'Text', text: /^trk · 2 of 3 done · 1 in progress$/ }))?.text).toBeDefined()
-  await after.unmount()
+  expect(calls).toEqual([['trk', 'strip', '--view', '']])
+  const heading = async () => {
+    await $.tool.call({ tool: 'Bash', command: 'trk next' })
+    await settled()
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    const found = await ui.find({ type: 'Text', text: /trk|PAY/ })
+    await ui.unmount()
+    return found?.text
+  }
+  strip = NOTHING
+  expect(await heading()).toBeUndefined()
+  strip = EXPORT
+  expect(await heading()).toBe(EXPORT.heading)
 })
 
 test('CT-03: the reply of the agent’s command is passed on as it is, and only trk leads to a new look', async ($, on) => {
   let looks = 0
-  engine(on, () => (looks++, []))
+  engine(on, () => (looks++, NOTHING))
   await $.session.start(START)
   await settled()
   const other = await $.tool.call({ tool: 'Bash', command: 'ls' })
@@ -150,7 +142,7 @@ test('CT-04: without a usable answer there is no strip and the command ends as u
 })
 
 test('CT-04: with an older trk that refuses the options there is no strip either', async ($, on) => {
-  engine(on, () => [row(1, 'working', 'Never shown')], 2)
+  engine(on, () => EXPORT, 2)
   await $.session.start(START)
   await settled()
   const ran = await $.tool.call({ tool: 'Bash', command: 'trk next' })
@@ -165,7 +157,7 @@ test('CT-06: after a look that was too slow, the end of the turn brings the stri
   let isSlow = false
   engine(on, () => {
     if (isSlow) throw new Error('two seconds are over')
-    return [row(12, 'working', 'Export')]
+    return EXPORT
   })
   await $.session.start(START)
   await settled()
@@ -180,58 +172,12 @@ test('CT-06: after a look that was too slow, the end of the turn brings the stri
   await ui.unmount()
 })
 
-test('CT-06: a view that cannot be read does not hide the issues of the session', { options: { view: 'mistyped' } }, async ($, on) => {
-  engine(on, argv => {
-    if (argv.includes('--view')) throw new Error('no such view')
-    return [row(12, 'working', 'Export')]
-  })
+test('CT-06: the view a person has named is asked for', { options: { view: ' release ' } }, async ($, on) => {
+  const calls: string[][] = []
+  engine(on, argv => (calls.push(argv), EXPORT))
   await $.session.start(START)
   await settled()
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^◼ PAY-12 Export$/ }))?.text).toBeDefined()
-  await ui.unmount()
-})
-
-test('CT-01: what does not fit is counted by its stage', async ($, on) => {
-  const many = (from: number, count: number, stage: string) => Array.from({ length: count }, (_, i) => row(from + i, stage, 'Work'))
-  engine(on, () => [...many(1, 3, 'finished'), ...many(10, 6, 'working'), ...many(20, 4, 'open')])
-  await $.session.start(START)
-  await settled()
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^… \+8 issues \(1 in progress, 4 open, 3 done\)$/ }))?.text).toBeDefined()
-  await ui.unmount()
-})
-
-test('CT-09: the heading begins with what waits for the person and fits 80 columns', async ($, on) => {
-  const milestone = { name: 'M2', title: 'Tax', done: 3, issues: 8 }
-  engine(on, () => [...[8, 9, 253].map(number => row(number, 'asked', 'Upload')), row(12, 'working', 'Export', [], milestone), row(3, 'finished', 'Currency')])
-  await $.session.start(START)
-  await settled()
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  const heading = (await ui.find({ type: 'Text', text: /^trk · / }))?.text
-  await ui.unmount()
-  expect(heading).toBe('trk · PAY-8 and 2 more wait for you · 1 of 5 done · 1 in progress · M2 3/8 Tax')
-  expect(heading!.length).toBeLessThan(81)
-})
-
-test('CT-07: the heading ends with the milestone of the unfinished issues and its progress', async ($, on) => {
-  const tax = { name: 'M2', title: 'Tax office', done: 3, issues: 8 }
-  const old = { name: 'M1', title: 'Receipts', done: 5, issues: 5 }
-  let issues = [row(1, 'finished', 'Currency', [], old), row(2, 'working', 'Export', [], tax), row(3, 'open', 'Print', [], tax)]
-  engine(on, () => issues)
-  const heading = async () => {
-    await $.tool.call({ tool: 'Bash', command: 'trk ls' })
-    await settled()
-    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-    const text = (await ui.find({ type: 'Text', text: /^trk · / }))?.text
-    await ui.unmount()
-    return text
-  }
-  await $.session.start(START)
-  expect(await heading()).toBe('trk · 1 of 3 done · 1 in progress · M2 3/8 Tax office')
-  // With several there is no room for titles.
-  issues = [...issues, row(4, 'open', 'Letter', [], { ...tax, name: 'M3', done: 0 }), row(5, 'open', 'Loose')]
-  expect(await heading()).toBe('trk · 1 of 5 done · 1 in progress · M2 3/8, M3 0/8')
+  expect(calls).toEqual([['trk', 'strip', '--view', 'release']])
 })
 
 /** What the model reads beside a prompt of this kind. */
@@ -243,14 +189,13 @@ const beside = async ($: any, prompt: object) => {
 const REQUEST = 'The heading should name the milestone too'
 
 test('CT-08: a request of a person comes with one line about recording it and the issue in progress', { options: { remind: true } }, async ($, on) => {
-  engine(on, () => [row(3, 'finished', 'Currency'), row(12, 'working', 'Export')])
+  engine(on, () => EXPORT)
   await $.session.start(START)
   await settled()
   const context = await beside($, { text: REQUEST, origin: { kind: 'composer' } })
   expect(context).toHaveLength(1)
   expect(context[0]).toContain('trk new')
   expect(context[0]).toContain('PAY-12')
-  expect(context[0]).not.toContain('PAY-3')
   // About 30 tokens for each message.
   expect(context[0].length).toBeLessThan(190)
 })
@@ -261,7 +206,7 @@ for (const [what, prompt] of [
   ['a notification', { text: 'The background task has completed now', origin: { kind: 'task-notification' } }],
 ] as const) {
   test(`CT-08: ${what} gets no line`, { options: { remind: true } }, async ($, on) => {
-    engine(on, () => [row(12, 'working', 'Export')])
+    engine(on, () => EXPORT)
     await $.session.start(START)
     await settled()
     expect(await beside($, prompt)).toBeUndefined()
@@ -269,14 +214,14 @@ for (const [what, prompt] of [
 }
 
 test('CT-08: outside a project with trk nothing is added', { options: { remind: true } }, async ($, on) => {
-  engine(on, () => [], 2)
+  engine(on, () => NOTHING, 2)
   await $.session.start(START)
   await settled()
   expect(await beside($, { text: REQUEST, origin: { kind: 'composer' } })).toBeUndefined()
 })
 
 test('CT-08: nobody gets the line without asking for it', async ($, on) => {
-  engine(on, () => [row(12, 'working', 'Export')])
+  engine(on, () => EXPORT)
   await $.session.start(START)
   await settled()
   expect(await beside($, { text: REQUEST, origin: { kind: 'composer' } })).toBeUndefined()

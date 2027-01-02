@@ -61,6 +61,7 @@ mod set_many;
 mod sprints;
 mod sqlite;
 mod states;
+mod strip;
 mod templates;
 mod triage;
 mod undo;

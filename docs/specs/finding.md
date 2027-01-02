@@ -84,6 +84,8 @@ my-reviews = ["--state", "review", "--assignee", "me"]
 
 `trk ls --offline` answers from the copy in this clone and contacts nobody. The first line says how old the copy is, and with `--json` the field `copy_age` does. Because it is meant for displays, it does not count as reading: an agent that wants to change a description or confirm points still has to read them. The field `stage` says [how far an issue is](cli.md#choosing-an-issue-to-reopen), whatever the project calls its states.
 
+`trk strip` prints what the add-ons for [Claude Code](../../integrations/claude-code/README.md) and [OpenCode](../../integrations/opencode/README.md) draw above the prompt, as JSON: the heading, at most five lines with their stage, what has no line, and the names of the issues in progress. It is about the issues of this session, and with `--view NAME` also about the open ones of a [view](#views). It reads only the copy, and its words are put together here, so that an add-on only draws them and all agents show the same. It is not in the help, because nobody types it.
+
 ## Checks
 
 | ID | Check |
@@ -99,5 +101,5 @@ my-reviews = ["--state", "review", "--assignee", "me"]
 | CL-60 | A claim says what waits for the issue, a list what an issue waits for, and a claim that finds nothing names up to three issues for each reason, so that nobody has to list them again. |
 | CT-01 | After a claim, a handover, a question, a release and an acceptance, `--session` lists the right issues with the right stage. Two sessions in one clone see each their own. |
 | CT-02 | `--offline` asks nobody, however old the copy is, and tells its age. |
-| CT-05 | The call that the [strip for Claude Code](../../integrations/claude-code/README.md) makes is understood, with all of its fields. |
+| CT-05 | The calls of `trk strip` in the add-ons for Claude Code and OpenCode are understood, and they know all of its fields. |
 | CL-51 | Similar issues are found in other word forms, in Backlog and closed, with the shared words as the reason. Common words alone give none. A new issue names a striking match once, and neither changes anything. |
