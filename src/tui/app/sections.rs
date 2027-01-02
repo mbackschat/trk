@@ -277,6 +277,9 @@ impl App {
 
     /// The same with a key: the parts of the chosen row if it has any, and otherwise its section.
     pub(super) fn fold_here(&mut self) -> Vec<Effect> {
+        if self.is_side_by_side() {
+            return Vec::new();
+        }
         if let Some(number) = self.parent_here() {
             return self.fold_family(number);
         }
@@ -289,8 +292,20 @@ impl App {
         }
     }
 
+    /// A column would stay as wide as before and only hide what is in it.
+    fn is_side_by_side(&mut self) -> bool {
+        let is_board = self.view == View::Board;
+        if is_board {
+            self.message = Some(Said::no(format!("columns cannot be folded. {} lists the same issues in sections", sign(Act::View(View::Work)))));
+        }
+        is_board
+    }
+
     /// Folds all sections if one is open, for a look at how far each of them is, and otherwise opens all.
     pub(super) fn fold_all(&mut self) -> Vec<Effect> {
+        if self.is_side_by_side() {
+            return Vec::new();
+        }
         let here = self.section_here().and_then(|(_, by)| by);
         let all: Vec<By> = self.bands().into_iter().filter(|(_, rows)| !rows.is_empty()).filter_map(|(by, _)| by).collect();
         let Some(first) = all.first().cloned() else { return self.fold_here() };

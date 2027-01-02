@@ -100,14 +100,14 @@
 <text x="476.0" y="225.0" fill="#0d1117" textLength="33.6" lengthAdjust="spacingAndGlyphs">42 m</text>
 <path d="M522.2 211.0V230.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 211.0V230.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="225.0" fill="#7d8590" textLength="428.4" lengthAdjust="spacingAndGlyphs">created 42 m ago by anna · changed 42 m ago by anna</text>
+<text x="543.2" y="225.0" fill="#7d8590" textLength="201.6" lengthAdjust="spacingAndGlyphs">created 42 m ago by anna</text>
 <path d="M1034.6 211.0V230.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 230.0V249.0" stroke="#56d4dd" fill="none"/>
 <rect x="22.4" y="230.0" width="487.2" height="19" fill="#e6edf3"/>
 <text x="106.4" y="244.0" fill="#0d1117" textLength="201.6" lengthAdjust="spacingAndGlyphs">PAY-4, PAY-5 wait for it</text>
 <path d="M522.2 230.0V249.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 230.0V249.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="244.0" fill="#7d8590" textLength="67.2" lengthAdjust="spacingAndGlyphs">(claude)</text>
+<text x="543.2" y="244.0" fill="#e3b341" textLength="75.6" lengthAdjust="spacingAndGlyphs">to review</text>
 <path d="M1034.6 230.0V249.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 249.0V268.0" stroke="#56d4dd" fill="none"/>
 <text x="39.2" y="263.0" fill="#e3b341" textLength="50.4" lengthAdjust="spacingAndGlyphs">review</text>
@@ -116,7 +116,6 @@
 <text x="484.4" y="263.0" fill="#7d8590" textLength="25.2" lengthAdjust="spacingAndGlyphs">1 h</text>
 <path d="M522.2 249.0V268.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 249.0V268.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="263.0" fill="#e3b341" textLength="75.6" lengthAdjust="spacingAndGlyphs">to review</text>
 <path d="M1034.6 249.0V268.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 268.0V287.0" stroke="#56d4dd" fill="none"/>
 <text x="39.2" y="282.0" fill="#e3b341" textLength="33.6" lengthAdjust="spacingAndGlyphs">sort</text>
@@ -125,52 +124,52 @@
 <text x="484.4" y="282.0" fill="#7d8590" textLength="25.2" lengthAdjust="spacingAndGlyphs">3 h</text>
 <path d="M522.2 268.0V287.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 268.0V287.0" stroke="#3d444d" fill="none"/>
+<text x="543.2" y="282.0" fill="#56d4dd" font-weight="bold" textLength="193.2" lengthAdjust="spacingAndGlyphs">anna (claude), 42 m ago</text>
 <path d="M1034.6 268.0V287.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 287.0V306.0" stroke="#56d4dd" fill="none"/>
 <path d="M522.2 287.0V306.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 287.0V306.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="301.0" fill="#56d4dd" font-weight="bold" textLength="193.2" lengthAdjust="spacingAndGlyphs">anna (claude), 42 m ago</text>
+<text x="543.2" y="301.0" fill="#e6edf3" textLength="470.4" lengthAdjust="spacingAndGlyphs">Receipts take the currency of the order. Tested with EUR</text>
 <path d="M1034.6 287.0V306.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 306.0V325.0" stroke="#56d4dd" fill="none"/>
 <path d="M522.2 306.0V325.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 306.0V325.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="320.0" fill="#e6edf3" textLength="470.4" lengthAdjust="spacingAndGlyphs">Receipts take the currency of the order. Tested with EUR</text>
+<text x="543.2" y="320.0" fill="#e6edf3" textLength="285.6" lengthAdjust="spacingAndGlyphs">and USD, also for partial refunds.</text>
 <path d="M1034.6 306.0V325.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 325.0V344.0" stroke="#56d4dd" fill="none"/>
 <path d="M522.2 325.0V344.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 325.0V344.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="339.0" fill="#e6edf3" textLength="285.6" lengthAdjust="spacingAndGlyphs">and USD, also for partial refunds.</text>
 <path d="M1034.6 325.0V344.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 344.0V363.0" stroke="#56d4dd" fill="none"/>
 <path d="M522.2 344.0V363.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 344.0V363.0" stroke="#3d444d" fill="none"/>
+<text x="543.2" y="358.0" fill="#56d4dd" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">Done when</text>
 <path d="M1034.6 344.0V363.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 363.0V382.0" stroke="#56d4dd" fill="none"/>
 <path d="M522.2 363.0V382.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 363.0V382.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="377.0" fill="#56d4dd" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">Done when</text>
+<text x="543.2" y="377.0" fill="#e6edf3" textLength="25.2" lengthAdjust="spacingAndGlyphs">✔ 1</text>
+<text x="576.8" y="377.0" fill="#56d364" textLength="268.8" lengthAdjust="spacingAndGlyphs">Refund receipts show EUR and USD</text>
+<text x="862.4" y="377.0" fill="#7d8590" textLength="159.6" lengthAdjust="spacingAndGlyphs">anna (claude), 42 m</text>
 <path d="M1034.6 363.0V382.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 382.0V401.0" stroke="#56d4dd" fill="none"/>
 <path d="M522.2 382.0V401.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 382.0V401.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="396.0" fill="#e6edf3" textLength="25.2" lengthAdjust="spacingAndGlyphs">✔ 1</text>
-<text x="576.8" y="396.0" fill="#56d364" textLength="268.8" lengthAdjust="spacingAndGlyphs">Refund receipts show EUR and USD</text>
-<text x="862.4" y="396.0" fill="#7d8590" textLength="159.6" lengthAdjust="spacingAndGlyphs">anna (claude), 42 m</text>
+<text x="576.8" y="396.0" fill="#7d8590" textLength="25.2" lengthAdjust="spacingAndGlyphs">ago</text>
 <path d="M1034.6 382.0V401.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 401.0Q18.2 410.5 22.4 410.5" stroke="#56d4dd" fill="none"/>
 <path d="M22.4 410.5H518.0" stroke="#56d4dd" fill="none"/>
 <path d="M518.0 410.5Q522.2 410.5 522.2 401.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 401.0V420.0" stroke="#3d444d" fill="none"/>
-<text x="576.8" y="415.0" fill="#7d8590" textLength="25.2" lengthAdjust="spacingAndGlyphs">ago</text>
+<text x="543.2" y="415.0" fill="#e6edf3" textLength="25.2" lengthAdjust="spacingAndGlyphs">✔ 2</text>
+<text x="576.8" y="415.0" fill="#56d364" textLength="151.2" lengthAdjust="spacingAndGlyphs">A test covers both</text>
+<text x="744.8" y="415.0" fill="#7d8590" textLength="193.2" lengthAdjust="spacingAndGlyphs">anna (claude), 42 m ago</text>
 <path d="M1034.6 401.0V420.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 439.0Q18.2 429.5 22.4 429.5" stroke="#3d444d" fill="none"/>
 <path d="M22.4 429.5H30.8" stroke="#3d444d" fill="none"/>
 <text x="39.2" y="434.0" fill="#2f7f86" font-weight="bold" textLength="159.6" lengthAdjust="spacingAndGlyphs">Being worked on · 2</text>
 <path d="M207.2 429.5H518.0" stroke="#3d444d" fill="none"/>
 <path d="M518.0 429.5Q522.2 429.5 522.2 439.0M530.6 420.0V439.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="434.0" fill="#e6edf3" textLength="25.2" lengthAdjust="spacingAndGlyphs">✔ 2</text>
-<text x="576.8" y="434.0" fill="#56d364" textLength="151.2" lengthAdjust="spacingAndGlyphs">A test covers both</text>
-<text x="744.8" y="434.0" fill="#7d8590" textLength="193.2" lengthAdjust="spacingAndGlyphs">anna (claude), 42 m ago</text>
 <path d="M1034.6 420.0V439.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 439.0V458.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="453.0" fill="#56d4dd" textLength="8.4" lengthAdjust="spacingAndGlyphs">◐</text>
@@ -179,6 +178,7 @@
 <text x="358.4" y="453.0" fill="#56d4dd" textLength="109.2" lengthAdjust="spacingAndGlyphs">anna (claude)</text>
 <text x="467.6" y="453.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">, 5 h</text>
 <path d="M522.2 439.0V458.0M530.6 439.0V458.0" stroke="#3d444d" fill="none"/>
+<text x="543.2" y="453.0" fill="#e6edf3" textLength="327.6" lengthAdjust="spacingAndGlyphs">Once it is done, PAY-4, PAY-5 can start</text>
 <path d="M1034.6 439.0V458.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 458.0V477.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="472.0" fill="#56d4dd" textLength="8.4" lengthAdjust="spacingAndGlyphs">◐</text>
@@ -187,18 +187,20 @@
 <text x="358.4" y="472.0" fill="#56d4dd" textLength="109.2" lengthAdjust="spacingAndGlyphs">anna (claude)</text>
 <text x="467.6" y="472.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">, 5 h</text>
 <path d="M522.2 458.0V477.0M530.6 458.0V477.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="472.0" fill="#e6edf3" textLength="327.6" lengthAdjust="spacingAndGlyphs">Once it is done, PAY-4, PAY-5 can start</text>
 <path d="M1034.6 458.0V477.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 477.0Q18.2 486.5 22.4 486.5" stroke="#3d444d" fill="none"/>
 <path d="M22.4 486.5H518.0" stroke="#3d444d" fill="none"/>
 <path d="M518.0 486.5Q522.2 486.5 522.2 477.0M530.6 477.0V496.0" stroke="#3d444d" fill="none"/>
+<text x="543.2" y="491.0" fill="#56d4dd" font-weight="bold" textLength="151.2" lengthAdjust="spacingAndGlyphs">Waits for this one</text>
 <path d="M1034.6 477.0V496.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 515.0Q18.2 505.5 22.4 505.5" stroke="#3d444d" fill="none"/>
 <path d="M22.4 505.5H30.8" stroke="#3d444d" fill="none"/>
 <text x="39.2" y="510.0" fill="#2f7f86" font-weight="bold" textLength="277.2" lengthAdjust="spacingAndGlyphs">Closed in the last seven days · 3</text>
 <path d="M324.8 505.5H518.0" stroke="#3d444d" fill="none"/>
 <path d="M518.0 505.5Q522.2 505.5 522.2 515.0M530.6 496.0V515.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="510.0" fill="#56d4dd" font-weight="bold" textLength="151.2" lengthAdjust="spacingAndGlyphs">Waits for this one</text>
+<text x="560.0" y="510.0" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs">○ PAY-4</text>
+<text x="635.6" y="510.0" fill="#e6edf3" textLength="184.8" lengthAdjust="spacingAndGlyphs">Send a receipt by mail</text>
+<text x="988.4" y="510.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">Todo</text>
 <path d="M1034.6 496.0V515.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 515.0V534.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="529.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -206,10 +208,9 @@
 <text x="114.8" y="529.0" fill="#e6edf3" textLength="176.4" lengthAdjust="spacingAndGlyphs">List refunds by order</text>
 <text x="450.8" y="529.0" fill="#7d8590" textLength="58.8" lengthAdjust="spacingAndGlyphs">5 h ago</text>
 <path d="M522.2 515.0V534.0M530.6 515.0V534.0" stroke="#3d444d" fill="none"/>
-<text x="560.0" y="529.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="576.8" y="529.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">PAY-4</text>
-<text x="635.6" y="529.0" fill="#e6edf3" textLength="184.8" lengthAdjust="spacingAndGlyphs">Send a receipt by mail</text>
-<text x="988.4" y="529.0" fill="#79c0ff" textLength="33.6" lengthAdjust="spacingAndGlyphs">Todo</text>
+<text x="560.0" y="529.0" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs">○ PAY-5</text>
+<text x="635.6" y="529.0" fill="#e6edf3" textLength="243.6" lengthAdjust="spacingAndGlyphs">Refund several orders at once</text>
+<text x="988.4" y="529.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">Todo</text>
 <path d="M1034.6 515.0V534.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 534.0V553.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="548.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -217,10 +218,6 @@
 <text x="114.8" y="548.0" fill="#e6edf3" textLength="201.6" lengthAdjust="spacingAndGlyphs">Keep the rate of the day</text>
 <text x="450.8" y="548.0" fill="#7d8590" textLength="58.8" lengthAdjust="spacingAndGlyphs">5 h ago</text>
 <path d="M522.2 534.0V553.0M530.6 534.0V553.0" stroke="#3d444d" fill="none"/>
-<text x="560.0" y="548.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="576.8" y="548.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">PAY-5</text>
-<text x="635.6" y="548.0" fill="#e6edf3" textLength="243.6" lengthAdjust="spacingAndGlyphs">Refund several orders at once</text>
-<text x="988.4" y="548.0" fill="#79c0ff" textLength="33.6" lengthAdjust="spacingAndGlyphs">Todo</text>
 <path d="M1034.6 534.0V553.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 553.0V572.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="567.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>

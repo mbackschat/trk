@@ -40,8 +40,8 @@
 <path d="M711.2 106.5H1022.0" stroke="#3d444d" fill="none"/>
 <path d="M1022.0 106.5Q1026.2 106.5 1026.2 116.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 116.0V135.0" stroke="#56d4dd" fill="none"/>
-<text x="30.8" y="130.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">47</text>
-<path d="M485.4 118.4H500.0M468.6 123.2H500.0M451.8 127.9H466.4M472.8 127.9H500.0M430.8 132.6H449.6M468.6 132.6H500.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<text x="30.8" y="130.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">48</text>
+<path d="M498.0 118.4H500.0M477.0 123.2H500.0M451.8 127.9H474.8M481.2 127.9H500.0M439.2 132.6H449.6M477.0 132.6H500.0" stroke="#e6edf3" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 116.0V135.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 116.0V135.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="130.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -50,28 +50,28 @@
 <text x="996.8" y="130.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">23</text>
 <path d="M1026.2 116.0V135.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 135.0V154.0" stroke="#56d4dd" fill="none"/>
-<path d="M405.6 137.4H428.6M393.0 142.1H403.4M376.2 146.9H390.8M355.2 151.6H374.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M464.4 137.4H500.0M460.2 142.1H500.0M456.0 146.9H500.0M451.8 151.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M418.2 137.4H437.0M397.2 142.1H416.0M376.2 146.9H395.0M359.4 151.6H374.0" stroke="#e6edf3" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M472.8 137.4H500.0M468.6 142.1H500.0M460.2 146.9H500.0M451.8 151.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 135.0V154.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 135.0V154.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="149.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
 <text x="560.0" y="149.0" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs">from 12-21</text>
-<text x="702.8" y="149.0" fill="#56d364" textLength="126.0" lengthAdjust="spacingAndGlyphs">███████████████</text>
-<text x="996.8" y="149.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">11</text>
+<text x="702.8" y="149.0" fill="#56d364" textLength="142.8" lengthAdjust="spacingAndGlyphs">█████████████████</text>
+<text x="996.8" y="149.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">12</text>
 <path d="M1026.2 135.0V154.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 154.0V173.0" stroke="#56d4dd" fill="none"/>
-<path d="M330.0 156.4H353.0M313.2 161.1H327.8M296.4 165.9H311.0M275.4 170.6H294.2" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M443.4 156.4H500.0M422.4 161.1H500.0M418.2 165.9H500.0M409.8 170.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M338.4 156.4H357.2M317.4 161.1H336.2M296.4 165.9H315.2M279.6 170.6H294.2" stroke="#e6edf3" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M447.6 156.4H500.0M439.2 161.1H500.0M426.6 165.9H500.0M414.0 170.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 154.0V173.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 154.0V173.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="168.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
 <text x="560.0" y="168.0" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs">from 12-14</text>
-<text x="702.8" y="168.0" fill="#56d364" textLength="100.8" lengthAdjust="spacingAndGlyphs">████████████</text>
-<text x="1005.2" y="168.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="702.8" y="168.0" fill="#56d364" textLength="92.4" lengthAdjust="spacingAndGlyphs">███████████</text>
+<text x="1005.2" y="168.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">8</text>
 <path d="M1026.2 154.0V173.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 173.0V192.0" stroke="#56d4dd" fill="none"/>
-<path d="M254.4 175.4H273.2M237.6 180.1H252.2M216.6 184.9H235.4M199.8 189.6H214.4" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M388.8 175.4H500.0M380.4 180.1H500.0M355.2 184.9H500.0M338.4 189.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M254.4 175.4H277.4M237.6 180.1H252.2M216.6 184.9H235.4M199.8 189.6H214.4" stroke="#e6edf3" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M393.0 175.4H500.0M384.6 180.1H500.0M363.6 184.9H500.0M346.8 189.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 173.0V192.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 173.0V192.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="187.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -80,8 +80,8 @@
 <text x="1005.2" y="187.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
 <path d="M1026.2 173.0V192.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 192.0V211.0" stroke="#56d4dd" fill="none"/>
-<path d="M174.6 194.4H197.6M162.0 199.1H172.4M136.8 203.9H159.8M120.0 208.6H134.6" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M321.6 194.4H500.0M296.4 199.1H500.0M279.6 203.9H500.0M250.2 208.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M178.8 194.4H197.6M157.8 199.1H176.6M136.8 203.9H155.6M124.2 208.6H134.6" stroke="#e6edf3" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M334.2 194.4H500.0M304.8 199.1H500.0M292.2 203.9H500.0M250.2 208.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 192.0V211.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 192.0V211.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="206.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -90,8 +90,8 @@
 <path d="M1026.2 192.0V211.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 211.0V230.0" stroke="#56d4dd" fill="none"/>
 <text x="39.2" y="225.0" fill="#7d8590" textLength="8.4" lengthAdjust="spacingAndGlyphs">0</text>
-<path d="M99.0 213.4H117.8M82.2 218.1H96.8M61.2 222.9H80.0M57.0 227.6H59.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M229.2 213.4H500.0M212.4 218.1H500.0M174.6 222.9H500.0M174.6 227.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M99.0 213.4H122.0M78.0 218.1H96.8M61.2 222.9H75.8M57.0 227.6H59.0" stroke="#e6edf3" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M237.6 213.4H500.0M212.4 218.1H500.0M183.0 222.9H500.0M183.0 227.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 211.0V230.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 211.0Q530.6 220.5 534.8 220.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 220.5H1022.0" stroke="#3d444d" fill="none"/>
@@ -108,7 +108,7 @@
 <path d="M18.2 249.0V268.0" stroke="#56d4dd" fill="none"/>
 <rect x="22.4" y="249.0" width="487.2" height="19" fill="#e6edf3"/>
 <text x="30.8" y="263.0" fill="#0d1117" textLength="75.6" lengthAdjust="spacingAndGlyphs">○ created</text>
-<text x="484.4" y="263.0" fill="#0d1117" textLength="16.8" lengthAdjust="spacingAndGlyphs">47</text>
+<text x="484.4" y="263.0" fill="#0d1117" textLength="16.8" lengthAdjust="spacingAndGlyphs">48</text>
 <path d="M513.8 249.0V268.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 249.0V268.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="263.0" fill="#e6edf3" textLength="16.8" lengthAdjust="spacingAndGlyphs">M1</text>
@@ -141,19 +141,20 @@
 <path d="M1026.2 306.0V325.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 325.0V344.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="339.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">33</text>
-<path d="M267.0 332.1H290.0M309.0 332.1H340.4M355.2 332.1H378.2M405.6 332.1H407.6M204.0 336.9H222.8M229.2 336.9H411.8M162.0 341.6H420.2M430.8 341.6H441.2" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M162.0 341.6H185.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M279.6 332.1H306.8M321.6 332.1H340.4M367.8 332.1H382.4M212.4 336.9H235.4M258.6 336.9H390.8M397.2 336.9H411.8M199.8 341.6H437.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 325.0V344.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 325.0V344.0" stroke="#3d444d" fill="none"/>
 <text x="576.8" y="339.0" fill="#7d8590" textLength="428.4" lengthAdjust="spacingAndGlyphs">about 13 days more: 11 finished in the last 28 days</text>
 <path d="M1026.2 325.0V344.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 344.0V363.0" stroke="#3d444d" fill="none"/>
-<path d="M141.0 346.4H445.4M124.2 351.1H453.8M111.6 355.9H458.0M94.8 360.6H462.2" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M145.2 346.4H445.4M132.6 351.1H453.8M124.2 355.9H462.2M103.2 360.6H466.4" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 344.0V363.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 344.0Q530.6 353.5 534.8 353.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 353.5H1022.0" stroke="#3d444d" fill="none"/>
 <path d="M1022.0 353.5Q1026.2 353.5 1026.2 344.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 363.0V382.0" stroke="#3d444d" fill="none"/>
-<path d="M86.4 365.4H466.4M73.8 370.1H470.6M57.0 374.9H474.8M57.0 379.6H483.2" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M94.8 365.4H470.6M73.8 370.1H474.8M65.4 374.9H479.0M57.0 379.6H495.8" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 363.0V382.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 382.0Q530.6 372.5 534.8 372.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 372.5H543.2" stroke="#3d444d" fill="none"/>
@@ -164,8 +165,7 @@
 <path d="M57.0 384.4H500.0M57.0 389.1H500.0M57.0 393.9H500.0M57.0 398.6H500.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 382.0V401.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 382.0V401.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="396.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="560.0" y="396.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">PAY-52</text>
+<text x="543.2" y="396.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">○ PAY-52</text>
 <text x="627.2" y="396.0" fill="#e6edf3" textLength="176.4" lengthAdjust="spacingAndGlyphs">Export refunds as CSV</text>
 <text x="988.4" y="396.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">7 d</text>
 <path d="M1026.2 382.0V401.0" stroke="#3d444d" fill="none"/>
@@ -173,8 +173,7 @@
 <path d="M57.0 403.4H500.0M57.0 408.1H500.0M57.0 412.9H500.0M57.0 417.6H500.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 401.0V420.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 401.0V420.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="415.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="560.0" y="415.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">PAY-53</text>
+<text x="543.2" y="415.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">○ PAY-53</text>
 <text x="627.2" y="415.0" fill="#e6edf3" textLength="184.8" lengthAdjust="spacingAndGlyphs">Send a receipt by mail</text>
 <text x="988.4" y="415.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">6 d</text>
 <path d="M1026.2 401.0V420.0" stroke="#3d444d" fill="none"/>
@@ -183,8 +182,7 @@
 <path d="M57.0 422.4H500.0M57.0 427.1H500.0M57.0 431.9H500.0M57.0 436.6H500.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 420.0V439.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 420.0V439.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="434.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="560.0" y="434.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">PAY-55</text>
+<text x="543.2" y="434.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">○ PAY-55</text>
 <text x="627.2" y="434.0" fill="#e6edf3" textLength="134.4" lengthAdjust="spacingAndGlyphs">Round half cents</text>
 <text x="988.4" y="434.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">5 d</text>
 <path d="M1026.2 420.0V439.0" stroke="#3d444d" fill="none"/>
@@ -193,8 +191,7 @@
 <text x="417.2" y="453.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2027-01-02</text>
 <path d="M513.8 439.0V458.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 439.0V458.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="453.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="560.0" y="453.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">PAY-56</text>
+<text x="543.2" y="453.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">○ PAY-56</text>
 <text x="627.2" y="453.0" fill="#e6edf3" textLength="243.6" lengthAdjust="spacingAndGlyphs">Show the currency on receipts</text>
 <text x="988.4" y="453.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">5 d</text>
 <path d="M1026.2 439.0V458.0" stroke="#3d444d" fill="none"/>
@@ -203,8 +200,7 @@
 <text x="484.4" y="472.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">17</text>
 <path d="M513.8 458.0V477.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 458.0V477.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="472.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="560.0" y="472.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">PAY-57</text>
+<text x="543.2" y="472.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">○ PAY-57</text>
 <text x="627.2" y="472.0" fill="#e6edf3" textLength="176.4" lengthAdjust="spacingAndGlyphs">Export refunds as CSV</text>
 <text x="988.4" y="472.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">4 d</text>
 <path d="M1026.2 458.0V477.0" stroke="#3d444d" fill="none"/>
@@ -237,15 +233,13 @@
 <text x="1005.2" y="529.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
 <path d="M1026.2 515.0V534.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 534.0V553.0" stroke="#3d444d" fill="none"/>
-<text x="30.8" y="548.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="47.6" y="548.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">PAY-58</text>
+<text x="30.8" y="548.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">○ PAY-58</text>
 <text x="114.8" y="548.0" fill="#e6edf3" textLength="184.8" lengthAdjust="spacingAndGlyphs">Send a receipt by mail</text>
 <text x="434.0" y="548.0" fill="#e6edf3" font-weight="bold" textLength="67.2" lengthAdjust="spacingAndGlyphs">blocks 2</text>
 <path d="M513.8 534.0V553.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 534.0V553.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="548.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
-<text x="560.0" y="548.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">Todo</text>
-<text x="702.8" y="548.0" fill="#79c0ff" textLength="277.2" lengthAdjust="spacingAndGlyphs">█████████████████████████████████</text>
+<text x="543.2" y="548.0" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs">○ Todo</text>
+<text x="702.8" y="548.0" fill="#e6edf3" textLength="277.2" lengthAdjust="spacingAndGlyphs">█████████████████████████████████</text>
 <text x="996.8" y="548.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">10</text>
 <path d="M1026.2 534.0V553.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 553.0Q18.2 562.5 22.4 562.5" stroke="#3d444d" fill="none"/>
@@ -330,7 +324,7 @@
 <path d="M530.6 724.0Q530.6 714.5 534.8 714.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 714.5H543.2" stroke="#3d444d" fill="none"/>
 <text x="551.6" y="719.0" fill="#e6edf3" font-weight="bold" textLength="67.2" lengthAdjust="spacingAndGlyphs">Activity</text>
-<text x="618.8" y="719.0" fill="#7d8590" textLength="243.6" lengthAdjust="spacingAndGlyphs">, █ is up to 26 changes a day</text>
+<text x="618.8" y="719.0" fill="#7d8590" textLength="243.6" lengthAdjust="spacingAndGlyphs">, █ is up to 29 changes a day</text>
 <path d="M870.8 714.5H1022.0" stroke="#3d444d" fill="none"/>
 <path d="M1022.0 714.5Q1026.2 714.5 1026.2 724.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 724.0V743.0" stroke="#3d444d" fill="none"/>
@@ -339,7 +333,7 @@
 <path d="M513.8 724.0V743.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 724.0V743.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="738.0" fill="#7d8590" textLength="428.4" lengthAdjust="spacingAndGlyphs">Mon · · · · · · · · · · · · · · · · · · · · · · · ·</text>
-<text x="980.0" y="738.0" fill="#56d4dd" textLength="25.2" lengthAdjust="spacingAndGlyphs">░ █</text>
+<text x="980.0" y="738.0" fill="#56d4dd" textLength="25.2" lengthAdjust="spacingAndGlyphs">░ ▒</text>
 <path d="M1026.2 724.0V743.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 743.0V762.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="757.0" fill="#e6edf3" textLength="260.4" lengthAdjust="spacingAndGlyphs">median of these finished issues</text>
@@ -347,14 +341,16 @@
 <path d="M513.8 743.0V762.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 743.0V762.0" stroke="#3d444d" fill="none"/>
 <text x="576.8" y="757.0" fill="#7d8590" textLength="378.0" lengthAdjust="spacingAndGlyphs">· · · · · · · · · · · · · · · · · · · · · · ·</text>
-<text x="963.2" y="757.0" fill="#56d4dd" textLength="42.0" lengthAdjust="spacingAndGlyphs">░ ░ ░</text>
+<text x="963.2" y="757.0" fill="#56d4dd" textLength="8.4" lengthAdjust="spacingAndGlyphs">░</text>
+<text x="980.0" y="757.0" fill="#7d8590" textLength="8.4" lengthAdjust="spacingAndGlyphs">·</text>
+<text x="996.8" y="757.0" fill="#56d4dd" textLength="8.4" lengthAdjust="spacingAndGlyphs">▒</text>
 <path d="M1026.2 743.0V762.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 762.0Q18.2 771.5 22.4 771.5" stroke="#3d444d" fill="none"/>
 <path d="M22.4 771.5H509.6" stroke="#3d444d" fill="none"/>
 <path d="M509.6 771.5Q513.8 771.5 513.8 762.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 762.0V781.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="776.0" fill="#7d8590" textLength="411.6" lengthAdjust="spacingAndGlyphs">Wed · · · · · · · · · · · · · · · · · · · · · · ·</text>
-<text x="963.2" y="776.0" fill="#56d4dd" textLength="42.0" lengthAdjust="spacingAndGlyphs">░ ▒ █</text>
+<text x="963.2" y="776.0" fill="#56d4dd" textLength="42.0" lengthAdjust="spacingAndGlyphs">░ ▒ ▓</text>
 <path d="M1026.2 762.0V781.0" stroke="#3d444d" fill="none"/>
 <text x="22.4" y="795.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">n</text>
 <text x="39.2" y="795.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">new issue</text>

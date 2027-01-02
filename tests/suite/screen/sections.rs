@@ -166,6 +166,18 @@ fn ui_42_the_numbers_of_the_project_lead_to_what_they_count() {
     }
 }
 
+/// A column was folded without a sign of it, and the choice was gone (TRK-340).
+#[test]
+fn ui_48_columns_of_the_board_are_not_folded() {
+    let mut board = Board::new(planned());
+    board.press(keys![View(Board)]);
+    for keys in [keys![Fold], keys![FoldAll]] {
+        board.press(keys);
+        let seen = board.seen();
+        assert!(seen.contains("> PAY-1  Refunds") && seen.contains("columns cannot be folded"), "{seen}");
+    }
+}
+
 /// UI-48: the parts of an issue are folded with the key and with the mouse. They are counted (TRK-340).
 #[test]
 fn ui_48_the_parts_of_an_issue_are_folded_to_one_row() {
