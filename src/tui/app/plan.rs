@@ -208,6 +208,10 @@ impl App {
                         self.dialog = None;
                         return vec![Effect::Copy(text)];
                     }
+                    Means::Elsewhere(to) => {
+                        let to = to.clone();
+                        return self.go_to(to);
+                    }
                     Means::Field(field) => return self.values(*field),
                     Means::Period(place) => {
                         (self.period, self.dialog) = (*place, None);

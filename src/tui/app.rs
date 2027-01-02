@@ -36,6 +36,7 @@ mod mouse;
 mod offer;
 mod order;
 mod plan;
+mod projects;
 mod said;
 mod sections;
 
@@ -44,6 +45,7 @@ pub use form::Part;
 pub use milestones::About;
 pub use mouse::Spot;
 pub use offer::KeyLine;
+pub use projects::Elsewhere;
 pub use said::{Said, Tone};
 pub use sections::Sections;
 
@@ -113,6 +115,8 @@ pub enum Message {
     /// None if the issue has gone.
     Issue(u64, Result<Option<Box<Detail>>, String>),
     Edited(Result<String, String>),
+    Projects(Result<Vec<Elsewhere>, String>),
+    Tried(Box<Elsewhere>, Result<(), String>),
     Documents(Result<Documents, String>),
     Fetched(Result<String, String>),
     /// Fetching has stopped until the next key.
@@ -132,6 +136,10 @@ pub enum Effect {
     /// The documents of the checkout.
     Documents,
     EditDocument(String),
+    /// The projects of this computer.
+    Projects,
+    /// Whether this one can be opened.
+    Try(Elsewhere),
     /// Keep these on this computer, in place of earlier ones.
     Decide {
         instead_of: Vec<u64>,
@@ -179,6 +187,8 @@ pub struct Left {
     pub decisions: usize,
     /// The issue of a change that was being stored.
     pub running: Option<u64>,
+    /// The project that was chosen instead.
+    pub next: Option<Elsewhere>,
 }
 
 /// A change on its way into the file that keeps decisions.
@@ -304,6 +314,13 @@ pub struct App {
     /// The issues of these until the next look. That they leave the list then is no surprise.
     own: BTreeSet<u64>,
     leaving: Option<Leaving>,
+    /// Where to, if it is not the end. It means nothing without the line above.
+    next: Option<Elsewhere>,
+    /// Those of this computer, as far as they have been read.
+    pub(super) projects: Vec<Elsewhere>,
+    wants_projects: bool,
+    /// It is being looked at whether this one can be opened.
+    trying: Option<Elsewhere>,
     /// What was stored after the person had asked to leave.
     parting: Vec<String>,
     /// By issue, and when they were read. A project can have a long history, so they are read again only for newer work.
@@ -393,6 +410,10 @@ impl Default for App {
             stored: Vec::new(),
             own: BTreeSet::new(),
             leaving: None,
+            next: None,
+            projects: Vec::new(),
+            wants_projects: false,
+            trying: None,
             parting: Vec::new(),
             commits: None,
             asked: BTreeSet::new(),
@@ -630,6 +651,11 @@ impl App {
                 self.returned();
                 vec![self.load(true)]
             }
+            Message::Projects(read) => {
+                self.projects_read(read);
+                Vec::new()
+            }
+            Message::Tried(to, result) => self.tried(*to, result),
             Message::Documents(read) => {
                 self.documents_read(read);
                 Vec::new()
@@ -678,6 +704,7 @@ impl App {
                 return Vec::new();
             }
         }
+        self.trying = None;
         if act != Some(Act::Quit) {
             self.leaving = None;
         }
@@ -708,11 +735,15 @@ impl App {
         }
         match act {
             Act::Quit => {
+                if self.leaving.is_none() {
+                    self.next = None;
+                }
                 // Once more means it.
                 self.leaving = Some(if self.leaving.is_some() { Leaving::Kept } else { Leaving::Stored });
                 return self.leave();
             }
             Act::Leave => {
+                self.next = None;
                 self.leaving = Some(Leaving::Kept);
                 return self.leave();
             }
@@ -769,6 +800,7 @@ impl App {
             Act::Document => return self.document(),
             Act::Release => return self.release(),
             Act::Mouse => return self.switch_mouse(),
+            Act::Projects => return self.choose_project(),
             Act::Fields if self.view == View::Documents => {
                 self.message = Some(Said::no(format!("those are fields of issues. Documents are found by their words: {}", sign(Act::Filter))));
             }

@@ -46,6 +46,12 @@
 
 **Left out on purpose:** starting or steering agents, because whoever does the work claims it. Settings, states and rules, which change rarely and have commands. Writing documents, which an editor does better and `E` opens, and access from the network.
 
+### Another project
+
+`P`, or a click on the name of the project in the first line, lists the projects of this computer: every tracker that was used here, once for each repository that is still there. Choosing one shows its tracker. One is open at a time, so nothing is mixed, and nobody reads several at once.
+
+Before this screen goes, it is tried whether the other one can be opened. If not, the reason is said and nothing has changed. Then it is left in the same way as with `q`: what is decided is stored first, what is held or cannot be stored is kept there, and so is a text that is not finished. The other screen says so in its last line, and begins as somebody has left it.
+
 ### Sections
 
 `g` shows the list of 3 by milestone, label, assignee or parent instead of by state. These are the same issues, with the same search and the same number in the tab. Each section says how many open issues it has here and, unless it is a state, how much of all its work is done. An issue with two labels stands under both. What belongs to none comes last, and then what was closed in the last 7 days. The other tabs keep their order, because it is what they are about.
@@ -242,6 +248,7 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-50 | What nobody has planned has a tab of its own, in the order of `trk ls --state backlog` once the tracker follows the order by hand. It is moved, planned and dropped there like all others, leaves the list of the work, and keeps its column on the board. A search that finds only there says so elsewhere. |
 | UI-51 | The documents of the checkout are listed by how far they are and by folder, read, searched in their text and opened at what was found, also without Git. One is accepted or rejected with the keys for that, where it stands and where the first tab asks about it, and the list then says that it is not committed. What the file says by then is not overwritten. |
 | UI-52 | With ten tabs the line of tabs names each of them at 60, 80 and 130 columns, and the chosen one in full. |
+| UI-53 | Another project of this computer is chosen from a list, in every size of the window. What is held and a text that is not finished are still there on the way back. One that cannot be opened says why, and the present one stays. |
 | UI-43 | A long list says which row is chosen, and a page that has been scrolled what it is about and how much has been read. All lines of a chosen row or card are highlighted. What a search has found is underlined, and a row that has it only in its text says so. Tables keep their columns and words, and finished parts are dim. The title of the window says how much waits and is given back. |
 | UI-24 | The open issues without a milestone stand below the milestones, in each open state of the project, with Backlog. They are opened and planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. Dragging an issue there makes the same decision. |

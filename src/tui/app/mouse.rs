@@ -135,7 +135,7 @@ impl App {
     /// What a click means is seen, so nothing of the last key is waited for.
     fn begun(&mut self) {
         (self.message, self.arrived, self.gone, self.leaving) = (None, None, None, None);
-        (self.unused, self.due, self.left) = (false, None, None);
+        (self.unused, self.due, self.left, self.trying) = (false, None, None, None);
         (self.replaces, self.landing) = (false, None);
     }
 

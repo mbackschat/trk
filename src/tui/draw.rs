@@ -80,6 +80,10 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     .areas(area);
     let (line, tabs) = header(app, theme, area.width.into());
     frame.render_widget(Paragraph::new(line), head);
+    // The name of the project, if there is room for it.
+    if let Some((_, from, _)) = tabs.first().filter(|(_, from, _)| *from > 2) {
+        app.spot(Rect { x: 1, width: from - 2, ..head }, Spot::Key(Act::Projects));
+    }
     for (view, from, width) in tabs {
         app.spot(Rect { x: from, width, ..head }, Spot::Tab(view));
     }
@@ -199,7 +203,7 @@ fn dim(frame: &mut Frame, except: &[Rect]) {
 /// The menu of the search that is open, and for which field. None inside if it is the one with all fields.
 fn choosing(app: &App) -> Option<Option<Field>> {
     match app.dialog.as_ref().filter(|_| app.over.is_none())? {
-        Dialog::Choose { what: Pick::Field | Pick::Period | Pick::Sections, .. } => Some(None),
+        Dialog::Choose { what: Pick::Field | Pick::Period | Pick::Sections | Pick::Elsewhere, .. } => Some(None),
         Dialog::Choose { what: Pick::Value(field), .. } | Dialog::Check { what: Ticks::Shown(field), .. } => Some(Some(*field)),
         _ => None,
     }
@@ -580,7 +584,13 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
     let short = [1, 0].map(|air| Form { title: 0, count: Count::All, longest: Some(4), air });
     let forms = forms[..3].iter().chain(short.iter().filter(|_| searched)).chain(&forms[3..]);
     let line = |form: &Form| {
-        let mut spans = vec![Span::styled(if form.title > 0 { format!(" trk · {key}{}", " ".repeat(form.title)) } else { String::new() }, theme.title())];
+        let mut spans = Vec::new();
+        if form.title > 0 {
+            spans.push(Span::styled(format!(" trk · {key}"), theme.title()));
+            let others = app.projects.iter().any(|one| !one.is_here);
+            spans.extend(others.then(|| Span::styled(" ▾", theme.accent())));
+            spans.push(Span::raw(" ".repeat(form.title)));
+        }
         let wide = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>() as u16;
         let mut places = Vec::new();
         for view in app.tabs() {

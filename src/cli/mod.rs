@@ -8,6 +8,7 @@ mod doctor;
 mod document;
 mod drafts;
 mod edit;
+mod elsewhere;
 mod export;
 pub(crate) mod files;
 mod folder;

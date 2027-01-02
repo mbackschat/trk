@@ -10,6 +10,7 @@ mod milestones;
 mod mouse;
 mod planning;
 pub(super) mod pressing;
+mod projects;
 mod reading;
 mod rows;
 mod sections;

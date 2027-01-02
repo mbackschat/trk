@@ -88,6 +88,7 @@ impl App {
                 Pick::Sections => "take it, letters search",
                 Pick::Copy => "copy it, letters search",
                 Pick::Status => "write it into the file",
+                Pick::Elsewhere => "open it, letters search",
                 Pick::Same | Pick::Field | Pick::New(_) | Pick::End => binding.words,
             },
             _ => binding.words,

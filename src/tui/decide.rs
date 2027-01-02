@@ -108,6 +108,8 @@ pub enum Pick {
     Copy,
     /// How far a document is.
     Status,
+    /// Another project of this computer.
+    Elsewhere,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +157,7 @@ pub enum Means {
     Period(usize),
     Sections(Sections),
     Copy(String),
+    Elsewhere(super::app::Elsewhere),
     Status {
         path: String,
         was: String,
@@ -239,6 +242,7 @@ impl Pick {
             Self::Copy if name.is_empty() => "What to copy?".into(),
             Self::Copy => format!("What to copy from {name}?"),
             Self::Status => "How far is this document?".into(),
+            Self::Elsewhere => "Which project?".into(),
         }
     }
 }
@@ -501,6 +505,7 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         | Means::Period(_)
         | Means::Sections(_)
         | Means::Copy(_)
+        | Means::Elsewhere(_)
         | Means::Status { .. } => {
             return None;
         }

@@ -1,6 +1,6 @@
 //! Where the screen begins, and what it remembers of how somebody has left it.
 use super::{
-    app::{App, Item, Opened, Sections},
+    app::{App, Item, Opened, Said, Sections},
     complete,
     keys::View,
 };
@@ -27,6 +27,8 @@ pub struct Start {
     pub filter: String,
     /// An issue or a milestone that is opened over its list.
     pub open: Option<Item>,
+    /// It follows the screen of another project, and this is what that has left to say.
+    pub after: Option<String>,
 }
 
 const SORT: &[&str] = &["--sort"];
@@ -34,6 +36,7 @@ const SORT: &[&str] = &["--sort"];
 impl App {
     /// Before anything is read.
     pub fn begin(&mut self, start: Start) {
+        self.message = start.after.filter(|said| !said.is_empty()).map(Said::told);
         (self.view, self.by, self.sort) = (start.stand.view, start.stand.by, start.stand.sort);
         self.sets(&start.filter);
         if let Some(item) = start.open {

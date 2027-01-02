@@ -16,7 +16,9 @@ mod start;
 mod table;
 mod worker;
 
-pub use app::{App, Document, Documents, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable};
+pub use app::{
+    App, Document, Documents, Due, Effect, Elsewhere, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable,
+};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, joined, values, with};
 use crossterm::{
@@ -55,8 +57,9 @@ const PAUSE: Duration = Duration::from_millis(100);
 struct Screen(Terminal<CrosstermBackend<Stdout>>, bool, String);
 
 impl Screen {
-    fn open(mouse: bool) -> io::Result<Self> {
-        enter(mouse)?;
+    /// `after` the screen of another project, which has left the terminal half.
+    fn open(mouse: bool, after: bool) -> io::Result<Self> {
+        enter(mouse, after)?;
         Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?, mouse, String::new()))
     }
 
@@ -73,11 +76,18 @@ impl Screen {
         leave();
         let result = there();
         // A new one draws everything again. Its own way to do that asks the terminal for the place of the cursor, and not each one answers.
-        enter(self.1)?;
+        enter(self.1, false)?;
         self.2.clear();
         self.0 = Terminal::new(CrosstermBackend::new(stdout()))?;
         Ok(result)
     }
+}
+
+/// For the screen of another project: everything as before but the picture, so that the lines of the shell do not flash up between the two.
+fn hand_over() {
+    let _ = execute!(stdout(), Print(titled("")), Print("\x1b[23;0t"), DisableMouseCapture, DisableBracketedPaste);
+    let _ = disable_raw_mode();
+    let _ = stdout().flush();
 }
 
 impl Drop for Screen {
@@ -91,16 +101,20 @@ fn titled(title: &str) -> String {
     format!("\x1b]0;{title}\x1b\\")
 }
 
-fn enter(mouse: bool) -> io::Result<()> {
+fn enter(mouse: bool, after: bool) -> io::Result<()> {
     enable_raw_mode()?;
     // The terminal keeps the title that it has.
     execute!(stdout(), Print("\x1b[22;0t"))?;
-    execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All), EnableBracketedPaste, cursor::Hide)?;
+    // Once more, and some terminals would forget where the cursor was before the first one.
+    if !after {
+        execute!(stdout(), EnterAlternateScreen)?;
+    }
+    execute!(stdout(), Clear(ClearType::All), EnableBracketedPaste, cursor::Hide)?;
     if mouse { execute!(stdout(), EnableMouseCapture) } else { Ok(()) }
 }
 
 /// Whatever fails here, the rest is still worth trying. A terminal that cannot keep a title is left with an empty one and shows its own.
-fn leave() {
+pub fn leave() {
     let _ = execute!(stdout(), Print(titled("")), Print("\x1b[23;0t"));
     let _ = execute!(stdout(), DisableMouseCapture, DisableBracketedPaste, LeaveAlternateScreen, cursor::Show);
     let _ = disable_raw_mode();
@@ -153,10 +167,15 @@ pub fn run<S: Source>(
         // A long history must delay neither the list nor the network, so nothing waits for this one.
         thread::spawn(move || evidence.send(Message::Commits(S::commits())));
     });
-    let mut screen = Screen::open(mouse).map_err(failed)?;
+    let mut screen = Screen::open(mouse, start.after.is_some()).map_err(failed)?;
     let threads = Threads { ask, told, call, answers, commits, found, remember: Box::new(remember) };
     let result = turn(&mut screen, (theme, silent), start, &threads, [&ended, &paused]);
-    drop(screen);
+    if result.as_ref().is_ok_and(|left| left.next.is_some()) && !ended.load(Relaxed) {
+        std::mem::forget(screen);
+        hand_over();
+    } else {
+        drop(screen);
+    }
     // Nothing that is still being read matters any more, and no process stays behind.
     crate::storage::stop_reading();
     if ended.load(Relaxed) {
@@ -225,6 +244,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
     // What this computer knows is there at once. What others have changed follows.
     send(Ask::Load { anew: true, filter: app.query() })?;
     call(Call::Fetch)?;
+    send(Ask::Projects)?;
     let mut pace = Pace::new(Instant::now());
     let (mut changed, mut messages) = (true, Vec::new());
     while !ended.load(Relaxed) {
@@ -316,6 +336,8 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
                 Effect::Commits => (threads.commits)(),
                 Effect::Issue(number) => send(Ask::Issue(number))?,
                 Effect::Documents => send(Ask::Documents)?,
+                Effect::Projects => send(Ask::Projects)?,
+                Effect::Try(to) => send(Ask::Try(to))?,
                 Effect::Edit(_) | Effect::EditDocument(_) => {
                     send(match effect {
                         Effect::EditDocument(path) => Ask::EditDocument(path),

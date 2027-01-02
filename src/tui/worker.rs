@@ -1,6 +1,6 @@
 //! Reads the tracker beside the screen, which therefore never waits for the network.
 use super::{
-    app::{Documents, MINUTE, Message, Shown, Undoable},
+    app::{Documents, Elsewhere, MINUTE, Message, Shown, Undoable},
     decide::Order,
 };
 use crate::{
@@ -31,6 +31,10 @@ pub trait Source {
     fn documents(&mut self) -> Result<Documents, String>;
     /// Like an issue, but the file itself.
     fn edit_document(&mut self, path: &str) -> Result<String, String>;
+    /// Every project that has used trk on this computer, without a process.
+    fn projects(&mut self) -> Result<Vec<Elsewhere>, String>;
+    /// Whether one of them can be opened, or why not.
+    fn try_out(&mut self, to: &Elsewhere) -> Result<(), String>;
     /// Keeps decisions on this computer, in place of earlier ones, and returns all that are kept. None of them has left it yet. In the same step
     /// it forgets the unfinished texts that they were made of.
     fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String>;
@@ -83,6 +87,8 @@ pub enum Ask {
     Edit(u64),
     Documents,
     EditDocument(String),
+    Projects,
+    Try(Elsewhere),
     Decide { screen: String, instead_of: Vec<u64>, decided: Vec<Decided>, texts: Vec<String> },
 }
 
@@ -137,6 +143,11 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                 Ask::Issue(number) => Message::Issue(number, source.issue(number).map(|detail| detail.map(Box::new))),
                 Ask::Edit(number) => Message::Edited(source.edit(number)),
                 Ask::Documents => Message::Documents(source.documents()),
+                Ask::Projects => Message::Projects(source.projects()),
+                Ask::Try(to) => {
+                    let result = source.try_out(&to);
+                    Message::Tried(Box::new(to), result)
+                }
                 Ask::EditDocument(path) => Message::Edited(source.edit_document(&path)),
                 Ask::Decide { screen, instead_of, decided, texts } => Message::Collected(source.decide(&screen, &instead_of, &decided, &texts)),
             };

@@ -32,7 +32,12 @@ impl App {
     }
 
     pub fn leaves(&self) -> Left {
-        Left { stored: self.parting.clone(), decisions: self.collected().len(), running: self.running }
+        Left {
+            stored: self.parting.clone(),
+            decisions: self.collected().len(),
+            running: self.running,
+            next: self.next.clone().filter(|_| self.leaving.is_some()),
+        }
     }
 
     fn waiting(&self) -> bool {
@@ -162,8 +167,8 @@ impl App {
             // Another screen is at it, or it has just stored them. Then the next look shows that nothing is left.
             Ok(None) if going.is_some() => {
                 self.leaving = Some(Leaving::Warned);
-                self.message =
-                    Some(Said::told(format!("another screen is storing. This closes when all is stored, and {} again closes it at once", sign(Act::Quit))));
+                let (goal, hurry) = self.ends_with();
+                self.message = Some(Said::told(format!("another screen is storing. When all is stored, {goal}, and {hurry}")));
             }
             Ok(None) => self.message = Some(Said::told("another screen is storing, so this waits for it".into())),
             Ok(Some(Delivery { sent: Sent::Stored(created), decisions })) => {
@@ -209,8 +214,8 @@ impl App {
         }
         if going.is_some() && self.leaving.is_none() {
             self.leaving = Some(Leaving::Warned);
-            self.message =
-                self.message.take().map(|said| Said { words: format!("{}. {} again closes this and keeps it here", said.words, sign(Act::Quit)), ..said });
+            let keeps = self.keeps();
+            self.message = self.message.take().map(|said| Said { words: format!("{}. {keeps}", said.words), ..said });
         }
         let mut effects = if self.leaving == Some(Leaving::Warned) { Vec::new() } else { self.leave() };
         effects.push(self.load(false));
@@ -229,17 +234,15 @@ impl App {
             return Vec::new();
         }
         let open = self.unfinished();
+        let (goal, hurry) = self.ends_with();
+        let stored = format!("it is being stored, then {goal}. {hurry}");
         match leaving {
             Leaving::Kept => return vec![Effect::Quit],
-            _ if self.running.is_some() => {
-                self.message = Some(Said::told(format!("it is being stored, then this closes. {} again closes it at once", sign(Act::Quit))))
-            }
+            _ if self.running.is_some() => self.message = Some(Said::told(stored)),
             Leaving::Stored | Leaving::Warned if !open => return vec![Effect::Quit],
-            Leaving::Stored if self.sending => {
-                self.message = Some(Said::told(format!("it is being stored, then this closes. {} again closes it at once", sign(Act::Quit))))
-            }
+            Leaving::Stored if self.sending => self.message = Some(Said::told(stored)),
             Leaving::Stored if self.waiting() && !self.hold && self.problem.is_none() => {
-                self.message = Some(Said::told(format!("it is being stored, then this closes. {} again closes it at once", sign(Act::Quit))));
+                self.message = Some(Said::told(stored));
                 if self.fetching {
                     return Vec::new();
                 }
@@ -248,11 +251,7 @@ impl App {
             }
             Leaving::Stored | Leaving::Warned => {
                 self.leaving = Some(Leaving::Warned);
-                self.message = Some(Said::no(format!(
-                    "not everything is stored. {} stores it, {} again closes this and keeps it here",
-                    sign(Act::SendNow),
-                    sign(Act::Quit)
-                )));
+                self.message = Some(Said::no(format!("not everything is stored. {} stores it, {}", sign(Act::SendNow), self.keeps())));
             }
         }
         Vec::new()

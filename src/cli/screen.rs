@@ -2,14 +2,14 @@
 use super::{
     Exit, bulk, commits, decisions,
     edit::{self, Edit},
-    issues, markdown_files, milestones, questions,
+    elsewhere, issues, markdown_files, milestones, questions,
     session::{Session, here, issue_number},
 };
 use crate::{
     project,
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Shared, Standing},
-    tui::{self, Act, Delivery, Documents, Evidence, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab},
+    tui::{self, Act, Delivery, Documents, Elsewhere, Evidence, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab},
     work::{Commit, Desk, Detail, Split},
 };
 use serde_json::{Value, json};
@@ -28,6 +28,12 @@ pub struct Screen {
     /// Begin with this tab: you, agents, work, backlog, milestones, order, board, docs, stats, sprint. Otherwise it is the last one
     #[arg(long, value_name = "TAB")]
     tab: Option<String>,
+    /// Only says why it cannot be opened
+    #[arg(long, hide = true)]
+    check: bool,
+    /// It follows the screen of another project, and this is what that has left to say
+    #[arg(long, hide = true)]
+    after: Option<String>,
     /// An issue or milestone to open, or what to show: words and options of trk ls
     #[arg(value_name = "ID OR SEARCH", allow_hyphen_values = true, trailing_var_arg = true)]
     words: Vec<String>,
@@ -62,7 +68,7 @@ impl Screen {
         let searched = |sort: &String| issues::listed(s, &tracker, &tui::with("", &["--sort"], std::slice::from_ref(sort))).is_ok();
         // An older or newer version may know others.
         stand.sort = stand.sort.filter(searched);
-        let mut start = Start { stand, ..Start::default() };
+        let mut start = Start { stand, after: self.after.clone(), ..Start::default() };
         if let [one] = self.words.as_slice() {
             let milestone = tracker.milestones.iter().find(|milestone| milestone.name().eq_ignore_ascii_case(one));
             if let Some(milestone) = milestone {
@@ -115,7 +121,28 @@ fn remember(folder: &Path, stand: &Stand) {
     let _ = fs::write(&draft, text).and_then(|()| fs::rename(&draft, folder.join(LEFT)));
 }
 
+/// What the screen of the next project says about this one.
+fn farewell(key: &str, left: &tui::Left) -> String {
+    let several = |count: usize| if count == 1 { "1 decision".to_owned() } else { format!("{count} decisions") };
+    let stored = (!left.stored.is_empty()).then(|| format!("{} stored", several(left.stored.len())));
+    let kept = (left.decisions > 0).then(|| format!("{} not stored yet, kept there until {}", several(left.decisions), tui::sign(Act::SendNow)));
+    let said: Vec<_> = stored.into_iter().chain(kept).collect();
+    // A narrow window has no room for the name of the project.
+    let open = left.next.as_ref().map(|next| format!("{} is open", next.key)).unwrap_or_default();
+    if said.is_empty() { open } else { format!("{open}. {key}: {}", said.join(", ")) }
+}
+
 pub fn run(screen: Screen) -> Result<String, Exit> {
+    let follows = screen.after.is_some();
+    // The screen before it has left its picture, and the reason must be seen.
+    shows(screen).inspect_err(|_| {
+        if follows {
+            tui::leave()
+        }
+    })
+}
+
+fn shows(screen: Screen) -> Result<String, Exit> {
     if project::agent().is_some() {
         return Err(Exit::usage(
             "trk tui is a screen for people. For you: trk next claims work, trk mine shows yours, trk ls finds issues, trk status --problems says what waits for a person",
@@ -127,12 +154,21 @@ pub fn run(screen: Screen) -> Result<String, Exit> {
     s.refresh(Duration::MAX)?;
     let folder = s.folder.clone();
     let start = screen.start(&mut s, remembered(&folder))?;
+    if screen.check {
+        return Ok(String::new());
+    }
+    let key = s.entry.key.clone();
     drop(s);
     // https://no-color.org: any value but an empty one.
     let color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
     // Whoever selects text more often than they click.
     let without_mouse = std::env::var("TRK_MOUSE").is_ok_and(|value| matches!(value.to_lowercase().as_str(), "off" | "0" | "no" | "false"));
     let left = tui::run(Commands::default, (Theme { color }, screen.silent, !without_mouse), start, move |stand| remember(&folder, stand))?;
+    if let Some(next) = &left.next {
+        let failed = elsewhere::become_it(next, screen.silent, &farewell(&key, &left));
+        tui::leave();
+        return Err(failed);
+    }
     let stored = match left.stored.as_slice() {
         [] => String::new(),
         [one] => format!("Stored before this closed: {one}\n"),
@@ -361,6 +397,14 @@ impl Source for Commands {
 
     fn documents(&mut self) -> Result<Documents, String> {
         self.open(false).map(|open| markdown_files::all(&open.session.project.root, &open.session.entry.key)).map_err(|exit| exit.reason)
+    }
+
+    fn projects(&mut self) -> Result<Vec<Elsewhere>, String> {
+        self.open(false).map(|open| elsewhere::all(&open.session.project, &open.session.entry.key)).map_err(|exit| exit.reason)
+    }
+
+    fn try_out(&mut self, to: &Elsewhere) -> Result<(), String> {
+        elsewhere::try_out(to)
     }
 
     fn edit_document(&mut self, path: &str) -> Result<String, String> {

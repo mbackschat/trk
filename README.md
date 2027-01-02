@@ -76,7 +76,7 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
   <a href="docs/guides/screen.md"><img src="docs/media/screen.svg" alt="trk tui with the tab For you. A line at the top says how the project stands. On the left four issues wait: a question of an agent, two reviews and a new report to sort, and below them stands what is being worked on and what was closed lately. On the right is the chosen review with the summary of the agent, two confirmed points and the two issues that can start once it is accepted." width="100%"></a>
 </p>
 
-`trk tui` is made for the person who gives work to agents. It opens with how the project stands and what waits for you, with the evidence beside each issue. Accepting is one key, an answer one sentence, and the next issue is chosen by itself. Use the keyboard, the mouse or both.
+`trk tui` is made for the person who gives work to agents. It opens with how the project stands and what waits for you, with the evidence beside each issue. Accepting is one key, an answer one sentence, and the next issue is chosen by itself. Use the keyboard, the mouse or both, and go from one project to the next without leaving it.
 
 | Tab | It answers |
 | --- | --- |

@@ -129,6 +129,8 @@ pub enum Act {
     Editor,
     Ask,
     Refresh,
+    /// The list of the other projects.
+    Projects,
     Help,
     /// The mouse for this screen or for the terminal.
     Mouse,
@@ -361,6 +363,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Edit, "e", "edit its text", true, (KeyCode::Char('e'), NONE)),
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),
     key!(PAGES, Act::Refresh, "R", "refresh", false, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
+    key!(PAGES, Act::Projects, "P", "open another project of this computer", false, (KeyCode::Char('P'), KeyModifiers::SHIFT), (KeyCode::Char('P'), NONE)),
     key!(PAGES, Act::Mouse, "M", "the mouse selects text, or works here again", false, (KeyCode::Char('M'), KeyModifiers::SHIFT), (KeyCode::Char('M'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
     key!(ALL, Act::Suspend, "Ctrl-Z", "pause, fg brings it back", false, (KeyCode::Char('z'), CONTROL)),

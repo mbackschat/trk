@@ -109,6 +109,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Say what agents do next | `6`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
 | Move work on a board | `7`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
 | Give chosen issues to an agent | `y` and `Enter` copy `trk next 3 8`. Paste it into the session. The same menu has their numbers and links. |
+| Go to another project | `P`, or click the name of the project in the first line, and choose it. What you have begun here is still there when you come back. |
 | Repeat something in a script | `c` shows your decisions as commands |
 
 ## When something is refused
