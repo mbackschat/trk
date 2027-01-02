@@ -52,6 +52,8 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
     // The place of the first row of each column among all rows.
     let first: Vec<usize> = columns.iter().scan(0, |next, column| Some(std::mem::replace(next, *next + column.rows.len()))).collect();
     let chosen = app.row();
+    // Over it stands the opened issue then, and only one place is shown reversed.
+    let (is_active, mark) = (app.opened.is_empty(), if app.opened.is_empty() { theme.chosen() } else { theme.title() });
     let here = first.iter().rposition(|from| *from <= chosen).unwrap_or_default();
     let most = usize::from(area.width / column).clamp(1, columns.len());
     let from = (here + 1).saturating_sub(most);
@@ -77,7 +79,7 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         let column = columns[place];
         let mut title = heading(shown, &column.by, column.rows.len(), theme);
         let body = if boxed {
-            pane(frame, theme, *area, title, place == here, true)
+            pane(frame, theme, *area, title, place == here && is_active, true)
         } else {
             let [line, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(*area);
             title = page::cut(title, usize::from(area.width).saturating_sub(3));
@@ -93,14 +95,14 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
             for (at, mut text) in title.into_iter().enumerate() {
                 text.spans.insert(0, Span::raw(if at == 0 { sign(app, row == chosen, one) } else { "  ".into() }));
                 let text = Line::from(page::ends(page::mark(text.spans, &shown.words), Vec::new(), width));
-                lines.push((Some(row), if row == chosen { page::plain(&text, theme.chosen()) } else { text }));
+                lines.push((Some(row), if row == chosen { page::plain(&text, mark) } else { text }));
             }
             let unsent = shown.collected.iter().find(|kept| kept.decision.issue == Some(one.issue.number));
             let unsent = unsent.map(|kept| Line::styled(format!("    → {}", page::clean(&decide::words(&shown.tracker, &kept.decision))), theme.good()));
             let more = unsent.unwrap_or(more);
             if !more.spans.is_empty() {
                 let line = Line::from(page::ends(more.spans, Vec::new(), width)).style(more.style);
-                lines.push((Some(row), if row == chosen { page::plain(&line, theme.chosen()) } else { line }));
+                lines.push((Some(row), if row == chosen { page::plain(&line, mark) } else { line }));
             }
         }
         // Cards with air between them are read faster, if all of them still have room.

@@ -66,7 +66,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     if area.height < LOW && app.filter.is_empty() && typed(app).is_none() {
         searching.clear();
     }
-    let counts = app.view == View::Figures && app.opened.is_empty();
+    let counts = app.view == View::Figures && (app.opened.is_empty() || boxed);
     let papers = app.view == View::Documents && app.opened.is_empty();
     let sets = app.view == View::Settings && app.opened.is_empty();
     let menus = if has_bar && !counts && !papers && !sets { fields(app, theme, area.width.into()) } else { Vec::new() };
@@ -104,7 +104,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
             Span::styled(" ▾", theme.accent()),
             Span::styled(if app.filter.is_empty() { "" } else { "   counts all issues, also those that the search hides" }, theme.quiet()),
         ];
-        app.spot(Rect { width: bar.width.min(36), ..bar }, Spot::Key(Act::Fields));
+        if app.opened.is_empty() {
+            app.spot(Rect { width: bar.width.min(36), ..bar }, Spot::Key(Act::Fields));
+        }
         frame.render_widget(Paragraph::new(Line::from(spans.to_vec())), bar);
     }
     if let Some(shown) = app.shown.as_ref().filter(|_| papers) {
@@ -140,9 +142,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     let asks = app.over.is_some() || app.dialog.is_some() && typed(app).is_none() && app.shown.is_some();
     let floats = asks && (boxed || area.height >= FRAMED);
     if !asks {
-        behind(frame, app, theme, middle, boxed, true);
+        behind(frame, app, theme, middle, boxed, (true, 0));
     } else if let Some(field) = choosing(app) {
-        behind(frame, app, theme, middle, boxed, false);
+        behind(frame, app, theme, middle, boxed, (false, 0));
         dim(frame, &[bar, search, foot]);
         // Below the name that it belongs to, as a menu opens everywhere.
         let before = menus.iter().take_while(|(one, _)| Some(*one) != field).flat_map(|(_, spans)| spans).map(Span::width).sum::<usize>();
@@ -150,7 +152,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         let before = if is_section || field.is_some_and(|field| menus.iter().any(|(one, _)| *one == field)) { before as u16 } else { 0 };
         popover(frame, app, theme, middle, Stands::Below(before), floats);
     } else if boxed {
-        let (left, right) = behind(frame, app, theme, middle, boxed, false);
+        // Over a window the question stands below it, and how high it is shows only once it is drawn.
+        let in_window = !whole && app.part().is_none() && has_window(app);
+        let below = Rect { y: middle.y + middle.height / 3, height: middle.height - middle.height / 3, ..middle };
+        let question = if in_window { popover(frame, app, theme, below, Stands::Bottom, floats) } else { 0 };
+        let (left, right) = behind(frame, app, theme, middle, boxed, (false, question));
         // What it is about stays as it is. A new issue is about nothing that stands there.
         let evidence = right.filter(|_| !whole && app.part().is_none());
         // Colors are tried on everything.
@@ -158,7 +164,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
             dim(frame, &[foot, evidence.unwrap_or_default()]);
         }
         let place = evidence.and(left).map_or(middle, |left| Rect { width: left.width, ..middle });
-        popover(frame, app, theme, place, Stands::Middle, floats);
+        let (place, stands) = if in_window { (below, Stands::Bottom) } else { (place, Stands::Middle) };
+        popover(frame, app, theme, place, stands, floats);
     } else if whole {
         popover(frame, app, theme, middle, Stands::Middle, floats);
     } else {
@@ -173,7 +180,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         let below = Rect { y: middle.bottom() - most, height: most, ..middle };
         let used = popover(frame, app, theme, below, Stands::Bottom, floats);
         let above = Rect { height: all - used, ..middle };
-        behind(frame, app, theme, above, boxed, false);
+        behind(frame, app, theme, above, boxed, (false, 0));
     }
     let (lines, spots) = footer(app, theme, area.width.into(), feet, !floats);
     let above = lines.len().saturating_sub(foot.height.into()) as u16;
@@ -211,6 +218,11 @@ fn dim(frame: &mut Frame, except: &[Rect]) {
     }
 }
 
+/// Whether an opened issue stands in a window over a tab that fills the whole width. Beside a list it has a place of its own.
+fn has_window(app: &App) -> bool {
+    !app.opened.is_empty() && matches!(app.view, View::Board | View::Figures)
+}
+
 /// The menu of the search that is open, and for which field. None inside if it is the one with all fields.
 fn choosing(app: &App) -> Option<Option<Field>> {
     match app.dialog.as_ref().filter(|_| app.over.is_none())? {
@@ -240,7 +252,7 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
     let sides = if floats { 4 } else { 0 };
     let mut width = room.min(MOST);
     let at = app.place();
-    let close = keys::at(at).find(|key| matches!(key.act, Act::Close | Act::Back)).map(|key| format!(" {} {} ", key.sign, key.words)).unwrap_or_default();
+    let close = leaves(at).map(|(words, _)| words).unwrap_or_default();
     let inner = |width: u16| usize::from(width.saturating_sub(sides));
     let mut spots = Vec::new();
     let (title, mut lines, mut seen) = if let Some(scroll) = app.over {
@@ -304,9 +316,7 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
         more(frame, theme, (inside.right() - 1, area.y), hidden, MORE);
         return height;
     }
-    let corner = Rect { x: area.right().saturating_sub(close.len() as u16 + 2), y: area.y, width: close.len() as u16, height: 1 };
-    frame.render_widget(Paragraph::new(close).style(Style::reset().patch(theme.tab())), corner);
-    app.spot(corner, Spot::Key(if app.over.is_some() { Act::Back } else { Act::Close }));
+    way_out(frame, app, theme, area);
     let lower = Rect { x: area.x + 1, y: area.bottom() - 1, width: area.width.saturating_sub(12), height: 1 };
     let (mut keys, spots) = signs(at, theme, lower.width.into(), 1, |binding| (!matches!(binding.act, Act::Close | Act::Back)).then(|| app.does(binding)));
     let keys = keys.remove(0);
@@ -320,8 +330,23 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
     height
 }
 
-/// The list and the issue beside it, each in its frame. Returns where they are.
-fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: bool, active: bool) -> (Option<Rect>, Option<Rect>) {
+/// The key that closes what has the keys, as it stands in the edge.
+fn leaves(at: Place) -> Option<(String, Act)> {
+    keys::at(at).find(|key| matches!(key.act, Act::Close | Act::Back)).map(|key| (format!(" {} {} ", key.sign, key.words), key.act))
+}
+
+/// That key at the right end of the upper edge, where it can be clicked.
+fn way_out(frame: &mut Frame, app: &App, theme: Theme, area: Rect) {
+    let Some((words, act)) = leaves(app.place()) else { return };
+    let width = Span::raw(words.as_str()).width() as u16;
+    let corner = Rect { x: area.right().saturating_sub(width + 2), y: area.y, width, height: 1 };
+    frame.render_widget(Paragraph::new(words).style(Style::reset().patch(theme.tab())), corner);
+    app.spot(corner, Spot::Key(act));
+}
+
+/// The list and the issue beside it, each in its frame, or the issue in a window over what fills the whole width. Returns where they are. They
+/// are active or leave the last lines to a question.
+fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: bool, (active, question): (bool, u16)) -> (Option<Rect>, Option<Rect>) {
     if area.height < 2 {
         return (None, None);
     }
@@ -337,13 +362,20 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         return (None, None);
     };
     let opened = app.opened.last().map(|opened| (opened.scroll, opened.link));
-    if opened.is_none() && app.view == View::Board {
-        board(frame, app, shown, theme, area, boxed);
-        return (None, None);
-    }
-    if opened.is_none() && app.view == View::Figures {
-        figures::figures(frame, app, shown, theme, area, boxed);
-        return (None, None);
+    let in_window = boxed && has_window(app);
+    if matches!(app.view, View::Board | View::Figures) && (opened.is_none() || in_window) {
+        if app.view == View::Board {
+            board(frame, app, shown, theme, area, boxed);
+        } else {
+            figures::figures(frame, app, shown, theme, area, boxed);
+        }
+        if !in_window {
+            return (None, None);
+        }
+        for place in area.positions() {
+            frame.buffer_mut()[place].modifier.insert(Modifier::DIM);
+        }
+        app.spot(area, Spot::Behind);
     }
     // The project comes first, but not before what somebody has come for.
     let has_room = area.height >= if boxed { 14 } else { 10 };
@@ -359,7 +391,11 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     } else {
         area
     };
-    let (left, right) = if boxed && app.view != View::Figures {
+    let (left, right) = if in_window {
+        let place = look::over(area, question);
+        frame.render_widget(Clear, place);
+        (None, Some(place))
+    } else if boxed {
         let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Min(1)]).areas(area);
         (Some(left), Some(right))
     } else if opened.is_some() || app.previewed().is_some() {
@@ -423,8 +459,13 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         height_of_page = Some(height);
         (app.length, app.named) = (page.lines.len(), page.links);
         let read = ((first + height) * 100).checked_div(page.lines.len()).unwrap_or_default().min(100);
-        more(frame, theme, (inside.right() - 1, right.y), (scroll.min(last) > 0, scroll < last), &format!("{read} %"));
+        let edge = if in_window { right.bottom() - 1 } else { right.y };
+        more(frame, theme, (inside.right() - 1, edge), (scroll.min(last) > 0, scroll < last), &format!("{read} %"));
         frame.render_widget(Paragraph::new(page.lines.into_iter().skip(scroll.min(last)).take(height).collect::<Vec<_>>()), inside);
+        // A question over it has the keys, and names the one that closes it.
+        if in_window && active {
+            way_out(frame, app, theme, right);
+        }
     }
     if let Some(height) = height_of_page {
         app.height = height;

@@ -20,6 +20,7 @@ mod settings;
 mod starting;
 mod stored;
 mod typing;
+mod window;
 
 use crate::cli::World;
 use pressing::{Keys, is_on, keys, label, literally, tab};

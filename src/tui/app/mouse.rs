@@ -231,6 +231,11 @@ impl App {
     fn leave_box(&mut self) -> Vec<Effect> {
         match &self.dialog {
             _ if self.over.is_some() => return self.press(Act::Back),
+            // Beside the window with an opened issue. All that was opened there is closed.
+            None => {
+                self.opened.clear();
+                return self.look();
+            }
             Some(Dialog::Check { what: Ticks::Shown(_), checks, .. }) if checks.iter().any(|check| check.touched) => return self.press(Act::Enter),
             Some(Dialog::Check { what: Ticks::Shown(_), .. } | Dialog::Choose { what: Pick::Value(_), .. }) => self.dialog = None,
             _ => return self.press(Act::Close),

@@ -222,6 +222,16 @@ pub(super) fn pane(frame: &mut Frame, theme: Theme, area: Rect, title: Vec<Span<
     inner
 }
 
+/// Where an opened issue stands over what fills the whole width. The names of the columns and the edges of the rest stay in sight, so that it is
+/// clear where somebody is. Its last lines are left to a question, if there is one.
+pub(super) fn over(area: Rect, question: u16) -> Rect {
+    /// Wider lines are hard to read.
+    const MOST: u16 = 104;
+    let (width, air) = ((area.width - 8).min(MOST), if area.height >= 20 { 2 } else { 0 });
+    let height = (area.height - air).saturating_sub(air / 2 + question).max(3).min(area.height - air);
+    Rect { x: area.x + (area.width - width) / 2, y: area.y + air, width, height }
+}
+
 /// A text needs air beside the lines of its frame.
 pub(super) fn padded(area: Rect, boxed: bool) -> Rect {
     if boxed { area.inner(Margin::new(1, 0)) } else { area }
