@@ -401,7 +401,7 @@ fn ui_39_cards_move_to_the_next_column_and_nothing_gets_there_that_work_has_to_b
     screen.press(keys![View(Board)]);
     let text = screen.until("the columns beside", |text| text.contains("Backlog 2 ›"));
     let at = |name: &str| text.lines().position(|line| line.contains(name)).unwrap_or_else(|| panic!("{name} in {text}"));
-    assert!(at("PAY-1  Invoice") < at("  PAY-4! Total") && at("PAY-4! Total") < at("PAY-3  Receipt"), "{text}");
+    assert!(at("PAY-1  Invoice") < at("└ PAY-4! Total") && at("PAY-4! Total") < at("PAY-3  Receipt"), "{text}");
 
     // Work is begun by whoever claims it.
     screen.sends(RIGHT);

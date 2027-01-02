@@ -86,10 +86,10 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         };
         let width = usize::from(body.width);
         let mut lines = Vec::new();
-        let depths = row::depths(&column.rows);
+        let leads = row::leads(&row::depths(&column.rows));
         for (index, one) in column.rows.iter().enumerate() {
             let row = first[place] + index;
-            let (title, more) = row::card(shown, one, &column.by, depths[index], theme, width);
+            let (title, more) = row::card(shown, one, &column.by, &leads[index], theme, width);
             for (at, mut text) in title.into_iter().enumerate() {
                 text.spans.insert(0, Span::raw(if at == 0 { sign(app, row == chosen, one) } else { "  ".into() }));
                 let text = Line::from(page::ends(page::mark(text.spans, &shown.words), Vec::new(), width));
@@ -321,10 +321,10 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
         row.set(row.get() + 1);
     };
     // One issue in one line, with the same columns in the whole list.
-    let first = |one: &Row, by: &By, columns: &Columns, indent: usize| {
+    let first = |one: &Row, by: &By, columns: &Columns, lead: &str| {
         let is_here = row.get() == chosen;
-        let mut spans = vec![Span::raw(format!("{}{}", sign(app, is_here, one), " ".repeat(indent)))];
-        spans.extend(columns.line(shown, one, by, theme, width.saturating_sub(indent + 2)));
+        let mut spans = vec![Span::raw(sign(app, is_here, one)), Span::styled(lead.to_owned(), theme.quiet())];
+        spans.extend(columns.line(shown, one, by, theme, width.saturating_sub(Span::raw(lead).width() + 2)));
         let line = Line::from(spans);
         (Some(row.get()), if is_here { page::plain(&line, here) } else { line })
     };
@@ -368,7 +368,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
                 continue;
             }
             for one in rows {
-                lines.push(first(one, &By::Nothing, &columns, 2));
+                lines.push(first(one, &By::Nothing, &columns, "  "));
                 below(&mut lines, one);
             }
             if progress.open.len() > rows.len() {
@@ -386,7 +386,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             }
         }
         for one in shown.loose().iter().filter(|_| !is_folded) {
-            lines.push(first(one, &By::Nothing, &columns, 2));
+            lines.push(first(one, &By::Nothing, &columns, "  "));
             below(&mut lines, one);
         }
         if shown.searched {
@@ -428,12 +428,12 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             }
             lines.push((None, head(OPENED, name, right, theme, width)));
         }
-        for (one, depth) in section.rows.iter().zip(row::depths(&section.rows)) {
+        for (one, (lead, _)) in section.rows.iter().zip(row::leads(&row::depths(&section.rows))) {
             let mut texts = match app.view {
                 View::You => decision(shown, one, theme),
                 View::Agents => claim(shown, one, theme),
                 _ => {
-                    lines.push(first(one, &section.by, &columns, depth.min(2) * 2));
+                    lines.push(first(one, &section.by, &columns, &lead));
                     below(&mut lines, one);
                     continue;
                 }

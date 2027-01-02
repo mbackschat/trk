@@ -444,7 +444,7 @@ fn is_open(text: &str) -> bool {
 /// Whether this issue has the highlight. Between that and its number stands how far it is.
 fn chosen(text: &str, issue: &str) -> bool {
     text.lines().any(|line| {
-        let row = left(line).strip_prefix('>').map(str::trim_start);
+        let row = left(line).strip_prefix('>').map(|row| row.trim_start_matches([' ', '├', '└']));
         row.is_some_and(|row| row.starts_with(issue) || row.split_once(' ').is_some_and(|(sign, rest)| sign.chars().count() == 1 && rest.starts_with(issue)))
     })
 }

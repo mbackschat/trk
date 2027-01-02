@@ -35,6 +35,24 @@ pub fn depths(rows: &[Row]) -> Vec<usize> {
     rows.iter().map(depth).collect()
 }
 
+/// The lines that lead from a parent to its parts, for each row: one for its first line and one for what wraps below it. From the third level
+/// on they stay where they are, because a title needs the room.
+pub fn leads(depths: &[usize]) -> Vec<(String, String)> {
+    const DEEPEST: usize = 2;
+    // Whether another part of the same parent follows.
+    let goes_on = |at: usize, level: usize| depths[at + 1..].iter().map(|depth| (*depth).min(DEEPEST)).find(|depth| *depth <= level) == Some(level);
+    let lines = |(at, depth): (usize, &usize)| {
+        let own = (*depth).min(DEEPEST);
+        let before: String = (1..own).map(|level| if goes_on(at, level) { "│ " } else { "  " }).collect();
+        match (own, own > 0 && goes_on(at, own)) {
+            (0, _) => (String::new(), String::new()),
+            (_, true) => (format!("{before}├ "), format!("{before}│ ")),
+            (_, false) => (format!("{before}└ "), format!("{before}  ")),
+        }
+    };
+    depths.iter().enumerate().map(lines).collect()
+}
+
 /// How wide each column is, the same for all rows of a list. 0 leaves it out.
 pub struct Columns {
     sign: usize,
@@ -124,10 +142,9 @@ impl Columns {
 }
 
 /// A card of the board: the title in up to two lines, and below it where the issue stands with what else is worth knowing.
-pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, theme: Theme, width: usize) -> (Vec<Line<'static>>, Line<'static>) {
+pub fn card(shown: &Shown, row: &Row, by: &By, (lead, below): &(String, String), theme: Theme, width: usize) -> (Vec<Line<'static>>, Line<'static>) {
     const INDENT: usize = 4;
-    let inside = " ".repeat(depth.min(2) * 2);
-    let width = width.saturating_sub(inside.len());
+    let width = width.saturating_sub(wide(lead));
     let words = format!("{}{} {}", shown.tracker.name(row.issue.number), mark(row.issue.priority), clean(&row.issue.title));
     let mut title = Vec::new();
     // Two characters are for the sign of the chosen card.
@@ -151,12 +168,13 @@ pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, theme: Theme, width
     let title = title.into_iter().enumerate().map(|(index, text)| {
         // The mark is one character behind the name, unless there was no room even for that.
         let end = text.char_indices().nth(name + 1).map(|(at, _)| at).filter(|_| index == 0);
-        let Some(end) = end else { return Line::raw(format!("{inside}{text}")) };
+        let start = Span::styled(if index == 0 { lead } else { below }.clone(), theme.quiet());
+        let Some(end) = end else { return Line::from(vec![start, Span::raw(text)]) };
         let mark = Span::styled(text[name..end].to_owned(), theme.priority(row.issue.priority));
-        Line::from(vec![Span::raw(format!("{inside}{}", &text[..name])), mark, Span::raw(text[end..].to_owned())])
+        Line::from(vec![start, Span::raw(text[..name].to_owned()), mark, Span::raw(text[end..].to_owned())])
     });
     let cells = Cells::of(shown, row, by);
-    let parent = row.issue.parent.filter(|_| depth == 0).map(|parent| format!("part of {}", shown.tracker.name(parent))).unwrap_or_default();
+    let parent = row.issue.parent.filter(|_| lead.is_empty()).map(|parent| format!("part of {}", shown.tracker.name(parent))).unwrap_or_default();
     let quiet = theme.quiet();
     let beyond = beyond(shown, row).unwrap_or_default().to_owned();
     let mut parts = [
@@ -174,9 +192,9 @@ pub fn card(shown: &Shown, row: &Row, by: &By, depth: usize, theme: Theme, width
     }
     let mut more = Line::default();
     for (words, style) in parts.into_iter().filter(|(words, _)| !words.is_empty()) {
-        let before = if more.spans.is_empty() { format!("{inside}{}", " ".repeat(INDENT)) } else { " · ".into() };
+        let before = if more.spans.is_empty() { format!("{below}{}", " ".repeat(INDENT)) } else { " · ".into() };
         // Half a word says nothing.
-        if !more.spans.is_empty() && more.width() + wide(&before) + wide(&words) > width + inside.len() {
+        if !more.spans.is_empty() && more.width() + wide(&before) + wide(&words) > width + wide(lead) {
             continue;
         }
         more.spans.extend([Span::styled(before, quiet), Span::styled(words, style)]);

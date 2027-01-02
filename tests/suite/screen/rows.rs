@@ -535,3 +535,26 @@ fn ui_32_every_tab_and_box_can_be_drawn_in_every_size() {
         }
     }
 }
+
+/// UI-48: an indent without a line looked like a fault to the owner (TRK-339).
+#[test]
+fn ui_48_lines_lead_from_a_parent_to_its_parts() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for title in ["Parent", "Part", "Group", "Below it", "Last with words that do not fit into one line of a card", "Alone"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    anna.ok(&["set", "2", "3", "5", "--parent", "1"]);
+    anna.ok(&["set", "4", "--parent", "3"]);
+    let mut screen = opened(&anna, (130, 40));
+    screen.press(keys![View(Work)]);
+    for line in ["◌ PAY-1  Parent", "  ├ ○ PAY-2  Part", "├ ◌ PAY-3  Group", "  │ └ ○ PAY-4  Below it", "  └ ○ PAY-5  Last with", "  ○ PAY-6  Alone"]
+    {
+        screen.shows(line);
+    }
+    // On the board a title wraps, and the line goes on beside it.
+    screen.press(keys![View(Board)]);
+    let text = screen.until("the cards", |text| text.contains("└ PAY-5 Last with") || text.contains("└ PAY-5  Last with"));
+    assert!(text.contains("├ PAY-2") && text.contains("│ └ PAY-4"), "{text}");
+    screen.press(keys![Quit]);
+}

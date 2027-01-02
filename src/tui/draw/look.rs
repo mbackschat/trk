@@ -2,7 +2,7 @@
 //!
 //! Each color has one meaning on every tab (UI-41). Cyan is where something happens: the keys, and what somebody works on. Blue can be taken,
 //! yellow waits for a person, green is done, red is urgent or late, and magenta says where an issue belongs. What can wait is dim. They are
-//! the 16 of the terminal, so its own theme makes them readable on its background, and a sign or word says the same without them.
+//! the 16 of the terminal, so its own theme makes them readable on its background, except for the blue, and a sign or word says the same without them.
 use super::lists::SMALL;
 use crate::{
     rules::{Action, Actor, Category, Issue, Obstacle, Reason, Tracker},
@@ -20,6 +20,10 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, BorderType, Borders},
 };
+
+/// The one color that is not of the terminal: its blue and light blue have a contrast of 2.4 to 1 on black in the Terminal of macOS, and this one
+/// 5.9 on black and 3.6 on white (2027-01-02).
+const READY: Color = Color::Indexed(33);
 
 /// With `NO_COLOR` only bold, dim and reversed are left, and every sign.
 #[derive(Clone, Copy)]
@@ -79,7 +83,7 @@ impl Theme {
     pub fn stage(self, stage: Stage) -> Style {
         match stage {
             Stage::Idea | Stage::Held | Stage::Dropped => self.quiet(),
-            Stage::Ready => self.colored(Color::LightBlue),
+            Stage::Ready => self.colored(READY),
             Stage::Worked => self.accent(),
             Stage::Person => self.colored(Color::Yellow),
             Stage::Done => self.good(),
