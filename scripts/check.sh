@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs all checks and keeps the build folder small. Usage: scripts/check.sh [[commit] test filter...]
 # With filters it runs only the matching tests. With commit before them, also everything that takes seconds, and the tests that fit the changed
-# files, which scripts/affected.py chooses. With linux alone, the linter for Linux.
+# files, which scripts/affected.py chooses. With waiting alone, the related tests that had no room there. With linux alone, the linter for Linux.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -54,6 +54,19 @@ if [ "${1:-}" = linux ]; then
     exit
 fi
 
+if [ "${1:-}" = waiting ]; then
+    chosen=$(python3 -B scripts/affected.py --waiting)
+    if [ -z "$chosen" ]; then
+        echo "no test waits"
+        exit
+    fi
+    # shellcheck disable=SC2086
+    nice -n 10 cargo test --locked --quiet --test suite -- $chosen
+    # shellcheck disable=SC2086
+    python3 -B scripts/affected.py --ran $chosen
+    exit
+fi
+
 if [ "${1:-}" = commit ]; then
     shift
     quick
@@ -62,14 +75,18 @@ if [ "${1:-}" = commit ]; then
     # Names of tests have no spaces.
     # shellcheck disable=SC2086
     nice -n 10 cargo test --locked --quiet --test suite -- $chosen
+    # shellcheck disable=SC2086
+    python3 -B scripts/affected.py --ran $chosen
     exit
 fi
 if [ $# -gt 0 ]; then
     nice -n 10 cargo test --locked --quiet --lib --test suite -- "$@"
+    python3 -B scripts/affected.py --ran "$@"
     exit
 fi
 # What takes seconds comes before the long tests, so that a small slip does not cost a whole run.
 quick
 nice -n 10 cargo test --locked --quiet
+python3 -B scripts/affected.py --ran
 nice -n 10 python3 -B scripts/test_walkthrough.py
 scripts/walkthrough.sh
