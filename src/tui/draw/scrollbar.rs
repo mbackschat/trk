@@ -1,7 +1,13 @@
 //! Whether there is more than what is seen: as a bar in the frame, and in words where there is no frame.
 use super::Theme;
 use crate::tui::app::{App, Bar, Spot};
-use ratatui::{Frame, layout::Rect, style::Style, text::Span, widgets::Paragraph};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    style::{Modifier, Style},
+    text::Span,
+    widgets::Paragraph,
+};
 
 /// Where nobody has a place in it.
 pub(super) const MORE: &str = "more";
@@ -12,7 +18,8 @@ pub(super) fn bar(frame: &mut Frame, app: &App, theme: Theme, area: Rect, bar: B
     let Some((top, long)) = bar.stands(line.height.into()) else { return false };
     let style = if active { theme.accent() } else { theme.quiet() };
     for place in (Rect { y: line.y + top as u16, height: long as u16, ..line }).positions() {
-        frame.buffer_mut()[place].set_symbol("█").set_style(style);
+        // The Terminal of macOS leaves gaps between blocks that stand above each other, but fills the background of a cell (UI-64).
+        frame.buffer_mut()[place].set_symbol(" ").set_style(style.add_modifier(Modifier::REVERSED));
     }
     app.spot(line, Spot::Bar(bar));
     true

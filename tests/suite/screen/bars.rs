@@ -4,7 +4,7 @@ use super::{
     *,
 };
 use crossterm::event::{MouseButton, MouseEventKind as Kind};
-use ratatui::buffer::Buffer;
+use ratatui::{buffer::Buffer, style::Modifier};
 use trk::tui::{Bar, Scrolls};
 
 const WIDE: (u16, u16) = (200, 40);
@@ -12,9 +12,11 @@ const PRESS: Kind = Kind::Down(MouseButton::Left);
 const DRAG: Kind = Kind::Drag(MouseButton::Left);
 const LET_GO: Kind = Kind::Up(MouseButton::Left);
 
-/// The lines of the bar in this column of the screen, the first and the last one.
+/// The lines of the bar in this column of the screen, the first and the last one. It is a background, because blocks above each other had gaps in
+/// the Terminal of macOS (the owner, 2027-01-02).
 fn bar(screen: &Buffer, x: u16) -> Option<(u16, u16)> {
-    let found: Vec<u16> = (3..screen.area.height - 3).filter(|y| screen[(x, *y)].symbol() == "█").collect();
+    let found: Vec<u16> =
+        (3..screen.area.height - 3).filter(|y| screen[(x, *y)].symbol() == " " && screen[(x, *y)].modifier.contains(Modifier::REVERSED)).collect();
     assert!(found.is_sorted_by(|one, next| one + 1 == *next), "{found:?}");
     Some((*found.first()?, *found.last()?))
 }
