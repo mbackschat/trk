@@ -109,8 +109,8 @@ fn ui_42_the_wheel_scrolls_what_is_under_the_pointer() {
     let seen = board.seen();
     assert!(!seen.contains("Line 2 ") && seen.contains("Line 10") && board.app.place() == At::List && chosen(&seen, "PAY-5"), "{seen}");
     let (before, list) = (board.app.row(), board.at("○ PAY-5"));
-    board.does(MouseEventKind::ScrollUp, list);
-    assert_eq!(board.app.row() + 1, before);
+    board.does(MouseEventKind::ScrollDown, list);
+    assert_eq!(board.app.row(), before + 1);
 }
 
 /// UI-42: A card is taken to another column, with the rules and questions of its key.
@@ -128,7 +128,7 @@ fn ui_42_a_card_is_dragged_to_another_column() {
         let seen = board.seen();
         (seen, board.does(MouseEventKind::Up(MouseButton::Left), (to.0, to.1 + 3)))
     };
-    let (seen, _) = drag(&mut board, card, "Backlog");
+    let (seen, _) = drag(&mut board, card, "· Backlog");
     assert!(seen.contains("let go: PAY-5 → Backlog"), "{seen}");
     assert_eq!(board.kept.iter().map(|one| one.decision.row["state"].clone()).collect::<Vec<_>>(), [json!("backlog")]);
     // Only work brings an issue there.

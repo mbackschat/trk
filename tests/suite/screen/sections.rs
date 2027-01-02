@@ -39,22 +39,22 @@ fn ui_48_the_work_is_listed_by_what_belongs_together() {
     board.press(keys![Sections]);
     assert!(board.seen().contains("only the list of 3 can be sectioned in another way"), "{}", board.seen());
     board.press(keys![View(Work)]);
-    assert!(board.seen().contains(&format!("[{} 5]", tab(View::Work))) && board.seen().contains("List by: state ▾"), "{}", board.seen());
+    assert!(board.seen().contains(&format!("[{} 4]", tab(View::Work))) && board.seen().contains("List by: state ▾"), "{}", board.seen());
     let by = |board: &mut Board, name: &str| {
         board.press(keys![Sections, name, Enter]);
         let seen = board.seen();
         assert!(
             seen.contains(&format!("Open issues by {name}"))
                 && seen.contains(&format!("List by: {name} ▾"))
-                && seen.contains(&format!("[{} 5]", tab(View::Work))),
+                && seen.contains(&format!("[{} 4]", tab(View::Work))),
             "{seen}"
         );
         board.sections().iter().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
     };
-    assert_eq!(by(&mut board, "milestone"), ["▾ M1 Beta · 3 1/3 ███░░░░░░░", "▾ No milestone · 2 0/2 ░░░░░░░░░░"]);
-    assert_eq!(by(&mut board, "label"), ["▾ Backend · 2 1/2 █████░░░░░", "▾ Urgent work · 1 0/1 ░░░░░░░░░░", "▾ No label · 3 0/3 ░░░░░░░░░░"]);
-    assert_eq!(by(&mut board, "assignee"), ["▾ anna · 1 0/1 ░░░░░░░░░░", "▾ No assignee · 4 1/4 ██░░░░░░░░"]);
-    assert_eq!(by(&mut board, "parent"), ["▾ PAY-1 Refunds · 2 1/2 █████░░░░░", "▾ No parent · 3 0/3 ░░░░░░░░░░"]);
+    assert_eq!(by(&mut board, "milestone"), ["▾ M1 Beta · 3 1/3 ███░░░░░░░", "▾ No milestone · 1 0/1 ░░░░░░░░░░"]);
+    assert_eq!(by(&mut board, "label"), ["▾ Backend · 2 1/2 █████░░░░░", "▾ Urgent work · 1 0/1 ░░░░░░░░░░", "▾ No label · 2 0/2 ░░░░░░░░░░"]);
+    assert_eq!(by(&mut board, "assignee"), ["▾ anna · 1 0/1 ░░░░░░░░░░", "▾ No assignee · 3 1/3 ███░░░░░░░"]);
+    assert_eq!(by(&mut board, "parent"), ["▾ PAY-1 Refunds · 2 1/2 █████░░░░░", "▾ No parent · 2 0/2 ░░░░░░░░░░"]);
     // The chosen issue stays chosen, and the board keeps its columns.
     board.press(keys![First]);
     assert!(chosen(&board.seen(), "PAY-2"));
@@ -76,30 +76,30 @@ fn ui_48_a_section_is_folded_and_never_looks_empty() {
         seen.contains("3 issues")
             && seen.contains("PAY-4  Icon")
             && seen.contains(&format!("{} open the section", sign(Act::Open)))
-            && seen.contains(&format!("[{} 5]", tab(View::Work))),
+            && seen.contains(&format!("[{} 4]", tab(View::Work))),
         "{seen}"
     );
     // A key for an issue says why it does nothing, and the next row is that of the next section.
     board.press(keys![Priority]);
     assert!(board.seen().contains("this section is folded"), "{}", board.seen());
     board.press(keys![Close, Down]);
-    assert!(chosen(&board.seen(), "PAY-5"));
+    assert!(chosen(&board.seen(), "PAY-3"));
     // A new look at the tracker, or another tab, changes nothing about it.
     board.reload();
     board.press(keys![View(Order), View(Work)]);
-    assert!(board.seen().contains("▸ ○ Todo · 3") && chosen(&board.seen(), "PAY-5"), "{}", board.seen());
+    assert!(board.seen().contains("▸ ○ Todo · 3") && chosen(&board.seen(), "PAY-3"), "{}", board.seen());
     board.press(keys![Up, Open]);
     assert!(chosen(&board.seen(), "PAY-1") && board.seen().contains("▾ ○ Todo · 3"), "{}", board.seen());
     // All at once, and back.
     board.press(keys![FoldAll]);
     let seen = board.seen();
-    assert!(board.sections().is_empty() && seen.contains("> ○ Todo · 3") && seen.lines().filter(|line| line.contains('▸')).count() == 2, "{seen}");
+    assert!(board.sections().is_empty() && seen.contains("> ○ Todo · 3") && seen.lines().filter(|line| line.contains('▸')).count() == 1, "{seen}");
     board.press(keys![FoldAll]);
-    assert_eq!(board.sections().len(), 3);
+    assert_eq!(board.sections().len(), 2);
     // With the mouse, and in the tab of the milestones, where the milestone is its own row.
-    board.click("Backlog · 1");
-    assert!(board.seen().contains("> · Backlog · 1"), "{}", board.seen());
-    board.click("Backlog · 1");
+    board.click("Done · 1");
+    assert!(board.seen().contains("> ✔ Done · 1"), "{}", board.seen());
+    board.click("Done · 1");
     board.press(keys![View(Milestones)]);
     board.click("> M1");
     let seen = board.seen();

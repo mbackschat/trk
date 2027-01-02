@@ -106,6 +106,8 @@ pub enum Pick {
     End,
     /// Into the clipboard.
     Copy,
+    /// How far a document is.
+    Status,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +155,11 @@ pub enum Means {
     Period(usize),
     Sections(Sections),
     Copy(String),
+    Status {
+        path: String,
+        was: String,
+        to: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -199,13 +206,15 @@ pub enum Order {
     Document { issue: u64, question: usize, path: String },
     /// A new milestone without a number.
     Milestone { number: Option<u64>, edit: Box<MilestoneEdit> },
+    /// What a document says about how far it is. `was` is what the person has seen.
+    Status { path: String, was: String, to: String },
 }
 
 impl Order {
     /// The first one, if there are several. Nought if it is about none.
     pub fn issue(&self) -> u64 {
         match self {
-            Self::Milestone { .. } => 0,
+            Self::Milestone { .. } | Self::Status { .. } => 0,
             Self::Undo { changes } => changes.first().map_or(0, |(issue, _)| *issue),
             Self::Release { issue, .. } | Self::Ask { issue, .. } | Self::Document { issue, .. } => *issue,
         }
@@ -227,7 +236,9 @@ impl Pick {
             Self::Value(field) => format!("Show only this: {}", field.name()),
             Self::New(part) => part.name().into(),
             Self::End => "What becomes of this milestone?".into(),
+            Self::Copy if name.is_empty() => "What to copy?".into(),
             Self::Copy => format!("What to copy from {name}?"),
+            Self::Status => "How far is this document?".into(),
         }
     }
 }
@@ -489,7 +500,8 @@ pub fn plan(tracker: &Tracker, issue: &Issue, means: &Means, now: Time) -> Optio
         | Means::Value(..)
         | Means::Period(_)
         | Means::Sections(_)
-        | Means::Copy(_) => {
+        | Means::Copy(_)
+        | Means::Status { .. } => {
             return None;
         }
     })

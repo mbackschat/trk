@@ -7,15 +7,24 @@ pub enum View {
     You,
     Agents,
     Work,
+    /// What nobody has planned yet.
+    Backlog,
     Milestones,
     Order,
     Board,
+    Documents,
     Figures,
     Sprint,
 }
 
 impl View {
-    pub const TABS: [Self; 8] = [Self::You, Self::Agents, Self::Work, Self::Milestones, Self::Order, Self::Board, Self::Figures, Self::Sprint];
+    pub const TABS: [Self; 10] =
+        [Self::You, Self::Agents, Self::Work, Self::Backlog, Self::Milestones, Self::Order, Self::Board, Self::Documents, Self::Figures, Self::Sprint];
+
+    /// Whether people put its issues in order.
+    pub fn is_ranked(self) -> bool {
+        matches!(self, Self::Order | Self::Backlog)
+    }
 }
 
 /// Where the person is. A key can mean something in one place and nothing in another.
@@ -208,7 +217,7 @@ pub const KEYS: &[Binding] = &[
         LISTS,
         Act::Raise,
         "K",
-        "up in the order of 5",
+        "up in the order, also of what is not planned",
         false,
         (KeyCode::Char('K'), KeyModifiers::SHIFT),
         (KeyCode::Char('K'), NONE),
@@ -218,7 +227,7 @@ pub const KEYS: &[Binding] = &[
         LISTS,
         Act::Lower,
         "J",
-        "down in the order of 5",
+        "down in it",
         false,
         (KeyCode::Char('J'), KeyModifiers::SHIFT),
         (KeyCode::Char('J'), NONE),
@@ -334,12 +343,14 @@ pub const KEYS: &[Binding] = &[
     key!(LISTS, Act::PreviousView, "Shift-Tab", "the view before", false, (KeyCode::BackTab, KeyModifiers::SHIFT), (KeyCode::BackTab, NONE)),
     key!(PAGES, Act::View(View::You), "1", "what waits for you", false, (KeyCode::Char('1'), NONE)),
     key!(PAGES, Act::View(View::Agents), "2", "who works on what", false, (KeyCode::Char('2'), NONE)),
-    key!(PAGES, Act::View(View::Work), "3", "all open issues by state", false, (KeyCode::Char('3'), NONE)),
-    key!(PAGES, Act::View(View::Milestones), "4", "the milestones with their issues", false, (KeyCode::Char('4'), NONE)),
-    key!(PAGES, Act::View(View::Order), "5", "what agents take next, to put it in order", false, (KeyCode::Char('5'), NONE)),
-    key!(PAGES, Act::View(View::Board), "6", "the work in columns", false, (KeyCode::Char('6'), NONE)),
-    key!(PAGES, Act::View(View::Figures), "7", "how the project develops, in figures", false, (KeyCode::Char('7'), NONE)),
-    key!(PAGES, Act::View(View::Sprint), "8", "the sprints, if there are any", false, (KeyCode::Char('8'), NONE)),
+    key!(PAGES, Act::View(View::Work), "3", "what is planned and worked on, by state", false, (KeyCode::Char('3'), NONE)),
+    key!(PAGES, Act::View(View::Backlog), "4", "what nobody has planned yet, to put it in order and plan it", false, (KeyCode::Char('4'), NONE)),
+    key!(PAGES, Act::View(View::Milestones), "5", "the milestones with their issues", false, (KeyCode::Char('5'), NONE)),
+    key!(PAGES, Act::View(View::Order), "6", "what agents take next, to put it in order", false, (KeyCode::Char('6'), NONE)),
+    key!(PAGES, Act::View(View::Board), "7", "the work in columns", false, (KeyCode::Char('7'), NONE)),
+    key!(PAGES, Act::View(View::Documents), "8", "decisions and documents, to read and decide them", false, (KeyCode::Char('8'), NONE)),
+    key!(PAGES, Act::View(View::Figures), "9", "how the project develops, in figures", false, (KeyCode::Char('9'), NONE)),
+    key!(PAGES, Act::View(View::Sprint), "0", "the sprints, if there are any", false, (KeyCode::Char('0'), NONE)),
     // Not in the footer, because the line above it names it.
     key!(PAGES, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
     key!(PAGES, Act::Fields, "f", "choose what to show", true, (KeyCode::Char('f'), NONE)),

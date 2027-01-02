@@ -1,5 +1,5 @@
 //! From an answer to a document in the repository and back, `docs/specs/decisions.md`.
-use super::{Exit, drafts, files, intent, markdown, questions::Queue, session::Session, show};
+use super::{Exit, drafts, files, intent, markdown, markdown_files::status, questions::Queue, session::Session, show};
 use crate::{
     rules::{self, Edit, Issue, Link, Tracker},
     tracker::Attempt,
@@ -127,7 +127,7 @@ struct Found {
 }
 
 /// `Superseded by: [Two currencies](two-currencies.md)`, also with the path alone or in bold.
-fn successor(path: &str, text: &str) -> Option<String> {
+pub(super) fn successor(path: &str, text: &str) -> Option<String> {
     let line = text.lines().find(|line| line.trim_start_matches(['*', '-', '>', ' ', '#']).to_lowercase().starts_with("superseded by"))?;
     let after = line.to_lowercase().find("superseded by").and_then(|at| line.get(at + "superseded by".len()..))?;
     let target = match after.split_once("](") {
@@ -151,13 +151,7 @@ fn successor(path: &str, text: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn status(text: &str) -> String {
-    let lines = text.lines().take(40).filter_map(|line| line.trim_start_matches(['*', '-', ' ']).strip_prefix("Status"));
-    let said = lines.filter_map(|rest| Some(rest.trim_start_matches('*').strip_prefix(':')?.trim_matches(['*', ' ', '.']).to_owned()));
-    said.into_iter().find(|status| !status.is_empty()).unwrap_or_default().chars().take(60).collect()
-}
-
-fn read(root: &Path, path: &str) -> Option<String> {
+pub(super) fn read(root: &Path, path: &str) -> Option<String> {
     // The path comes from the tracker, so anybody could have written it.
     let safe = Path::new(path).components().all(|part| matches!(part, Component::Normal(_)));
     let place = root.join(path);

@@ -60,7 +60,7 @@ fn ui_31_a_filter_is_chosen_without_knowing_an_option() {
     for size in [(60, 15), (130, 40)] {
         let mut screen = opened(&anna, size);
         screen.press(keys![View(Work)]);
-        screen.until("the work", |text| text.contains("[3 ") && text.contains("Search: press / to type, f to choose"));
+        screen.until("the work", |text| is_on(text, View::Work) && text.contains("Search: press / to type, f to choose"));
         // One value takes f, the field and the value, each with Enter. The letters leave only what contains them.
         screen.press(keys![Fields]);
         let text = screen.shows("Show only issues by");
@@ -108,24 +108,22 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
         let mut seen: Vec<Vec<String>> = Vec::new();
         // The first one comes last, because it says so if somebody is there already.
         let tabs = [Agents, Work, Milestones, Order, View::Board, You];
-        let number = |view| format!("[{} ", sign(Act::View(view)));
         for view in tabs {
             screen.press(keys![View(view)]);
-            screen.until("the tab", |text| text.contains(&number(view)));
+            screen.until("the tab", |text| is_on(text, view));
             // The tab stands in the first line, and the rest may still be on its way.
             std::thread::sleep(std::time::Duration::from_millis(200));
             seen.push(list(&screen.text()));
         }
         for (view, before) in tabs.into_iter().zip(&seen) {
             screen.press(keys![View(view)]);
-            screen.until("the same rows", |text| text.contains(&number(view)) && list(text) == *before);
+            screen.until("the same rows", |text| is_on(text, view) && list(text) == *before);
         }
         // A search narrows every tab in its place. The numbers of the tabs and a bar over the whole width say so until Esc (TRK-296).
         screen.press(keys![View(Work), Filter, "refund", Enter]);
-        for (view, rows) in tabs.into_iter().zip(["0 of 0", "1 of 3", "1 of 3", "1 of 2", "1 of 3", "0 of 0"]) {
+        for (view, rows) in tabs.into_iter().zip(["0 of 0", "1 of 2", "1 of 3", "1 of 2", "1 of 3", "0 of 0"]) {
             screen.press(keys![View(view)]);
-            let text =
-                screen.until("what it has of them", |text| text.contains(&number(view)) && text.contains(&format!("Search: refund   {rows} · Esc shows all")));
+            let text = screen.until("what it has of them", |text| is_on(text, view) && text.contains(&format!("Search: refund   {rows} · Esc shows all")));
             assert_eq!((text.contains("PAY-2"), text.contains("PAY-1 ")), (!rows.starts_with('0'), false), "{text}");
             // On a narrow screen the line of the tabs has no room for the numbers, so the text has to say where to look.
             let text = text.replace('│', " ").split_whitespace().collect::<Vec<_>>().join(" ");
@@ -135,18 +133,22 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
                 "{text}"
             );
             assert!(!text.contains(&format!("{} 0", tab(View::Figures))), "they count all issues: {text}");
-            assert!(size.0 < 80 || text.contains(&format!("{} 1", tab(View::Work))) && text.contains(&format!("{} 1", tab(View::Order))), "{text}");
+            // From 80 columns on the numbers are there, and names are cut for them.
+            let has_one = |view| [&tab(view)[..5], &tab(view)].iter().any(|name| text.contains(&format!("{name} 1")));
+            assert!(size.0 < 80 || has_one(View::Work) && has_one(View::Order), "{text}");
         }
         // An order is that of all.
         screen.press(keys![View(Order)]);
-        screen.until("the order", |text| text.contains(&number(Order)) && text.contains("1 of 2"));
+        screen.until("the order", |text| is_on(text, Order) && text.contains("1 of 2"));
         screen.press(keys![Raise]);
         screen.shows("an order needs the whole list. Esc ends the search");
         // What was found stays chosen, so that it is seen among the others.
         screen.press(keys![View(Work)]);
-        screen.until("the work", |text| text.contains("[3 ") && chosen(text, "PAY-2"));
+        screen.until("the work", |text| is_on(text, View::Work) && chosen(text, "PAY-2"));
         screen.press(keys![Clear]);
-        let text = screen.until("all", |text| ["[3 ", "PAY-1", "PAY-3", "Search: press /"].iter().all(|part| text.contains(part)) && chosen(text, "PAY-2"));
+        let text = screen.until("all", |text| {
+            ["PAY-1", "PAY-2", "Search: press /"].iter().all(|part| text.contains(part)) && is_on(text, View::Work) && chosen(text, "PAY-2")
+        });
         // Beginning to type moves nothing and leaves no empty line.
         screen.press(keys![Filter]);
         let typing = screen.until("the field", |text| text.contains(&format!("{} search", sign(Act::Enter))));
@@ -234,12 +236,10 @@ fn ui_25_the_search_is_visible_from_the_start() {
         let mut screen = opened(&anna, size);
         for view in [You, Agents, Work, Milestones] {
             screen.press(keys![View(view)]);
-            screen.until("the tab", |text| {
-                text.contains(&format!("[{} ", sign(Act::View(view)))) && text.lines().any(|line| line.starts_with(" Search: press / "))
-            });
+            screen.until("the tab", |text| is_on(text, view) && text.lines().any(|line| line.starts_with(" Search: press / ")));
         }
-        // Backlog is in the list, and words find it all the same. They are typed in the line that names the search (TRK-294).
-        screen.press(keys![View(Work)]);
+        // Words find what is in Backlog all the same. They are typed in the line that names the search (TRK-294).
+        screen.press(keys![View(Board)]);
         screen.shows("Backlog · 1");
         screen.press(keys![Filter, "exp"]);
         let typing = screen.until("the words", |text| {
@@ -281,8 +281,8 @@ fn ui_33_closed_issues_stay_in_sight_for_a_week_and_enter_leads_to_all() {
     let text = screen.shows("Closed in the last seven days · 2");
     assert!(text.contains(&format!("[{} You 0]", sign(Act::View(View::You)))) && text.contains("✔ PAY-2") && text.contains("✘ PAY-3"), "{text}");
     screen.press(keys![View(Work)]);
-    let text = screen.until("the work", |text| text.contains(&format!("[{} 2]", tab(View::Work))) && text.contains("Closed in the last seven days · 2"));
-    assert!(text.contains(&format!("[{} 2]", tab(View::Work))) && text.find("PAY-4") < text.find("PAY-2"), "{text}");
+    let text = screen.until("the work", |text| is_on(text, View::Work) && text.contains("Closed in the last seven days · 2"));
+    assert!(text.contains("Todo · 2") && text.find("PAY-4") < text.find("PAY-2"), "{text}");
     assert!(text.contains("PAY-2") && text.contains("Done") && text.contains("Canceled") && !text.contains("closed earlier"), "{text}");
     // Whoever accepts work stays where they are.
     screen.press(keys![Accept]);
@@ -364,19 +364,21 @@ fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
     for size in [(60, 15), (80, 24), (99, 40)] {
         let mut screen = opened(&anna, size);
         screen.press(keys![View(Work)]);
-        screen.until("the tab", |text| text.contains("[3 ") && order(text) == [1, 2, 3, 4]);
+        screen.until("the tab", |text| is_on(text, View::Work) && order(text) == [1, 2, 3]);
         screen.press(keys![Down, Down, Filter]);
         screen.press(keys!["ex"]);
-        screen.until("one while typing", |text| order(text) == [2] && text.contains("1 of 4"));
+        screen.until("one while typing", |text| order(text) == [2] && text.contains("1 of 3"));
         // An option is not wrong before it is finished.
         screen.press(keys![RUB, RUB, "--pri"]);
         let text = screen.shows("Search: --pri");
         assert!(!text.contains("unexpected") && !text.contains("error"), "{text}");
         screen.press(keys!["ority high"]);
-        screen.until("also in Backlog", |text| order(text) == [1, 4] && text.contains("2 of 4"));
+        screen.until("also in Backlog", |text| {
+            order(text) == [1] && text.contains("1 of 3") && (size.0 != 80 || text.contains(&format!("{} 1", &tab(View::Backlog)[..5])))
+        });
         // Whoever stops typing is where they were.
         screen.press(keys![Close]);
-        let text = screen.until("all again", |text| order(text) == [1, 2, 3, 4] && text.contains("Search: press /"));
+        let text = screen.until("all again", |text| order(text) == [1, 2, 3] && text.contains("Search: press /"));
         assert!(chosen(&text, "PAY-3"), "{text}");
         // The menu says what each value would show.
         screen.press(keys![Fields, "prio", Enter]);
@@ -387,16 +389,16 @@ fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
         screen.press(keys!["sort", Enter]);
         screen.shows("newest first");
         screen.press(keys!["title", Enter]);
-        let text = screen.until("sorted", |text| order(text) == [2, 3, 1, 4]);
+        let text = screen.until("sorted", |text| order(text) == [2, 3, 1]);
         assert!(text.contains("by title") && !text.contains("4 of 4"), "{text}");
         screen.press(keys![Fields, "sort", Enter, "due", Enter]);
-        screen.until("by date", |text| order(text) == [2, 1, 3, 4] && text.contains("due first"));
+        screen.until("by date", |text| order(text) == [2, 1, 3] && text.contains("due first"));
         // What agents take has an order of its own.
         screen.press(keys![View(Order)]);
         screen.until("their order", |text| order(text) == [1, 2, 3] && text.contains("Agents take"));
         // Its first choice is none.
         screen.press(keys![View(Work), Fields, "sort", Enter, Enter]);
-        screen.until("as it was", |text| order(text) == [1, 2, 3, 4] && text.contains("Search: press /"));
+        screen.until("as it was", |text| order(text) == [1, 2, 3] && text.contains("Search: press /"));
         screen.press(keys![Quit]);
         assert!(screen.ends().success());
     }

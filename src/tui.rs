@@ -16,7 +16,7 @@ mod start;
 mod table;
 mod worker;
 
-pub use app::{App, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable};
+pub use app::{App, Document, Documents, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, joined, values, with};
 use crossterm::{
@@ -315,8 +315,13 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
                 Effect::Decide { instead_of, decided, texts } => send(Ask::Decide { screen: app.screen.clone(), instead_of, decided, texts })?,
                 Effect::Commits => (threads.commits)(),
                 Effect::Issue(number) => send(Ask::Issue(number))?,
-                Effect::Edit(number) => {
-                    send(Ask::Edit(number))?;
+                Effect::Documents => send(Ask::Documents)?,
+                Effect::Edit(_) | Effect::EditDocument(_) => {
+                    send(match effect {
+                        Effect::EditDocument(path) => Ask::EditDocument(path),
+                        Effect::Edit(number) => Ask::Edit(number),
+                        _ => unreachable!("one of the two"),
+                    })?;
                     // Until its answer comes, the terminal and its keys belong to the editor.
                     let until_edited = || {
                         while let Ok(message) = threads.told.recv() {

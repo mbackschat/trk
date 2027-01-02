@@ -19,6 +19,7 @@ mod intent;
 mod issues;
 mod labels;
 mod markdown;
+mod markdown_files;
 mod milestones;
 mod mine;
 mod moving;

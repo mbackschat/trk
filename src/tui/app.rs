@@ -1,6 +1,7 @@
 //! What is on the screen, and what a key or an answer changes about it. No terminal and no storage, so that a test can play it through.
 
 mod deciding;
+mod documents;
 mod moving;
 mod sending;
 mod shown;
@@ -16,11 +17,13 @@ use crate::{
     work::{By, Detail},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+pub use documents::{Document, Documents, Paper, stage as stage_of_status};
 use ratatui::layout::{Position, Rect};
 pub use shown::{Known, Shown};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, VecDeque},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tui_input::Input;
@@ -110,6 +113,7 @@ pub enum Message {
     /// None if the issue has gone.
     Issue(u64, Result<Option<Box<Detail>>, String>),
     Edited(Result<String, String>),
+    Documents(Result<Documents, String>),
     Fetched(Result<String, String>),
     /// Fetching has stopped until the next key.
     Unused,
@@ -125,6 +129,9 @@ pub enum Effect {
     Issue(u64),
     /// Give the terminal to the editor.
     Edit(u64),
+    /// The documents of the checkout.
+    Documents,
+    EditDocument(String),
     /// Keep these on this computer, in place of earlier ones.
     Decide {
         instead_of: Vec<u64>,
@@ -195,6 +202,8 @@ pub enum Item {
     Figure(usize),
     /// A folded section, by its place among those that were ever folded, which stays the same.
     Folded(usize),
+    /// By its place among all that were ever seen, which stays the same.
+    Document(usize),
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -204,6 +213,14 @@ pub struct Opened {
     pub scroll: usize,
     /// Which of the issues named on it is chosen.
     pub link: Option<usize>,
+    /// It begins where a search has found something.
+    pub seeks: bool,
+}
+
+impl Opened {
+    pub fn of(item: Item) -> Self {
+        Self { item, scroll: 0, link: None, seeks: false }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -321,6 +338,11 @@ pub struct App {
     /// What the list of the work is listed by, and which sections of which tab were folded, and are now.
     pub by: Sections,
     folds: Vec<(View, By, bool)>,
+    /// None until somebody wants to see them, and whether they are being read.
+    documents: Option<Arc<Documents>>,
+    listing: bool,
+    /// All that were ever seen, in the order in which they came.
+    paths: Vec<String>,
     /// Where a held issue would stand: the row, and whether after it.
     pub landing: Option<(usize, bool)>,
     pub without_mouse: bool,
@@ -393,6 +415,9 @@ impl Default for App {
             period: 1,
             by: Sections::default(),
             folds: Vec::new(),
+            documents: None,
+            listing: false,
+            paths: Vec::new(),
             landing: None,
             without_mouse: false,
             beside: (None, 0),
@@ -570,6 +595,10 @@ impl App {
                     }
                 }
                 let mut effects = self.look();
+                // A change of the search alone changes no file.
+                if !asked || self.documents.is_none() {
+                    effects.extend(self.needs_documents());
+                }
                 if self.leaving == Some(Leaving::Warned) && !self.unfinished() {
                     effects.push(Effect::Quit);
                 }
@@ -600,6 +629,10 @@ impl App {
                 self.message = Some(result.map_or_else(Said::failed, Said::done)).filter(|said| !said.trim().is_empty());
                 self.returned();
                 vec![self.load(true)]
+            }
+            Message::Documents(read) => {
+                self.documents_read(read);
+                Vec::new()
             }
             Message::Fetched(result) => {
                 self.fetching = false;
@@ -670,7 +703,7 @@ impl App {
 
     fn act(&mut self, act: Act) -> Vec<Effect> {
         let page = self.height.saturating_sub(1).max(1);
-        if let Some(effects) = self.on_milestone(act) {
+        if let Some(effects) = self.on_milestone(act).or_else(|| self.on_document(act)) {
             return effects;
         }
         match act {
@@ -736,6 +769,9 @@ impl App {
             Act::Document => return self.document(),
             Act::Release => return self.release(),
             Act::Mouse => return self.switch_mouse(),
+            Act::Fields if self.view == View::Documents => {
+                self.message = Some(Said::no(format!("those are fields of issues. Documents are found by their words: {}", sign(Act::Filter))));
+            }
             Act::Fields => {
                 self.opened.clear();
                 return if self.view == View::Figures { self.periods() } else { self.fields() };
@@ -782,7 +818,9 @@ impl App {
                 // What cannot be seen is not to be changed in passing.
                 self.selected.clear();
                 self.opened.clear();
-                return self.look();
+                let mut effects = self.look();
+                effects.extend(self.needs_documents());
+                return effects;
             }
             Act::Edit => return self.begin_correction(),
             Act::Ask => {
@@ -794,7 +832,7 @@ impl App {
             Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some(Said::no(format!("{} edits a milestone", sign(Act::Edit)))),
-                Some(Item::Earlier | Item::Figure(_) | Item::Folded(_)) | None => {}
+                Some(Item::Earlier | Item::Figure(_) | Item::Folded(_) | Item::Document(_)) | None => {}
             },
             Act::Open if matches!(self.subject(), Some(Item::Folded(_))) => return self.fold_here(),
             Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),
@@ -804,7 +842,7 @@ impl App {
                     None => self.subject(),
                 };
                 if let Some(item) = subject {
-                    self.opened.push(Opened { item, scroll: 0, link: None });
+                    self.opened.push(Opened::of(item));
                     return self.look();
                 }
             }

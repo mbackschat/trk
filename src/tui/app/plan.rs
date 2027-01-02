@@ -197,6 +197,10 @@ impl App {
                         return self.next_question(issues, What::Unfinished(key.clone()));
                     }
                     Means::Closed(_) | Means::Archived => return self.end_milestone(&means.clone()),
+                    Means::Status { path, was, to } => {
+                        let (path, was, to) = (path.clone(), was.clone(), to.clone());
+                        return self.run(Order::Status { path, was, to });
+                    }
                     Means::Copy(text) => {
                         let text = text.clone();
                         self.message = Some(Said::done(format!("copied: {text}")));
@@ -491,6 +495,11 @@ impl App {
                 if let Order::Milestone { number, edit } = order {
                     effects.extend(self.forget_goal(*number));
                     self.begun = edit.title.clone().filter(|_| number.is_none());
+                }
+                // No storage tells this screen that a file has changed.
+                if let Order::Status { .. } = order {
+                    effects.push(self.load(false));
+                    effects.extend(self.documents.is_some().then(|| self.wants_documents()).flatten());
                 }
                 if let Order::Ask { issue, .. } = order {
                     let place = format!("{issue} ask");

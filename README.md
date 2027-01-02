@@ -83,9 +83,11 @@ In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) s
 | **For you** | What do I have to decide? Questions, stopped work, reviews and new reports, with what each one holds up. |
 | **Agents** | Who works on what, at which step, and who has gone quiet? |
 | **Work** | What is open, how urgent and how far is it, why is something not ready, and what was done this week? |
+| **Backlog** | Which ideas are worth doing? Put them in order, plan one or drop it. |
 | **Milestones** | How far is the release, and what holds it up? Plan, order and close milestones, and see one alone in every tab. |
 | **Order** | What do agents take next? Move an issue up or down. |
 | **Board** | The work in columns, as many as your window has room for. Drag a card, or move it with Shift and an arrow. |
+| **Docs** | Which decisions wait, and what has been decided? Accept or reject a [decision](docs/specs/decisions.md#all-documents), and read and search the documents of the project. |
 | **Stats** | Do we finish more than we create, when is the milestone ready at this speed, and what has been lying around? [Curves, bars and a calendar](docs/media/stats.svg), and each number opens its issues. |
 | **Sprint** | What is planned for which sprint? Only if the project has sprints. |
 

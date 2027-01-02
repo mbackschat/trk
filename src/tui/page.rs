@@ -31,6 +31,8 @@ pub struct Page {
     pub links: Vec<usize>,
     /// Words that say what is planned, and the key that changes it.
     pub facts: Vec<(String, Act)>,
+    /// The first line in which a search has found something, for a page that is read from there.
+    pub found: Option<usize>,
 }
 
 impl Page {
@@ -38,18 +40,27 @@ impl Page {
         Self { lines: vec![line], ..Self::default() }
     }
 
-    fn say(&mut self, text: &str, style: Style, width: usize) {
+    pub(super) fn say(&mut self, text: &str, style: Style, width: usize) {
         self.lines.extend(wrap(vec![Span::styled(clean(text), style)], width));
     }
 
     /// What a search has found, in the lines from there on.
-    fn mark(&mut self, from: usize, words: &[String]) {
+    pub(super) fn mark(&mut self, from: usize, words: &[String]) {
         self.lines[from..].iter_mut().for_each(|line| line.spans = mark(std::mem::take(&mut line.spans), words));
     }
 
-    fn heading(&mut self, text: &str, theme: Theme) {
+    pub(super) fn heading(&mut self, text: &str, theme: Theme) {
         self.lines.push(Line::default());
         self.lines.push(Line::styled(text.to_owned(), theme.heading()));
+    }
+
+    /// Issues to open from here, each with its state.
+    pub(super) fn issues(&mut self, shown: &Shown, issues: &[u64], theme: Theme, link: Option<usize>, width: usize) {
+        for (index, number) in issues.iter().enumerate() {
+            let Some(known) = shown.issues.iter().find(|known| known.number == *number) else { continue };
+            let (stage, text) = (Stage::of_state(&shown.tracker, &known.state), format!("{}  {}", shown.tracker.name(*number), clean(&known.title)));
+            self.link((0, stage, &text), (shown.tracker.state_name(&known.state), theme.stage(stage)), index, link, theme, width);
+        }
     }
 
     /// `stage` stands before the text as its sign.
@@ -296,11 +307,7 @@ pub fn several(shown: &Shown, kind: &str, title: &str, issues: &[u64], theme: Th
     page.say(title, theme.title(), width);
     page.say(&if issues.len() == 1 { "1 issue".into() } else { format!("{} issues", issues.len()) }, theme.quiet(), width);
     page.lines.push(Line::default());
-    for (index, number) in issues.iter().enumerate() {
-        let Some(known) = shown.issues.iter().find(|known| known.number == *number) else { continue };
-        let (stage, text) = (Stage::of_state(&shown.tracker, &known.state), format!("{}  {}", shown.tracker.name(*number), clean(&known.title)));
-        page.link((0, stage, &text), (shown.tracker.state_name(&known.state), theme.stage(stage)), index, link, theme, width);
-    }
+    page.issues(shown, issues, theme, link, width);
     page
 }
 

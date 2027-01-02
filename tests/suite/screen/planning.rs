@@ -129,7 +129,7 @@ fn ui_16_issues_are_moved_by_hand_in_the_order_that_the_list_shows() {
     };
     let mut screen = opened(&anna, (99, 40));
     screen.press(keys![View(Work), Hold, Raise]);
-    screen.shows(&format!("{} shows the order, and {} and {} move an issue there", sign(Act::View(View::Order)), sign(Act::Raise), sign(Act::Lower)));
+    screen.shows(&format!("{} and {} move an issue in {}, the order of agents", sign(Act::Raise), sign(Act::Lower), sign(Act::View(View::Order))));
     screen.press(keys![View(Order)]);
     screen.until("by priority", |text| text.contains("Agents take the highest priority first") && order(text) == "One Two Three Five Four");
     // Pressed faster than anything can be kept.

@@ -25,9 +25,13 @@ pub(super) enum Move {
 impl App {
     /// Moves what is chosen by one place. While an earlier move is still being kept, this one waits for it, because it begins where that ends.
     pub(super) fn shift(&mut self, up: bool) -> Vec<Effect> {
-        if self.view != View::Order {
-            let order = sign(Act::View(View::Order));
-            self.message = Some(Said::no(format!("{order} shows the order, and {} and {} move an issue there", sign(Act::Raise), sign(Act::Lower))));
+        if !self.view.is_ranked() {
+            let (order, backlog) = (sign(Act::View(View::Order)), sign(Act::View(View::Backlog)));
+            self.message = Some(Said::no(format!(
+                "{} and {} move an issue in {order}, the order of agents, and in {backlog}, what is not planned",
+                sign(Act::Raise),
+                sign(Act::Lower)
+            )));
             return Vec::new();
         }
         let numbers: Vec<u64> = self.meant().iter().map(|row| row.issue.number).collect();
@@ -146,9 +150,10 @@ impl App {
     pub(super) fn arrange(&mut self) {
         // While somebody types, the last search that was answered stays in sight.
         let (typing, query) = (self.searches(), self.query());
+        let documents = self.documents.clone();
         let (within, by, Some(shown)) = (Within::Priority, self.by, &mut self.shown) else { return };
-        shown.by = by;
-        for section in &mut shown.order.sections {
+        (shown.by, shown.documents) = (by, documents);
+        for section in shown.order.sections.iter_mut().chain(&mut shown.backlog.sections) {
             section.rows.sort_by_key(|row| rules::placed(&row.issue, within));
             for one in shown.collected.iter().filter(|one| !matches!(one.standing, Standing::Refused(_)) && decide::moved(&one.decision) == Some(within)) {
                 let place = |number: Option<u64>| section.rows.iter().position(|row| Some(row.issue.number) == number);
@@ -166,8 +171,13 @@ impl App {
     }
 }
 
+/// What agents take, and what nobody has planned. No issue is in both.
+fn ranked(shown: &Shown) -> impl Iterator<Item = &crate::work::Section> {
+    shown.order.sections.iter().chain(&shown.backlog.sections)
+}
+
 fn lists(shown: &Shown) -> Lists {
-    shown.order.sections.iter().map(|section| section.rows.iter().map(|row| row.issue.number).collect()).collect()
+    ranked(shown).map(|section| section.rows.iter().map(|row| row.issue.number).collect()).collect()
 }
 
 /// As it is stored.
@@ -177,7 +187,7 @@ fn base(shown: &Shown, within: Within) -> Lists {
         rows.sort_unstable();
         rows.into_iter().map(|(_, number)| number).collect()
     };
-    shown.order.sections.iter().map(list).collect()
+    ranked(shown).map(list).collect()
 }
 
 fn needs_all() -> String {

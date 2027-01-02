@@ -2,14 +2,14 @@
 use super::{
     Exit, bulk, commits, decisions,
     edit::{self, Edit},
-    issues, milestones, questions,
+    issues, markdown_files, milestones, questions,
     session::{Session, here, issue_number},
 };
 use crate::{
     project,
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Shared, Standing},
-    tui::{self, Act, Delivery, Evidence, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab},
+    tui::{self, Act, Delivery, Documents, Evidence, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab},
     work::{Commit, Desk, Detail, Split},
 };
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ pub struct Screen {
     /// No bell when something new waits for you
     #[arg(long)]
     silent: bool,
-    /// Begin with this tab: you, agents, work, milestones, order, board, stats, sprint. Otherwise it is the last one
+    /// Begin with this tab: you, agents, work, backlog, milestones, order, board, docs, stats, sprint. Otherwise it is the last one
     #[arg(long, value_name = "TAB")]
     tab: Option<String>,
     /// An issue or milestone to open, or what to show: words and options of trk ls
@@ -34,7 +34,11 @@ pub struct Screen {
 }
 
 fn word(tab: Tab) -> String {
-    if tab == Tab::Figures { "stats".into() } else { format!("{tab:?}").to_lowercase() }
+    match tab {
+        Tab::Figures => "stats".into(),
+        Tab::Documents => "docs".into(),
+        _ => format!("{tab:?}").to_lowercase(),
+    }
 }
 
 impl Screen {
@@ -65,7 +69,9 @@ impl Screen {
                 (start.stand.view, start.open) = (Tab::Milestones, Some(Item::Milestone(milestone.number)));
             } else if issue_number(one, &tracker.key).is_some_and(|(key, _)| key.eq_ignore_ascii_case(&tracker.key)) {
                 let number = s.number(one)?;
-                (start.stand.view, start.open) = (Tab::Work, Some(Item::Issue(s.issue(number)?.number)));
+                let issue = s.issue(number)?;
+                let tab = if tracker.is_unplanned(&issue.state) { Tab::Backlog } else { Tab::Work };
+                (start.stand.view, start.open) = (tab, Some(Item::Issue(issue.number)));
             }
         }
         if start.open.is_none() {
@@ -283,6 +289,9 @@ impl Commands {
                 work,
                 next: desk.next(),
                 order: desk.issues(is_next, Split::Priority)?,
+                backlog: desk.issues(|issue| desk.tracker.is_unplanned(&issue.state), Split::Priority)?,
+                documents: None,
+                shelves: Vec::new(),
                 sprints: desk.issues(Issue::is_open, Split::Sprint)?,
                 fits: desk.issues(fits, Split::State)?,
                 searched: false,
@@ -350,6 +359,14 @@ impl Source for Commands {
         edit::edit(Edit::by_hand(number)).map_err(|exit| exit.reason)
     }
 
+    fn documents(&mut self) -> Result<Documents, String> {
+        self.open(false).map(|open| markdown_files::all(&open.session.project.root, &open.session.entry.key)).map_err(|exit| exit.reason)
+    }
+
+    fn edit_document(&mut self, path: &str) -> Result<String, String> {
+        markdown_files::open(path).map_err(|exit| exit.reason)
+    }
+
     fn fetch() -> Result<String, String> {
         let remark = Session::open().and_then(|mut s| s.refresh(Duration::ZERO)).map_err(|exit| exit.reason)?;
         Ok(remark.trim().trim_matches(['(', ')']).to_owned())
@@ -413,6 +430,7 @@ impl Source for Commands {
             Order::Ask { issue, text } => questions::asking(&issue.to_string(), text),
             Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
             Order::Milestone { number, edit } => return milestones::planned(*number, edit).map_err(|exit| exit.reason),
+            Order::Status { path, was, to } => return markdown_files::decide(path, was, to).map_err(|exit| exit.reason),
         };
         // The screen shows it, and a command that is given again there is a new wish.
         let (out, attempt) = done.map_err(|exit| exit.reason)?;

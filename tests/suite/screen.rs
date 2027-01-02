@@ -1,5 +1,7 @@
 //! What a screen gets to show, `docs/specs/screen.md`. The commands are the oracle: both ask the same rules, and nobody may notice a difference.
 
+mod backlog;
+mod documents;
 mod figures;
 mod finding;
 mod keys;
@@ -16,7 +18,7 @@ mod stored;
 mod typing;
 
 use crate::cli::World;
-use pressing::{Keys, keys, label, literally, tab};
+use pressing::{Keys, is_on, keys, label, literally, tab};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use trk::tui::{Act, Plan, View, sign};
@@ -304,7 +306,10 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         claims: desk.claims(Time(0)).unwrap(),
         next: desk.next(),
         work: desk.issues(|_| true, Split::State).unwrap(),
-        order: desk.issues(Issue::is_open, Split::Priority).unwrap(),
+        order: desk.issues(|issue| issue.is_open() && !desk.tracker.is_unplanned(&issue.state), Split::Priority).unwrap(),
+        backlog: desk.issues(|issue| desk.tracker.is_unplanned(&issue.state), Split::Priority).unwrap(),
+        documents: None,
+        shelves: Vec::new(),
         sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
         fits: Page { sections: Vec::new() },
         searched: false,
@@ -430,7 +435,7 @@ impl Board {
 /// The tracker is read and fetched. The smallest screens have no room for its name.
 fn is_open(text: &str) -> bool {
     let tabs = text.lines().next().unwrap_or_default();
-    tabs.contains("[1 ") && !tabs.contains('…') && text.contains("Search: press /")
+    is_on(text, View::You) && !tabs.contains('…') && text.contains("Search: press /")
 }
 
 /// Whether this issue has the highlight. Between that and its number stands how far it is.

@@ -28,7 +28,7 @@ fn ui_43_a_long_list_and_a_long_page_say_what_and_where() {
     board.read(5);
     for size in [(130, 30), (70, 20)] {
         let text = lines(&drawn(&mut board, size, false)).join("\n");
-        assert!(text.contains("↓ 2 of 35"), "{text}");
+        assert!(text.contains("↓ 1 of 34"), "{text}");
     }
     board.press(keys![Open]);
     for size in [(130, 30), (70, 20)] {

@@ -9,15 +9,19 @@
 <text x="249.2" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">2</text>
 <text x="266.0" y="54.0" fill="#e6edf3" textLength="67.2" lengthAdjust="spacingAndGlyphs">Agents 1</text>
 <text x="358.4" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">3</text>
-<text x="375.2" y="54.0" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs">Work 64</text>
+<text x="375.2" y="54.0" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs">Work 60</text>
 <text x="459.2" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
-<text x="476.0" y="54.0" fill="#e6edf3" textLength="100.8" lengthAdjust="spacingAndGlyphs">Milestones 2</text>
-<text x="602.0" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">5</text>
-<text x="618.8" y="54.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">Order</text>
-<text x="686.0" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">6</text>
-<text x="702.8" y="54.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">Board</text>
-<rect x="761.6" y="40.0" width="75.6" height="19" fill="#56d4dd"/>
-<text x="761.6" y="54.0" fill="#0d1117" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">[7 Stats]</text>
+<text x="476.0" y="54.0" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">Backlog 4</text>
+<text x="576.8" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">5</text>
+<text x="593.6" y="54.0" fill="#e6edf3" textLength="100.8" lengthAdjust="spacingAndGlyphs">Milestones 2</text>
+<text x="719.6" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">6</text>
+<text x="736.4" y="54.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">Order</text>
+<text x="803.6" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">7</text>
+<text x="820.4" y="54.0" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs">Board</text>
+<text x="887.6" y="54.0" fill="#56d4dd" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">8</text>
+<text x="904.4" y="54.0" fill="#e6edf3" textLength="33.6" lengthAdjust="spacingAndGlyphs">Docs</text>
+<rect x="954.8" y="40.0" width="75.6" height="19" fill="#56d4dd"/>
+<text x="954.8" y="54.0" fill="#0d1117" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">[9 Stats]</text>
 <text x="22.4" y="73.0" fill="#e6edf3" font-weight="bold" textLength="58.8" lengthAdjust="spacingAndGlyphs">Search:</text>
 <text x="89.6" y="73.0" fill="#7d8590" textLength="310.8" lengthAdjust="spacingAndGlyphs">press / to type, f to choose the time</text>
 <text x="22.4" y="92.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Time:</text>
@@ -36,8 +40,8 @@
 <path d="M711.2 106.5H1022.0" stroke="#3d444d" fill="none"/>
 <path d="M1022.0 106.5Q1026.2 106.5 1026.2 116.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 116.0V135.0" stroke="#56d4dd" fill="none"/>
-<text x="30.8" y="130.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">48</text>
-<path d="M498.0 118.4H500.0M485.4 123.2H500.0M468.6 127.9H483.2M493.8 127.9H500.0M443.4 132.6H466.4M485.4 132.6H500.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<text x="30.8" y="130.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">47</text>
+<path d="M485.4 118.4H500.0M468.6 123.2H500.0M451.8 127.9H466.4M472.8 127.9H500.0M430.8 132.6H449.6M468.6 132.6H500.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 116.0V135.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 116.0V135.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="130.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -46,28 +50,28 @@
 <text x="996.8" y="130.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">23</text>
 <path d="M1026.2 116.0V135.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 135.0V154.0" stroke="#56d4dd" fill="none"/>
-<path d="M422.4 137.4H441.2M405.6 142.1H420.2M384.6 146.9H403.4M367.8 151.6H382.4" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M481.2 137.4H500.0M477.0 142.1H500.0M472.8 146.9H500.0M468.6 151.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M405.6 137.4H428.6M393.0 142.1H403.4M376.2 146.9H390.8M355.2 151.6H374.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M464.4 137.4H500.0M460.2 142.1H500.0M456.0 146.9H500.0M451.8 151.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 135.0V154.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 135.0V154.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="149.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
 <text x="560.0" y="149.0" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs">from 12-21</text>
-<text x="702.8" y="149.0" fill="#56d364" textLength="117.6" lengthAdjust="spacingAndGlyphs">██████████████</text>
-<text x="996.8" y="149.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">10</text>
+<text x="702.8" y="149.0" fill="#56d364" textLength="126.0" lengthAdjust="spacingAndGlyphs">███████████████</text>
+<text x="996.8" y="149.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">11</text>
 <path d="M1026.2 135.0V154.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 154.0V173.0" stroke="#56d4dd" fill="none"/>
-<path d="M342.6 156.4H365.6M325.8 161.1H340.4M304.8 165.9H323.6M288.0 170.6H302.6" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M460.2 156.4H500.0M456.0 161.1H500.0M435.0 165.9H500.0M426.6 170.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M330.0 156.4H353.0M313.2 161.1H327.8M296.4 165.9H311.0M275.4 170.6H294.2" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M443.4 156.4H500.0M422.4 161.1H500.0M418.2 165.9H500.0M409.8 170.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 154.0V173.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 154.0V173.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="168.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
 <text x="560.0" y="168.0" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs">from 12-14</text>
-<text x="702.8" y="168.0" fill="#56d364" textLength="117.6" lengthAdjust="spacingAndGlyphs">██████████████</text>
-<text x="996.8" y="168.0" fill="#e6edf3" font-weight="bold" textLength="16.8" lengthAdjust="spacingAndGlyphs">10</text>
+<text x="702.8" y="168.0" fill="#56d364" textLength="100.8" lengthAdjust="spacingAndGlyphs">████████████</text>
+<text x="1005.2" y="168.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">9</text>
 <path d="M1026.2 154.0V173.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 173.0V192.0" stroke="#56d4dd" fill="none"/>
-<path d="M262.8 175.4H285.8M250.2 180.1H260.6M225.0 184.9H248.0M208.2 189.6H222.8" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M405.6 175.4H500.0M393.0 180.1H500.0M376.2 184.9H500.0M355.2 189.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M254.4 175.4H273.2M237.6 180.1H252.2M216.6 184.9H235.4M199.8 189.6H214.4" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M388.8 175.4H500.0M380.4 180.1H500.0M355.2 184.9H500.0M338.4 189.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 173.0V192.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 173.0V192.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="187.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -76,8 +80,8 @@
 <text x="1005.2" y="187.0" fill="#e6edf3" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
 <path d="M1026.2 173.0V192.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 192.0V211.0" stroke="#56d4dd" fill="none"/>
-<path d="M187.2 194.4H206.0M170.4 199.1H185.0M145.2 203.9H168.2M124.2 208.6H143.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M342.6 194.4H500.0M309.0 199.1H500.0M296.4 203.9H500.0M262.8 208.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M174.6 194.4H197.6M162.0 199.1H172.4M136.8 203.9H159.8M120.0 208.6H134.6" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M321.6 194.4H500.0M296.4 199.1H500.0M279.6 203.9H500.0M250.2 208.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 192.0V211.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 192.0V211.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="206.0" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">✔</text>
@@ -86,15 +90,15 @@
 <path d="M1026.2 192.0V211.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 211.0V230.0" stroke="#56d4dd" fill="none"/>
 <text x="39.2" y="225.0" fill="#7d8590" textLength="8.4" lengthAdjust="spacingAndGlyphs">0</text>
-<path d="M107.4 213.4H122.0M90.6 218.1H105.2M65.4 222.9H88.4M57.0 227.6H63.2" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M241.8 213.4H500.0M229.2 218.1H500.0M187.2 222.9H500.0M187.2 227.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M99.0 213.4H117.8M82.2 218.1H96.8M61.2 222.9H80.0M57.0 227.6H59.0" stroke="#79c0ff" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M229.2 213.4H500.0M212.4 218.1H500.0M174.6 222.9H500.0M174.6 227.6H500.0" stroke="#56d364" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 211.0V230.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 211.0Q530.6 220.5 534.8 220.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 220.5H1022.0" stroke="#3d444d" fill="none"/>
 <path d="M1022.0 220.5Q1026.2 220.5 1026.2 211.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 230.0V249.0" stroke="#56d4dd" fill="none"/>
-<text x="47.6" y="244.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2026-12-03</text>
-<text x="417.2" y="244.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2027-01-01</text>
+<text x="47.6" y="244.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2026-12-04</text>
+<text x="417.2" y="244.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2027-01-02</text>
 <path d="M513.8 230.0V249.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 249.0Q530.6 239.5 534.8 239.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 239.5H543.2" stroke="#3d444d" fill="none"/>
@@ -104,7 +108,7 @@
 <path d="M18.2 249.0V268.0" stroke="#56d4dd" fill="none"/>
 <rect x="22.4" y="249.0" width="487.2" height="19" fill="#e6edf3"/>
 <text x="30.8" y="263.0" fill="#0d1117" textLength="75.6" lengthAdjust="spacingAndGlyphs">○ created</text>
-<text x="484.4" y="263.0" fill="#0d1117" textLength="16.8" lengthAdjust="spacingAndGlyphs">48</text>
+<text x="484.4" y="263.0" fill="#0d1117" textLength="16.8" lengthAdjust="spacingAndGlyphs">47</text>
 <path d="M513.8 249.0V268.0" stroke="#56d4dd" fill="none"/>
 <path d="M530.6 249.0V268.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="263.0" fill="#e6edf3" textLength="16.8" lengthAdjust="spacingAndGlyphs">M1</text>
@@ -137,20 +141,19 @@
 <path d="M1026.2 306.0V325.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 325.0V344.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="339.0" fill="#7d8590" textLength="16.8" lengthAdjust="spacingAndGlyphs">33</text>
-<path d="M279.6 332.1H302.6M330.0 332.1H357.2M372.0 332.1H382.4M422.4 332.1H424.4M220.8 336.9H235.4M258.6 336.9H403.4M409.8 336.9H428.6M174.6 341.6H432.8" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
-<path d="M443.4 341.6H458.0" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M267.0 332.1H290.0M309.0 332.1H340.4M355.2 332.1H378.2M405.6 332.1H407.6M204.0 336.9H222.8M229.2 336.9H411.8M162.0 341.6H420.2M430.8 341.6H441.2" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 325.0V344.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 325.0V344.0" stroke="#3d444d" fill="none"/>
 <text x="576.8" y="339.0" fill="#7d8590" textLength="428.4" lengthAdjust="spacingAndGlyphs">about 13 days more: 11 finished in the last 28 days</text>
 <path d="M1026.2 325.0V344.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 344.0V363.0" stroke="#3d444d" fill="none"/>
-<path d="M153.6 346.4H462.2M141.0 351.1H466.4M124.2 355.9H470.6M111.6 360.6H474.8" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M141.0 346.4H445.4M124.2 351.1H453.8M111.6 355.9H458.0M94.8 360.6H462.2" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 344.0V363.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 344.0Q530.6 353.5 534.8 353.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 353.5H1022.0" stroke="#3d444d" fill="none"/>
 <path d="M1022.0 353.5Q1026.2 353.5 1026.2 344.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 363.0V382.0" stroke="#3d444d" fill="none"/>
-<path d="M99.0 365.4H483.2M90.6 370.1H487.4M69.6 374.9H491.6M61.2 379.6H495.8" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
+<path d="M86.4 365.4H466.4M73.8 370.1H470.6M57.0 374.9H474.8M57.0 379.6H483.2" stroke="#56d4dd" stroke-width="1.9" stroke-dasharray="1.9 2.3"/>
 <path d="M513.8 363.0V382.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 382.0Q530.6 372.5 534.8 372.5" stroke="#3d444d" fill="none"/>
 <path d="M534.8 372.5H543.2" stroke="#3d444d" fill="none"/>
@@ -186,8 +189,8 @@
 <text x="988.4" y="434.0" fill="#e6edf3" font-weight="bold" textLength="25.2" lengthAdjust="spacingAndGlyphs">5 d</text>
 <path d="M1026.2 420.0V439.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 439.0V458.0" stroke="#3d444d" fill="none"/>
-<text x="47.6" y="453.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2026-12-03</text>
-<text x="417.2" y="453.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2027-01-01</text>
+<text x="47.6" y="453.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2026-12-04</text>
+<text x="417.2" y="453.0" fill="#7d8590" textLength="84.0" lengthAdjust="spacingAndGlyphs">2027-01-02</text>
 <path d="M513.8 439.0V458.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 439.0V458.0" stroke="#3d444d" fill="none"/>
 <text x="543.2" y="453.0" fill="#79c0ff" textLength="8.4" lengthAdjust="spacingAndGlyphs">○</text>
@@ -335,8 +338,8 @@
 <text x="476.0" y="738.0" fill="#e6edf3" textLength="25.2" lengthAdjust="spacingAndGlyphs">0 s</text>
 <path d="M513.8 724.0V743.0" stroke="#3d444d" fill="none"/>
 <path d="M530.6 724.0V743.0" stroke="#3d444d" fill="none"/>
-<text x="543.2" y="738.0" fill="#7d8590" textLength="445.2" lengthAdjust="spacingAndGlyphs">Mon · · · · · · · · · · · · · · · · · · · · · · · · ·</text>
-<text x="996.8" y="738.0" fill="#56d4dd" textLength="8.4" lengthAdjust="spacingAndGlyphs">█</text>
+<text x="543.2" y="738.0" fill="#7d8590" textLength="428.4" lengthAdjust="spacingAndGlyphs">Mon · · · · · · · · · · · · · · · · · · · · · · · ·</text>
+<text x="980.0" y="738.0" fill="#56d4dd" textLength="25.2" lengthAdjust="spacingAndGlyphs">░ █</text>
 <path d="M1026.2 724.0V743.0" stroke="#3d444d" fill="none"/>
 <path d="M18.2 743.0V762.0" stroke="#3d444d" fill="none"/>
 <text x="30.8" y="757.0" fill="#e6edf3" textLength="260.4" lengthAdjust="spacingAndGlyphs">median of these finished issues</text>

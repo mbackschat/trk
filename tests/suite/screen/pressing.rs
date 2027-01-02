@@ -61,8 +61,17 @@ pub fn label(wanted: Act) -> String {
 
 /// A tab as the first line names it, without how many are in it.
 pub fn tab(view: View) -> String {
-    let name = if view == View::Figures { "Stats".into() } else { format!("{view:?}") };
+    let name = match view {
+        View::Figures => "Stats".into(),
+        View::Documents => "Docs".into(),
+        _ => format!("{view:?}"),
+    };
     format!("{} {name}", sign(Act::View(view)))
+}
+
+/// The chosen tab is this one, whatever the first line has room for.
+pub fn is_on(text: &str, view: View) -> bool {
+    text.lines().next().is_some_and(|tabs| tabs.contains(&format!("[{}", sign(Act::View(view)))))
 }
 
 /// Each letter is the key that it names, whatever that does.

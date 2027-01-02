@@ -2,6 +2,7 @@
 
 mod boxes;
 mod chart;
+mod documents;
 mod figures;
 mod help;
 mod lists;
@@ -65,11 +66,12 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         searching.clear();
     }
     let counts = app.view == View::Figures && app.opened.is_empty();
-    let menus = if has_bar && !counts { fields(app, theme, area.width.into()) } else { Vec::new() };
+    let papers = app.view == View::Documents && app.opened.is_empty();
+    let menus = if has_bar && !counts && !papers { fields(app, theme, area.width.into()) } else { Vec::new() };
     let [head, search, bar, upper, body, lower, foot] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(searching.len().min(usize::from(area.height) / 3) as u16),
-        Constraint::Length(u16::from(!menus.is_empty() || has_bar && counts)),
+        Constraint::Length(u16::from(!menus.is_empty() || has_bar && (counts || papers))),
         Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
@@ -98,6 +100,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         ];
         app.spot(Rect { width: bar.width.min(36), ..bar }, Spot::Key(Act::Fields));
         frame.render_widget(Paragraph::new(Line::from(spans.to_vec())), bar);
+    }
+    if let Some(shown) = app.shown.as_ref().filter(|_| papers) {
+        frame.render_widget(Paragraph::new(Line::from(documents::counted(shown, theme))), bar);
     }
     let mut x = bar.x;
     for (field, spans) in &menus {
@@ -384,6 +389,8 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         let title_of_page: String = if page.facts.is_empty() { String::new() } else { page.title.iter().map(|span| span.content.as_ref()).collect() };
         // The chosen link stays in sight.
         let height = usize::from(right.height).saturating_sub(if boxed { 2 } else { 1 });
+        let sought = page.found.filter(|_| app.opened.last().is_some_and(|opened| opened.seeks));
+        let scroll = sought.map_or(scroll, |at| at.saturating_sub(2));
         let scroll = page.chosen.map_or(scroll, |at| scroll.max((at + 2).saturating_sub(height)).min(at));
         let last = page.lines.len().saturating_sub(height);
         // What it is about stays in sight as well, in the frame as soon as its own line is not any more.
@@ -397,7 +404,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
             title.spans.iter_mut().for_each(|span| span.style = span.style.patch(theme.chosen()));
         }
         if let Some(opened) = app.opened.last_mut() {
-            opened.scroll = scroll;
+            (opened.scroll, opened.seeks) = (scroll, false);
         }
         app.spot(right, Spot::Page);
         let first = scroll.min(last);
@@ -549,47 +556,83 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
         match view {
             // They count all issues, also those that a search hides.
             View::Figures => None,
-            _ if shown.searched => Some(shown.count(view).0),
-            View::You | View::Agents | View::Work => Some(shown.count(view).0),
+            // Until they have been read, nobody knows.
+            _ if shown.searched => (view != View::Documents || shown.documents.is_some()).then(|| shown.count(view).0),
+            View::Documents => None,
+            View::You | View::Agents | View::Work | View::Backlog => Some(shown.count(view).0),
             View::Milestones => Some(shown.schedule().count()),
             View::Order | View::Board | View::Sprint => None,
         }
     };
     // From all that is worth knowing to the least that says where one is.
-    const SMALL: usize = 5;
-    let line = |size: usize| {
-        let title = match size {
-            0 => format!(" trk · {key}   "),
-            1 => format!(" trk · {key}  "),
-            _ => String::new(),
-        };
-        let mut spans = vec![Span::styled(title, theme.title())];
+    let forms = [
+        Form { title: 3, count: Count::All, longest: None, air: 3 },
+        Form { title: 2, count: Count::All, longest: None, air: 2 },
+        Form { title: 0, count: Count::All, longest: None, air: 2 },
+        Form { title: 0, count: Count::You, longest: None, air: 2 },
+        Form { title: 0, count: Count::You, longest: None, air: 1 },
+        Form { title: 0, count: Count::You, longest: Some(4), air: 1 },
+        Form { title: 0, count: Count::You, longest: Some(4), air: 0 },
+        Form { title: 0, count: Count::You, longest: Some(3), air: 0 },
+    ];
+    // What tells where a search has found something is worth more than whole names.
+    let searched = app.shown.as_ref().is_some_and(|shown| shown.searched);
+    let short = [1, 0].map(|air| Form { title: 0, count: Count::All, longest: Some(4), air });
+    let forms = forms[..3].iter().chain(short.iter().filter(|_| searched)).chain(&forms[3..]);
+    let line = |form: &Form| {
+        let mut spans = vec![Span::styled(if form.title > 0 { format!(" trk · {key}{}", " ".repeat(form.title)) } else { String::new() }, theme.title())];
         let wide = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>() as u16;
         let mut places = Vec::new();
         for view in app.tabs() {
-            let from = wide(&spans);
-            let here = view == app.view;
-            let name = if size == 0 || view != View::You { name(view) } else { "You" };
-            let count = count(view).filter(|_| size < 3 || size < 4 && view == View::You).map(|count| format!(" {count}")).unwrap_or_default();
+            let (from, here) = (wide(&spans), view == app.view);
+            let whole = if form.title == 3 || view != View::You { name(view) } else { "You" };
+            // One that is that short stays whole, and so does the chosen one. Of the others three letters are enough.
+            let name: String = match form.longest {
+                Some(longest) if !here && whole.len() > longest => whole.chars().take(3).collect(),
+                _ => whole.into(),
+            };
+            let counts = form.count == Count::All || view == View::You;
+            let count = count(view).filter(|_| counts).map(|count| format!(" {count}")).unwrap_or_default();
+            let (sign, gap) = (keys::sign(Act::View(view)), if form.air == 0 { "" } else { " " });
             // The brackets say it as well where nothing can be shown reversed.
             if here {
-                spans.push(Span::styled(format!("[{} {name}{count}]", keys::sign(Act::View(view))), theme.tab()));
+                spans.push(Span::styled(format!("[{sign}{gap}{name}{count}]"), theme.tab()));
             } else {
                 let waits = if view == View::You && count != " 0" { theme.stage(Stage::Person).patch(theme.title()) } else { Style::new() };
-                spans.push(Span::styled(format!(" {}", keys::sign(Act::View(view))), theme.heading()));
-                spans.extend([Span::raw(format!(" {name}")), Span::styled(count, waits), Span::raw(" ")]);
+                spans.push(Span::styled(format!(" {sign}"), theme.heading()));
+                spans.extend([Span::raw(format!("{gap}{name}")), Span::styled(count, waits), Span::raw(if form.air > 1 { " " } else { "" })]);
             }
             places.push((view, from, wide(&spans) - from));
-            if size == 0 {
+            if form.air == 3 {
                 spans.push(Span::raw(" "));
             }
         }
-        if app.fetching {
-            spans.push(Span::styled(if size == 0 { " fetching …" } else { "…" }, theme.quiet()));
-        }
         (Line::from(spans), places)
     };
-    (0..SMALL).map(line).find(|(line, _)| line.width() <= width).unwrap_or_else(|| strip(app, theme, width, count(View::You)))
+    let Some((mut line, places)) = forms.map(line).find(|(line, _)| line.width() <= width) else {
+        return strip(app, theme, width, count(View::You));
+    };
+    // In the room that is left, so that the tabs do not change for it.
+    let says = [" fetching …", "…"].into_iter().find(|words| app.fetching && line.width() + Span::raw(*words).width() <= width);
+    line.spans.extend(says.map(|words| Span::styled(words, theme.quiet())));
+    (line, places)
+}
+
+#[derive(PartialEq)]
+enum Count {
+    All,
+    You,
+}
+
+/// How much of each tab the first line has room for.
+struct Form {
+    /// The spaces after the name of the project, or nought without it.
+    title: usize,
+    count: Count,
+    /// A name with more letters is cut, except for the chosen one.
+    longest: Option<usize>,
+    /// The space between the tabs, and without any none after the key either.
+    air: usize,
 }
 
 /// The chosen tab with as many of its neighbors as have room, first those before it, because what waits for somebody is the first of all. The
@@ -630,9 +673,11 @@ fn name(view: View) -> &'static str {
         View::You => "For you",
         View::Agents => "Agents",
         View::Work => "Work",
+        View::Backlog => "Backlog",
         View::Milestones => "Milestones",
         View::Order => "Order",
         View::Board => "Board",
+        View::Documents => "Docs",
         View::Figures => "Stats",
         View::Sprint => "Sprint",
     }
@@ -867,6 +912,8 @@ fn subject(app: &App, shown: &Shown, theme: Theme, link: Option<usize>, width: u
         Some(Item::Earlier) => Page::of(Line::styled(format!("{} lists all closed issues", keys::sign(Act::Open)), theme.quiet())),
         Some(Item::Figure(place)) => figures_behind(shown, app.period, place)
             .map_or_else(Page::default, |(title, issues)| page::several(shown, "Figure", &title, &issues, theme, link, width)),
+        Some(Item::Document(place)) => shown.document(place).map_or_else(Page::default, |one| documents::page(shown, one, theme, link, width)),
+        Some(Item::Folded(_)) if app.view == View::Documents => documents::folded(app, shown, theme, width),
         Some(item @ Item::Folded(_)) => {
             let Some((by, issues)) = app.within(item) else { return Page::default() };
             page::several(shown, "Folded", &section(shown, &by).map(|name| page::clean(&name)).unwrap_or_default(), &issues, theme, link, width)

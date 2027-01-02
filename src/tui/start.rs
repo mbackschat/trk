@@ -38,7 +38,7 @@ impl App {
         self.sets(&start.filter);
         if let Some(item) = start.open {
             self.choose(item);
-            self.opened = vec![Opened { item, scroll: 0, link: None }];
+            self.opened = vec![Opened::of(item)];
         }
     }
 

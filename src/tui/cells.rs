@@ -38,8 +38,14 @@ impl Cells {
     /// Below the name of its state a row does not say that state again.
     pub fn of(shown: &Shown, row: &Row, by: &By) -> Self {
         let is_next = shown.next == Some(row.issue.number);
-        let standing = if is_next { "next up".into() } else { standing(shown, row) };
-        let is_said = matches!(by, By::State(_)) && standing == shown.tracker.state_name(&row.issue.state);
+        let mut standing = if is_next { "next up".into() } else { standing(shown, row) };
+        // What is listed by priority and not planned is the Backlog, and only another state is worth a word there.
+        let is_backlog = matches!(by, By::Priority(_)) && row.issue.state == rules::state::BACKLOG;
+        let name = shown.tracker.state_name(&row.issue.state);
+        let is_said = (is_backlog || matches!(by, By::State(_))) && standing == name;
+        if let Some(more) = standing.strip_prefix(&format!("{name}, ")).filter(|_| is_backlog) {
+            standing = more.to_owned();
+        }
         let today = shown.today.as_deref();
         let due = row.issue.due.as_deref().filter(|_| row.issue.is_open());
         Self {

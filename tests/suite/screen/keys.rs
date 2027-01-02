@@ -193,8 +193,8 @@ fn ui_08_tab_goes_round_the_views() {
     let mut app = trk::tui::App::default();
     use trk::tui::View::*;
     for (key, views) in [
-        (keys![NextView], [Agents, Work, Milestones, Order, Board, Figures, You]),
-        (keys![PreviousView], [Figures, Board, Order, Milestones, Work, Agents, You]),
+        (keys![NextView], [Agents, Work, Backlog, Milestones, Order, Board, Documents, Figures, You]),
+        (keys![PreviousView], [Figures, Documents, Board, Order, Milestones, Backlog, Work, Agents, You]),
     ] {
         for view in views {
             deciding::press(&mut app, key.clone());
@@ -392,7 +392,9 @@ fn ui_19_every_key_has_a_visible_answer() {
                 keys![View(You)],
                 keys![View(Agents)],
                 keys![View(Work)],
+                keys![View(Backlog)],
                 keys![View(Milestones)],
+                keys![View(Documents)],
                 keys![View(You), Open],
                 keys![View(Agents), Open],
                 keys![Help],
@@ -410,7 +412,7 @@ fn ui_19_every_key_has_a_visible_answer() {
                     let mut app = shown(&way, known);
                     let effects = app.update(Message::Key(binding.events().next().unwrap()));
                     // They leave the screen, which is an answer as well.
-                    let leaves = effects.iter().any(|effect| matches!(effect, Effect::Quit | Effect::Suspend | Effect::Edit(_)));
+                    let leaves = effects.iter().any(|effect| matches!(effect, Effect::Quit | Effect::Suspend | Effect::Edit(_) | Effect::EditDocument(_)));
                     if !leaves && app.message.is_none() && picture(&mut app, width) == before {
                         silent.push(format!("{width} {way:?} {place:?}: {} {}", binding.sign, binding.words));
                     }
@@ -438,20 +440,23 @@ fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
         terminal.backend().to_string()
     };
     deciding::press(&mut board.app, keys![Refresh]);
-    assert!(text(&mut board).contains("fetching"));
+    // In words where the first line has room for them, and the tabs stay where they are.
+    let first = |text: &str| text.lines().next().unwrap().trim_matches(['"', ' ']).to_owned();
+    let fetches = first(&text(&mut board));
+    assert!(fetches.ends_with('…'), "{fetches}");
     board.app.update(Message::Fetched(Ok(String::new())));
     let after = text(&mut board);
-    assert!(!after.contains("fetching") && after.contains("this is the newest state"), "{after}");
+    assert!(fetches.starts_with(&first(&after)) && !first(&after).contains('…') && after.contains("this is the newest state"), "{after}");
     // One that was not asked for says nothing.
     deciding::press(&mut board.app, keys![View(Work)]);
     board.app.update(Message::Fetched(Ok(String::new())));
     let list = text(&mut board);
-    assert!(!list.contains("newest state") && list.contains("↓ 1 of 16") && !list.contains("↑"), "{list}");
+    assert!(!list.contains("newest state") && list.contains("↓ 1 of 15") && !list.contains("↑"), "{list}");
     for _ in 0..20 {
         deciding::press(&mut board.app, keys![Down]);
     }
     let end = text(&mut board);
-    assert!(end.contains("↑ 16 of 16") && end.contains("this is the end"), "{end}");
+    assert!(end.contains("↑ 15 of 15") && end.contains("this is the end"), "{end}");
     deciding::press(&mut board.app, keys![Hold, Down]);
     assert!(text(&mut board).contains(&format!("held until {}", sign(Act::SendNow))));
     deciding::press(&mut board.app, literally("W"));
@@ -553,11 +558,13 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("1", &[View(You)]),
         ("2", &[View(Agents)]),
         ("3", &[View(Work)]),
-        ("4", &[View(Milestones)]),
-        ("5", &[View(Order)]),
-        ("6", &[View(Board)]),
-        ("7", &[View(Figures)]),
-        ("8", &[View(Sprint)]),
+        ("4", &[View(Backlog)]),
+        ("5", &[View(Milestones)]),
+        ("6", &[View(Order)]),
+        ("7", &[View(Board)]),
+        ("8", &[View(Documents)]),
+        ("9", &[View(Figures)]),
+        ("0", &[View(Sprint)]),
         ("Space", &[Mark, Confirm]),
         ("Enter", &[Open, Enter]),
         ("Alt-Enter", &[NewLine]),
@@ -643,7 +650,7 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
                     let key = word.trim_matches(['.', ',', ':', '(', ')']);
                     // Directly after a value it is a unit, as in "5 s".
                     let is_unit = n > 0 && words[n - 1].ends_with('}');
-                    if known(key).is_some() && !is_unit && !["a", "x", "1", "2", "3", "4", "/"].contains(&key) {
+                    if known(key).is_some() && !is_unit && !["a", "x", "0", "1", "2", "3", "4", "/"].contains(&key) {
                         wrong.push(format!("{file}:{}: {key} is written by hand, take it from the table", at + 1));
                     }
                 }
@@ -666,8 +673,8 @@ fn ui_21_code_and_tests_name_what_a_key_does() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     // The table, the strokes made from it, and the tests about keys as such.
     let own = ["src/tui/keys.rs", "tests/suite/screen/pressing.rs", "tests/suite/screen/keys.rs"];
-    // Not the end of another word, as in "the later reply".
-    let says = |line: &str, label: &str| line.match_indices(label).any(|(at, _)| !line[..at].ends_with(|c: char| c.is_alphanumeric()));
+    // Not the end of another word, as in "the later reply" or "PAY-4 Backlog".
+    let says = |line: &str, label: &str| line.match_indices(label).any(|(at, _)| !line[..at].ends_with(|c: char| c.is_alphanumeric() || c == '-'));
     let wrong = |line: &str| {
         let typed = line.split("keys![\"").skip(1).any(|rest| rest.split('"').next().is_some_and(|text| text.chars().count() == 1));
         let by_hand = ["KeyCode::Char('", "literally(\"", "event(KeyCode::"].iter().any(|code| line.contains(code));

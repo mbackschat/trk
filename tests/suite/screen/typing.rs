@@ -224,8 +224,8 @@ fn ui_36_a_new_issue_is_written_in_one_form_and_chosen_afterwards() {
             screen.press(keys![View(You), New, "Later", Enter]);
             screen.shows("new: Later");
             screen.press(keys![SendNow]);
-            screen.shows("PAY-6 is stored and chosen in 3");
-            screen.press(keys![View(Work)]);
+            screen.shows(&format!("PAY-6 is stored and chosen in {}", sign(Act::View(View::Backlog))));
+            screen.press(keys![View(Backlog)]);
             screen.until("in Backlog", |text| chosen(text, "PAY-6  Later"));
             anna.ok(&["set", "6", "--state", "canceled"]);
             break;

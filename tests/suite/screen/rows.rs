@@ -476,7 +476,7 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
     for (size, says, lacks) in [
         ((99, 24), &["PAY-1↑ Export all refunds", "Api", "0/1 parts", " d late", "waits for a part", "◑ 1/2", "PAY-2↓ Keep"][..], &["…"][..]),
         ((60, 15), &["PAY-1↑ Export all", " d late", "waits for a part"], &["Api"]),
-        ((40, 12), &["PAY-1↑ Export all", "PAY-2↓ Keep the cart", "PAY-3", "PAY-4", "PAY-5"], &["Api", " d late"]),
+        ((40, 12), &["PAY-1↑ Export all", "PAY-2↓ Keep the cart", "PAY-3", "PAY-4"], &["PAY-5", "Api", " d late"]),
         ((20, 6), &["PAY-1↑ Export"], &["needs"]),
     ] {
         let mut screen = terminal::Terminal::start(&anna, size, &[("SSH_CONNECTION", "test")]);
@@ -491,14 +491,14 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
         }
         // The line of tabs always says where one is, and that there are others.
         let tabs = text.lines().next().unwrap();
-        assert!(tabs.contains(&format!("[{}", tab(View::Work))) && (size.0 > 50 || tabs.contains(['‹', '›'])), "{text}");
+        assert!(tabs.contains(&format!("[{}", tab(View::Work))) && (size.0 >= 60 || tabs.contains(['‹', '›'])), "{text}");
         // All rows end their columns at the same place.
         if size.0 == 99 {
             let end = |word: &str| text.lines().find_map(|line| line.find(word).map(|at| line[..at].chars().count() + word.chars().count())).unwrap();
             assert_eq!(end("○ 0/1 parts"), end("◑ 1/2"), "{text}");
         }
         screen.press(keys![View(Board)]);
-        let text = screen.until("the board", |text| text.contains(&format!("[{}", tab(View::Board))));
+        let text = screen.until("the board", |text| is_on(text, View::Board));
         assert!(text.contains("PAY-1↑ Export"), "{size:?}: {text}");
         if size == (60, 15) {
             assert!(text.contains("Todo · 4") && text.contains("Backlog · 1"), "two columns: {text}");

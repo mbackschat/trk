@@ -171,7 +171,7 @@ fn ui_46_it_is_always_said_whether_others_have_a_decision() {
     screen.until("the next one", |text| !text.contains("everybody has") && text.contains("1 not stored yet"));
     // Leaving stores it, and the terminal says so.
     screen.press(keys![Quit]);
-    assert!(screen.ends().success() && screen.text().contains("Stored before this closed: PAY-1 → priority high"), "{}", screen.text());
+    assert!(screen.ends().success() && screen.text().contains("Stored before this closed: PAY-2 → priority high"), "{}", screen.text());
     // A small window has the same in fewer words.
     let mut screen = opened(&anna, (60, 15));
     screen.press(keys![View(Work), Priority, "med", Enter]);

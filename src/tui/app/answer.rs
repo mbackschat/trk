@@ -43,7 +43,9 @@ impl App {
     /// Why nothing has happened, or nothing if something has.
     pub(super) fn unanswered(&self, before: &Look, act: Option<Act>, key: KeyEvent, effects: &[Effect]) -> Option<String> {
         // These only read what is shown anyway. All others can be seen, or leave the screen.
-        let quiet = |effect: &Effect| matches!(effect, Effect::Issue(_) | Effect::Load { .. } | Effect::Commits | Effect::Alike(_) | Effect::Keep { .. });
+        let quiet = |effect: &Effect| {
+            matches!(effect, Effect::Issue(_) | Effect::Load { .. } | Effect::Documents | Effect::Commits | Effect::Alike(_) | Effect::Keep { .. })
+        };
         if self.message.is_some() || !effects.iter().all(quiet) || *before != self.looks() {
             return None;
         }
@@ -68,6 +70,14 @@ impl App {
         ) {
             let (edit, sort, only) = (sign(Act::Edit), sign(Act::Sort), sign(Act::Only));
             return Some(format!("that key is for issues. On a milestone {edit} edits it, {sort} closes it and {only} shows only its issues"));
+        }
+        if self.is_on_document()
+            && !matches!(act, Act::NextLink | Act::PreviousLink | Act::Down | Act::Up | Act::PageDown | Act::PageUp | Act::First | Act::Last)
+        {
+            let (edit, sort) = (sign(Act::Edit), sign(Act::Sort));
+            if !matches!(act, Act::View(_) | Act::Clear | Act::Refresh | Act::Open) {
+                return Some(format!("that key is for issues. On a document {edit} edits it and {sort} changes its status"));
+            }
         }
         let words = match act {
             _ if self.shown.is_none() => "the tracker is still being read",

@@ -29,7 +29,7 @@ impl App {
 
     /// What the rows are about, each with how many before it are about the same.
     pub fn items(&self) -> Vec<(Item, usize)> {
-        let rows = self.sections().into_iter().flat_map(|(by, rows)| self.rows_of(by.as_ref(), &rows));
+        let rows = self.bands().into_iter().flat_map(|(by, rows)| self.rows_of(by.as_ref(), &rows));
         let items: Vec<_> = match (&self.shown, self.view) {
             (None, _) => Vec::new(),
             (Some(shown), View::Figures) => {
@@ -76,12 +76,14 @@ impl App {
         self.view = here;
         let Some(shown) = self.shown.as_ref().filter(|_| !self.items().contains(&(Item::Issue(number), 0))) else { return };
         let name = shown.tracker.name(number);
+        let is_planned = shown.issues.iter().any(|issue| issue.number == number && !shown.tracker.is_unplanned(&issue.state));
+        let home = if is_planned { View::Work } else { View::Backlog };
         let hidden = self.rows().is_empty()
-            || shown.list(View::Work).is_some_and(|page| !page.sections.iter().any(|section| section.rows.iter().any(|row| row.issue.number == number)));
+            || shown.list(home).is_some_and(|page| !page.sections.iter().any(|section| section.rows.iter().any(|row| row.issue.number == number)));
         self.message = Some(Said::done(if hidden && shown.searched {
             format!("{name} is stored, and your search does not show it. {} shows all", sign(Act::Clear))
         } else {
-            format!("{name} is stored and chosen in {}", sign(Act::View(View::Work)))
+            format!("{name} is stored and chosen in {}", sign(Act::View(home)))
         }));
     }
 
@@ -115,6 +117,7 @@ impl App {
                 self.shown.as_ref().and_then(|shown| figures::behind(shown, self.period, place)).map(|(_, issues)| issues).unwrap_or_default()
             }
             Some(item @ Item::Folded(_)) => self.within(item).map(|(_, issues)| issues).unwrap_or_default(),
+            Some(Item::Document(place)) => self.shown.as_ref().and_then(|shown| Some(shown.named_in(shown.document(place)?))).unwrap_or_default(),
             Some(Item::Earlier) | None => Vec::new(),
         }
     }

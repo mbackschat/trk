@@ -156,25 +156,28 @@ fn edges(left: &str, right: &str, width: usize) -> String {
 }
 
 /// Why a list is empty, and what leads out of it.
-fn nothing(app: &App, shown: &Shown) -> String {
+pub(super) fn nothing(app: &App, shown: &Shown) -> String {
     if shown.searched {
-        return match (shown.filter == app.query(), shown.count(View::Work).0) {
+        // The board shows the same issues as two others.
+        let others = app.tabs().filter(|view| *view != View::Board).map(|view| (view, shown.count(view).0));
+        let others: Vec<_> =
+            others.filter(|(_, count)| *count > 0).map(|(view, count)| format!("{} {} ({count})", keys::sign(Act::View(view)), name(view))).collect();
+        return match (shown.filter == app.query(), others.is_empty()) {
             (false, _) => String::new(),
-            (true, 0) => "nothing fits the search. Add --all to it for closed issues".into(),
-            (true, _) => {
-                // The board shows the same issues as the work.
-                let others = app.tabs().filter(|view| *view != View::Board).map(|view| (view, shown.count(view).0));
-                let others: Vec<_> =
-                    others.filter(|(_, count)| *count > 0).map(|(view, count)| format!("{} {} ({count})", keys::sign(Act::View(view)), name(view))).collect();
-                format!("nothing here fits the search. Look in {}", others.join(", "))
-            }
+            (true, true) => "nothing fits the search. Add --all to it for closed issues".into(),
+            (true, false) => format!("nothing here fits the search. Look in {}", others.join(", ")),
         };
     }
     match app.view {
         View::You => "nothing waits for you".into(),
         View::Agents => "nobody works on anything".into(),
         View::Order => {
-            format!("nothing is planned for agents. In {} the key {} puts an issue into Todo", keys::sign(Act::View(View::Work)), keys::sign(Act::Sort))
+            format!("nothing is planned for agents. In {} the key {} puts an issue into Todo", keys::sign(Act::View(View::Backlog)), keys::sign(Act::Sort))
+        }
+        View::Backlog => format!("everything is planned. {} writes down what comes to mind", keys::sign(Act::New)),
+        View::Documents => "this checkout has no Markdown documents".into(),
+        View::Work if shown.count(View::Backlog).1 > 0 => {
+            format!("nothing is planned. In {} the key {} plans an issue", keys::sign(Act::View(View::Backlog)), keys::sign(Act::Sort))
         }
         _ => format!("no open issue. {} writes one down", keys::sign(Act::New)),
     }
@@ -187,6 +190,13 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
     match app.view {
         View::Order if !shown.rank.is_empty() && shown.searched => {
             lines.push(Line::styled(page::fit("Here it stays the order in which agents take the work", width), theme.quiet()));
+        }
+        View::Backlog if !shown.rank.is_empty() && shown.searched => {
+            lines.push(Line::styled(page::fit("Here it stays the order that people have given it", width), theme.quiet()));
+        }
+        View::Backlog if shown.count(View::Backlog).0 > 0 => {
+            let words = format!("Nobody has planned these yet. {} plans or drops one, {up} and {down} move it", keys::sign(Act::Sort));
+            lines.extend(page::wrap(vec![Span::styled(words, theme.quiet())], width));
         }
         View::Order if shown.tracker.planning.placed => {
             lines.extend(page::wrap(
@@ -227,6 +237,9 @@ pub(super) fn section(shown: &Shown, by: &By) -> Option<String> {
             format!("{}  {title}", shown.tracker.name(*number))
         }
         By::State(key) => shown.tracker.state_name(key).to_owned(),
+        By::Status(status) => status.clone(),
+        By::Folder(folder) if folder.is_empty() => "The main folder".into(),
+        By::Folder(folder) => folder.clone(),
         By::Sprint(None) => "no sprint".into(),
         By::Sprint(Some(number)) => decide::sprint(shown.tracker.sprints().iter().find(|sprint| sprint.number == *number)?, shown.now),
         By::Priority(priority) => {
@@ -236,11 +249,12 @@ pub(super) fn section(shown: &Shown, by: &By) -> Option<String> {
 }
 
 /// The name of a section with its number of issues, in the color of those.
-fn heading(shown: &Shown, by: &By, count: usize, theme: Theme) -> Vec<Span<'static>> {
+pub(super) fn heading(shown: &Shown, by: &By, count: usize, theme: Theme) -> Vec<Span<'static>> {
     let words = format!("{} · {count}", page::clean(&section(shown, by).unwrap_or_default()));
     let stage = match by {
         By::State(key) => Stage::of_state(&shown.tracker, key),
         By::Closed => Stage::Done,
+        By::Status(status) if crate::tui::app::stage_of_status(status).is_some() => crate::tui::app::stage_of_status(status).expect("just asked"),
         By::Milestone(_) | By::Label(_) => return vec![Span::styled(words, theme.place().patch(theme.title()))],
         _ => return vec![Span::styled(words, theme.heading())],
     };
@@ -262,8 +276,8 @@ fn end_of_section(shown: &Shown, by: &By, folded: bool, theme: Theme) -> Vec<Spa
     right
 }
 
-const OPENED: &str = "▾ ";
-const FOLDED: &str = "▸ ";
+pub(super) const OPENED: &str = "▾ ";
+pub(super) const FOLDED: &str = "▸ ";
 
 /// Where the name of a section stands: in which line, and whether the whole line folds it or only the sign.
 pub(super) type Head = (usize, By, bool);
@@ -321,6 +335,9 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
         }
         row.set(row.get() + 1);
     };
+    if app.view == View::Documents {
+        return super::documents::rows(app, shown, theme, width, heads);
+    }
     let Some(page) = app.page() else {
         let all = shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose()).map(|row| (row, &By::Nothing));
         let columns = Columns::of(shown, all, width.saturating_sub(4));
@@ -430,7 +447,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
 }
 
 /// The line above the rows of a section.
-fn head(mark: &'static str, mut name: Vec<Span<'static>>, right: Vec<Span<'static>>, theme: Theme, width: usize) -> Line<'static> {
+pub(super) fn head(mark: &'static str, mut name: Vec<Span<'static>>, right: Vec<Span<'static>>, theme: Theme, width: usize) -> Line<'static> {
     name.insert(0, Span::styled(mark, theme.accent()));
     Line::from(page::ends(name, right, width))
 }

@@ -9,15 +9,19 @@
 <text x="249.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">2</text>
 <text x="266.0" y="54.0" fill="#7d8590" textLength="67.2" lengthAdjust="spacingAndGlyphs">Agents 2</text>
 <text x="358.4" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">3</text>
-<text x="375.2" y="54.0" fill="#7d8590" textLength="50.4" lengthAdjust="spacingAndGlyphs">Work 8</text>
+<text x="375.2" y="54.0" fill="#7d8590" textLength="50.4" lengthAdjust="spacingAndGlyphs">Work 7</text>
 <text x="450.8" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
-<text x="467.6" y="54.0" fill="#7d8590" textLength="100.8" lengthAdjust="spacingAndGlyphs">Milestones 1</text>
-<text x="593.6" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">5</text>
-<text x="610.4" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Order</text>
-<rect x="669.2" y="40.0" width="75.6" height="19" fill="#2f7f86"/>
-<text x="669.2" y="54.0" fill="#0d1117" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">[6 Board]</text>
-<text x="761.6" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">7</text>
-<text x="778.4" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Stats</text>
+<text x="467.6" y="54.0" fill="#7d8590" textLength="75.6" lengthAdjust="spacingAndGlyphs">Backlog 1</text>
+<text x="568.4" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">5</text>
+<text x="585.2" y="54.0" fill="#7d8590" textLength="100.8" lengthAdjust="spacingAndGlyphs">Milestones 1</text>
+<text x="711.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">6</text>
+<text x="728.0" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Order</text>
+<rect x="786.8" y="40.0" width="75.6" height="19" fill="#2f7f86"/>
+<text x="786.8" y="54.0" fill="#0d1117" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">[7 Board]</text>
+<text x="879.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">8</text>
+<text x="896.0" y="54.0" fill="#7d8590" textLength="33.6" lengthAdjust="spacingAndGlyphs">Docs</text>
+<text x="954.8" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="971.6" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Stats</text>
 <text x="22.4" y="73.0" fill="#e6edf3" font-weight="bold" textLength="58.8" lengthAdjust="spacingAndGlyphs">Search:</text>
 <text x="89.6" y="73.0" fill="#7d8590" textLength="344.4" lengthAdjust="spacingAndGlyphs">press / to type, f to choose what to show</text>
 <text x="22.4" y="92.0" fill="#7d8590" textLength="50.4" lengthAdjust="spacingAndGlyphs">State:</text>

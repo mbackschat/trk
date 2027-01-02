@@ -25,11 +25,13 @@ impl App {
     /// Whether a key is worth its place in the last lines. The list of all keys has the others.
     pub fn offers(&self, act: Act) -> bool {
         let on_milestone = matches!(self.subject(), Some(Item::Milestone(_)));
-        let plans = matches!(self.view, View::Work | View::Milestones | View::Order | View::Board | View::Sprint);
+        let plans = matches!(self.view, View::Work | View::Backlog | View::Milestones | View::Order | View::Board | View::Sprint);
         let rows = self.meant();
         let all = |action: Action| !rows.is_empty() && rows.iter().all(|row| row.may(action));
         match act {
             // Open points are asked about, if it is only one.
+            Act::Accept | Act::SendBack if self.decides_document() => true,
+            Act::Sort | Act::Edit if self.is_on_document() => act == Act::Edit || self.decides_document(),
             Act::Accept => all(Action::Accept) || matches!(rows.as_slice(), [row] if matches!(row.can.get(&Action::Accept), Some(Err(Reason::OpenPoints(_))))),
             Act::SendBack => all(Action::SendBack),
             Act::Answer => !rows.is_empty(),
@@ -55,6 +57,9 @@ impl App {
         match (binding.act, &self.dialog) {
             (Act::Open, None) if matches!(self.subject(), Some(Item::Folded(_))) => "open the section",
             (Act::Sort, None) if on_milestone => "close it",
+            (Act::SendBack, None) if self.decides_document() => "reject it",
+            (Act::Sort, None) if self.is_on_document() => "change its status",
+            (Act::Edit | Act::Editor, None) if self.is_on_document() => "edit it",
             (Act::Edit, None) if on_milestone => "edit it",
             (Act::Fields, None) if self.view == View::Figures && self.opened.is_empty() => "choose the time",
             _ if self.part().is_some() => binding.words,
@@ -82,6 +87,7 @@ impl App {
                 Pick::Value(_) | Pick::Period => "show it, letters search",
                 Pick::Sections => "take it, letters search",
                 Pick::Copy => "copy it, letters search",
+                Pick::Status => "write it into the file",
                 Pick::Same | Pick::Field | Pick::New(_) | Pick::End => binding.words,
             },
             _ => binding.words,

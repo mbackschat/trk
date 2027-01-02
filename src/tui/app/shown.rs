@@ -1,12 +1,15 @@
 //! What the screen has read, and the lists of the tabs made from it.
-use super::Sections;
+use super::{Documents, Paper, Sections};
 use crate::{
     rules::{self, Issue, SCHEDULED, Time, Tracker},
     tracker::Collected,
     tui::{complete, keys::View},
     work::{By, Figures, Page, Progress, Row, Section},
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// One state of the tracker, as the views need it.
 #[derive(Clone, Debug)]
@@ -21,6 +24,8 @@ pub struct Shown {
     pub next: Option<u64>,
     /// What agents can be given, by priority and in the order that people have given it.
     pub order: Page,
+    /// What nobody has planned yet, in the same way.
+    pub backlog: Page,
     pub sprints: Page,
     pub milestones: Vec<Progress>,
     /// Open issues in no milestone.
@@ -44,7 +49,10 @@ pub struct Shown {
     pub searched: bool,
     /// What each tab shows of that while a search or sorting is active. Empty until it has been read.
     pub found: Option<Box<Found>>,
-    /// What the list of the work is sectioned by, and that list if it is not by state.
+    /// The documents of the checkout, if they have been read, and how they are listed. Whoever reads the tracker leaves them out.
+    pub documents: Option<Arc<Documents>>,
+    pub shelves: Vec<(By, Vec<Paper>)>,
+    /// What the list of the work is sectioned by, and that list.
     pub by: Sections,
     pub sectioned: Option<Page>,
     /// The place of each issue if the search asks for an order, and otherwise nothing.
@@ -82,9 +90,9 @@ impl Shown {
 
     /// The issues of a tab. None for the milestones, which have a list of their own.
     pub fn list(&self, view: View) -> Option<&Page> {
-        let (decisions, claims, work, order, sprints) = match &self.found {
-            Some(found) => (&found.decisions, &found.claims, &found.work, &found.order, &found.sprints),
-            None => (&self.decisions, &self.claims, &self.work, &self.order, &self.sprints),
+        let (decisions, claims, work, order, backlog, sprints) = match &self.found {
+            Some(found) => (&found.decisions, &found.claims, &found.work, &found.order, &found.backlog, &found.sprints),
+            None => (&self.decisions, &self.claims, &self.work, &self.order, &self.backlog, &self.sprints),
         };
         Some(match view {
             View::You => decisions,
@@ -92,9 +100,10 @@ impl Shown {
             View::Work => self.sectioned.as_ref().unwrap_or(work),
             View::Board => work,
             View::Order => order,
+            View::Backlog => backlog,
             View::Sprint => sprints,
             View::Milestones => return None,
-            View::Figures => &NO_ROWS,
+            View::Figures | View::Documents => &NO_ROWS,
         })
     }
 
@@ -105,8 +114,9 @@ impl Shown {
             View::Agents => &self.claims,
             View::Work | View::Board => &self.work,
             View::Order => &self.order,
+            View::Backlog => &self.backlog,
             View::Sprint => &self.sprints,
-            View::Figures => &NO_ROWS,
+            View::Figures | View::Documents => &NO_ROWS,
             View::Milestones => return None,
         })
     }
@@ -118,7 +128,12 @@ impl Shown {
 
     /// How many rows a tab has, and how many without the search.
     pub fn count(&self, view: View) -> (usize, usize) {
-        let rows = |page: &Page| page.sections.iter().filter(|section| section.by != By::Closed).map(|section| section.rows.len()).sum();
+        if view == View::Documents {
+            let all = self.documents.as_ref().map_or(0, |documents| documents.all.len());
+            return (self.shelves.iter().map(|(_, papers)| papers.len()).sum(), all);
+        }
+        let counts = |section: &&Section| section.by != By::Closed && (view != View::Work || self.is_planned(&section.by));
+        let rows = |page: &Page| page.sections.iter().filter(counts).map(|section| section.rows.len()).sum();
         // An issue with two labels stands in two sections, and is still one. The board never has sections of its own.
         let now = self
             .list(if view == View::Work { View::Board } else { view })
@@ -151,6 +166,11 @@ impl Shown {
             let sections = page.sections.iter().map(|section| Section { by: section.by.clone(), rows: some(&section.rows) });
             Page { sections: sections.filter(|section| !section.rows.is_empty()).collect() }
         };
+        // These two are an order that people have made, so no other one is put over it.
+        let ranked = |page: &Page| {
+            let sections = page.sections.iter().map(|section| Section { by: section.by.clone(), rows: fitting(&section.rows) });
+            Page { sections: sections.filter(|section| !section.rows.is_empty()).collect() }
+        };
         // By another sorting nothing is put in order until that is known.
         self.found = (searched || is_read && !filter.is_empty()).then(|| {
             let milestones = self.milestones.iter().map(|progress| Progress { open: some(&progress.open), ..progress.clone() });
@@ -159,22 +179,15 @@ impl Shown {
                 claims: part(&self.claims),
                 // Here also closed issues can be found.
                 work: part(if searched { &self.fits } else { &self.work }),
-                // That tab is about the order in which agents take the work, so no other one is put over it.
-                order: Page {
-                    sections: self
-                        .order
-                        .sections
-                        .iter()
-                        .map(|section| Section { by: section.by.clone(), rows: fitting(&section.rows) })
-                        .filter(|section| !section.rows.is_empty())
-                        .collect(),
-                },
+                order: ranked(&self.order),
+                backlog: ranked(&self.backlog),
                 sprints: part(&self.sprints),
                 milestones: milestones.filter(|progress| !searched || !progress.open.is_empty()).collect(),
                 loose: some(&self.loose),
             })
         });
         self.gather();
+        self.shelve();
     }
 
     /// How many closed issues are not in sight, if the list of the work leads to them.
@@ -213,6 +226,7 @@ pub struct Found {
     pub claims: Page,
     pub work: Page,
     pub order: Page,
+    pub backlog: Page,
     pub sprints: Page,
     pub milestones: Vec<Progress>,
     pub loose: Vec<Row>,

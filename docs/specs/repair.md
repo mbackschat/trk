@@ -4,7 +4,7 @@
 
 | Command | Effect |
 | --- | --- |
-| `trk doctor` | Checks the whole tracker and says what a repair would do. Changes nothing. Exit code 1 if there is something. |
+| `trk doctor` | Checks the whole tracker and says what a repair would do. Changes nothing. Exit code 1 if there is something. It also names what nobody but a person can put right and what damages nothing, such as [two decisions with one number](decisions.md#all-documents). |
 | `trk doctor --repair` | Repairs everything that has a safe answer, as one change, and reports each step |
 | `trk doctor --repair --from-copy TOKEN` | Approve the earlier local versions named in a refusal. Check for newer versions on other machines first. |
 | `trk doctor --accept-lost PAY-2` | Give an issue a new ID after its original one is lost and no copy has it. A person first checks that no issue was created twice. The change is recorded as a comment. |

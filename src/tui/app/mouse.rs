@@ -203,7 +203,7 @@ impl App {
     }
 
     fn open_page(&mut self, number: u64) -> Vec<Effect> {
-        self.opened.push(Opened { item: Item::Issue(number), scroll: 0, link: None });
+        self.opened.push(Opened::of(Item::Issue(number)));
         self.look()
     }
 
@@ -251,7 +251,7 @@ impl App {
     /// from below before it, so that it can reach both ends.
     #[allow(clippy::type_complexity)]
     fn over_row(&self, at: Position) -> Option<((usize, bool), Result<(Vec<u64>, Move, String), String>)> {
-        let held = self.held.as_ref().filter(|_| self.view == View::Order && self.dialog.is_none())?;
+        let held = self.held.as_ref().filter(|_| self.view.is_ranked() && self.dialog.is_none())?;
         let (_, Spot::Row(row)) = self.at(at).into_iter().find(|(_, spot)| matches!(spot, Spot::Row(_)))? else { return None };
         let items = self.items();
         let from = items.iter().position(|item| Some(*item) == held.item)?;

@@ -50,14 +50,15 @@ impl Sections {
 impl Shown {
     /// The list of the work in the sections that were chosen. What was closed a short time ago stays at its end.
     pub(super) fn gather(&mut self) {
-        self.sectioned = None;
+        let page = self.found.as_ref().map_or(&self.work, |found| &found.work);
+        // What nobody has planned has a tab of its own. The board has a column for it all the same, out of which it can be carried.
         if self.by == Sections::State {
+            self.sectioned = Some(Page { sections: page.sections.iter().filter(|section| self.is_planned(&section.by)).cloned().collect() });
             return;
         }
-        let page = self.found.as_ref().map_or(&self.work, |found| &found.work);
         let (closed, others): (Vec<&Section>, Vec<&Section>) = page.sections.iter().partition(|section| section.by == By::Closed);
         let mut sections: Vec<Section> = Vec::new();
-        for row in others.into_iter().flat_map(|section| &section.rows) {
+        for row in others.into_iter().filter(|section| self.is_planned(&section.by)).flat_map(|section| &section.rows) {
             for by in self.by.of(&row.issue) {
                 match sections.iter_mut().find(|section| section.by == by) {
                     Some(section) => section.rows.push(row.clone()),
@@ -80,6 +81,11 @@ impl Shown {
         self.sectioned = Some(Page { sections });
     }
 
+    /// Whether the issues of this state belong into the list of the work.
+    pub(super) fn is_planned(&self, by: &By) -> bool {
+        !matches!(by, By::State(key) if self.tracker.is_unplanned(key))
+    }
+
     /// How much of a section is done, and how much there is without what was dropped. None for a section of which that would say nothing.
     pub fn progress(&self, by: &By) -> Option<(usize, usize)> {
         if let By::Milestone(Some(number)) = by {
@@ -93,6 +99,9 @@ impl Shown {
             By::Parent(parent) => Box::new(move |issue| issue.parent == *parent),
             _ => return None,
         };
+        // A milestone and a parent have all their parts. Otherwise the numbers are about what is listed.
+        let counts = |issue: &&Known| matches!(by, By::Parent(Some(_))) || !self.tracker.is_unplanned(&issue.state);
+        let belongs = |issue: &&Known| belongs(issue) && counts(issue);
         let done = self.issues.iter().filter(&belongs).filter(|issue| Stage::of_state(&self.tracker, &issue.state) == Stage::Done).count();
         Some((done, done + self.issues.iter().filter(&belongs).filter(|issue| issue.open).count()))
     }
@@ -100,6 +109,9 @@ impl Shown {
 
 /// A part of the present list: what its rows have in common, and these.
 type Band<'a> = (Option<By>, Vec<&'a Row>);
+
+/// The same with what its rows are about.
+type Items = (Option<By>, Vec<Item>);
 
 impl App {
     /// All parts of the present list, also folded ones with their rows.
@@ -117,6 +129,15 @@ impl App {
         }
     }
 
+    /// The same for every tab. Documents are no issues, and have no rows with what can be done about one.
+    pub(super) fn bands(&self) -> Vec<Items> {
+        if let (View::Documents, Some(shown)) = (self.view, &self.shown) {
+            let place = |at: usize| shown.documents.as_ref().and_then(|documents| documents.all.get(at)).map(|one| Item::Document(one.place));
+            return shown.shelves.iter().map(|(by, papers)| (Some(by.clone()), papers.iter().filter_map(|(at, _)| place(*at)).collect())).collect();
+        }
+        self.sections().into_iter().map(|(by, rows)| (by, rows.iter().map(|row| Item::Issue(row.issue.number)).collect())).collect()
+    }
+
     /// Each tab has its own, so that none changes another one.
     pub fn is_folded(&self, by: &By) -> bool {
         self.folds.iter().any(|(view, one, folded)| *folded && *view == self.view && one == by)
@@ -130,7 +151,7 @@ impl App {
         }
     }
 
-    pub(super) fn section_of(&self, item: Item) -> Option<&By> {
+    pub(in crate::tui) fn section_of(&self, item: Item) -> Option<&By> {
         let Item::Folded(place) = item else { return None };
         self.folds.get(place).map(|(_, by, _)| by)
     }
@@ -138,15 +159,15 @@ impl App {
     /// The issues of a folded section.
     pub fn within(&self, item: Item) -> Option<(By, Vec<u64>)> {
         let by = self.section_of(item)?;
-        let (_, rows) = self.sections().into_iter().find(|(one, _)| one.as_ref() == Some(by))?;
-        Some((by.clone(), rows.iter().map(|row| row.issue.number).collect()))
+        let (_, rows) = self.bands().into_iter().find(|(one, _)| one.as_ref() == Some(by))?;
+        Some((by.clone(), rows.iter().filter_map(|item| if let Item::Issue(number) = item { Some(*number) } else { None }).collect()))
     }
 
     /// The section that the chosen row is in, if that has any rows.
     fn section_here(&self) -> Option<By> {
         let chosen = self.row();
         let mut from = 0;
-        for (by, rows) in self.sections() {
+        for (by, rows) in self.bands() {
             let own = self.rows_of(by.as_ref(), &rows).len();
             if (from..from + own).contains(&chosen) {
                 return by.filter(|_| !rows.is_empty());
@@ -157,11 +178,11 @@ impl App {
     }
 
     /// The rows of a part as they are in sight.
-    pub(super) fn rows_of(&self, by: Option<&By>, rows: &[&Row]) -> Vec<Item> {
+    pub(super) fn rows_of(&self, by: Option<&By>, rows: &[Item]) -> Vec<Item> {
         let head = by.and_then(|by| self.folded(by)).filter(|item| matches!(item, Item::Milestone(_)));
         match by.filter(|by| !rows.is_empty() && self.is_folded(by)) {
             Some(by) => self.folded(by).into_iter().collect(),
-            None => head.into_iter().chain(rows.iter().map(|row| Item::Issue(row.issue.number))).collect(),
+            None => head.into_iter().chain(rows.iter().copied()).collect(),
         }
     }
 
@@ -181,7 +202,7 @@ impl App {
     /// Chooses the first row of a section, which is the section itself if it is folded.
     fn stay_with(&mut self, by: &By) -> Vec<Effect> {
         let mut from = 0;
-        for (one, rows) in self.sections() {
+        for (one, rows) in self.bands() {
             if one.as_ref() == Some(by) {
                 break;
             }
@@ -205,7 +226,7 @@ impl App {
     /// Folds all sections if one is open, for a look at how far each of them is, and otherwise opens all.
     pub(super) fn fold_all(&mut self) -> Vec<Effect> {
         let here = self.section_here();
-        let all: Vec<By> = self.sections().into_iter().filter(|(_, rows)| !rows.is_empty()).filter_map(|(by, _)| by).collect();
+        let all: Vec<By> = self.bands().into_iter().filter(|(_, rows)| !rows.is_empty()).filter_map(|(by, _)| by).collect();
         let Some(first) = all.first().cloned() else { return self.fold_here() };
         let is_open = all.iter().any(|by| !self.is_folded(by));
         all.iter().for_each(|by| self.set_folded(by, is_open));

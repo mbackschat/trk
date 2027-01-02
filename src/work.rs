@@ -44,6 +44,10 @@ pub enum By {
     Parent(Option<u64>),
     /// Closed a short time ago.
     Closed,
+    /// How far documents are, in their own words.
+    Status(String),
+    /// Where documents are.
+    Folder(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

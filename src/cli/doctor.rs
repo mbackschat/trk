@@ -155,7 +155,7 @@ pub fn doctor(args: &Doctor) -> Result<String, Exit> {
     };
     left.extend(without_content(&s, false)?);
     if repaired.is_empty() && left.is_empty() {
-        let noticed = [noticed, elsewhere(&s, &records)].concat();
+        let noticed = [noticed, elsewhere(&s, &records), super::markdown_files::same_numbers(&s.project.root, &s.entry.key)].concat();
         return Ok(format!("no problems in {} issues{}", records.len() - 1, list(&noticed)));
     }
     let mut out = String::from("the tracker has problems");

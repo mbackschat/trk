@@ -1,6 +1,6 @@
 //! Reads the tracker beside the screen, which therefore never waits for the network.
 use super::{
-    app::{MINUTE, Message, Shown, Undoable},
+    app::{Documents, MINUTE, Message, Shown, Undoable},
     decide::Order,
 };
 use crate::{
@@ -27,6 +27,10 @@ pub trait Source {
     fn issue(&mut self, number: u64) -> Result<Option<Detail>, String>;
     /// Runs the editor in the terminal, which the screen has left.
     fn edit(&mut self, number: u64) -> Result<String, String>;
+    /// The documents of this checkout, by some Git processes.
+    fn documents(&mut self) -> Result<Documents, String>;
+    /// Like an issue, but the file itself.
+    fn edit_document(&mut self, path: &str) -> Result<String, String>;
     /// Keeps decisions on this computer, in place of earlier ones, and returns all that are kept. None of them has left it yet. In the same step
     /// it forgets the unfinished texts that they were made of.
     fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String>;
@@ -77,6 +81,8 @@ pub enum Ask {
     Undoable(Vec<u64>),
     Issue(u64),
     Edit(u64),
+    Documents,
+    EditDocument(String),
     Decide { screen: String, instead_of: Vec<u64>, decided: Vec<Decided>, texts: Vec<String> },
 }
 
@@ -130,6 +136,8 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                 Ask::Undoable(numbers) => Message::Undoable(source.undoable(&numbers)),
                 Ask::Issue(number) => Message::Issue(number, source.issue(number).map(|detail| detail.map(Box::new))),
                 Ask::Edit(number) => Message::Edited(source.edit(number)),
+                Ask::Documents => Message::Documents(source.documents()),
+                Ask::EditDocument(path) => Message::Edited(source.edit_document(&path)),
                 Ask::Decide { screen, instead_of, decided, texts } => Message::Collected(source.decide(&screen, &instead_of, &decided, &texts)),
             };
             if told.send(answer).is_err() {

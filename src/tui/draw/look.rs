@@ -188,6 +188,8 @@ pub(super) fn title(app: &App, theme: Theme) -> Vec<Span<'static>> {
         View::You => "Waits for you",
         View::Agents => "Being worked on",
         View::Work | View::Board => "Open issues",
+        View::Backlog => "Not planned yet",
+        View::Documents => "Decisions and documents",
         View::Milestones => "What comes next",
         View::Figures => "Stats",
         View::Order => "What agents take next",

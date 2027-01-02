@@ -31,7 +31,7 @@ fn ui_49_it_begins_with_the_issue_the_tab_or_the_search_that_is_asked_for() {
         screen.until("the issue", |text| text.contains("The office asks") && (size.0 > 100 || !text.contains("Open issues")));
         // Below it lies the list in which it stands.
         screen.press(keys![Back]);
-        screen.until("its list", |text| text.contains(&format!("[{} ", sign(Act::View(View::Work)))) && chosen(text, "PAY-2"));
+        screen.until("its list", |text| is_on(text, View::Work) && chosen(text, "PAY-2"));
         screen.press(keys![Quit]);
         assert!(screen.ends().success());
 
@@ -40,7 +40,7 @@ fn ui_49_it_begins_with_the_issue_the_tab_or_the_search_that_is_asked_for() {
             let mut screen = begun(&anna, words, size);
             screen.until("the board", |text| {
                 let rows = text.contains("Round cents") && !text.contains("Another day");
-                text.contains(&format!("[{} ", sign(Act::View(View::Board)))) && text.contains("Search: --priority high") && rows
+                is_on(text, View::Board) && text.contains("Search: --priority high") && rows
             });
             screen.press(keys![Quit]);
             assert!(screen.ends().success());
@@ -54,7 +54,7 @@ fn ui_49_it_begins_with_the_issue_the_tab_or_the_search_that_is_asked_for() {
     // What cannot be shown is said in the terminal, and no screen opens. A word with a number is a word.
     for (words, why) in [
         (&["99"][..], "PAY-99"),
-        (&["--tab", "nothing"], "The tabs are you, agents, work, milestones, order, board, stats, sprint"),
+        (&["--tab", "nothing"], "The tabs are you, agents, work, backlog, milestones, order, board, docs, stats, sprint"),
         (&["--tab", "sprint"], "sprint"),
         (&["--priority", "loud"], "loud"),
     ] {
@@ -93,7 +93,7 @@ fn ui_49_tab_sorting_and_sections_are_remembered_and_a_search_is_not() {
         drop(screen);
 
         let mut screen = begun(&anna, &[], size);
-        screen.until("as it was", |text| text.contains(&format!("[{} ", sign(Act::View(View::Work)))) && sorted(text));
+        screen.until("as it was", |text| is_on(text, View::Work) && sorted(text));
         // The end of a search is not the end of the sorting.
         screen.press(keys![Filter, "o", Enter]);
         screen.shows("Search: o");
