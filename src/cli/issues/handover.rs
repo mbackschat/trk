@@ -52,9 +52,9 @@ pub struct Finish {
     /// The pull request
     #[arg(long, value_name = "URL")]
     pub pr: Option<String>,
-    /// Also claim the next issue
-    #[arg(long)]
-    next: bool,
+    /// Also claim the next issue, or this one
+    #[arg(long, value_name = "ID", num_args = 0..=1)]
+    next: Option<Option<String>>,
     /// Evidence, also as NAME=PATH
     #[arg(long, value_name = "PATH")]
     pub attach: Vec<String>,
@@ -148,6 +148,24 @@ impl Finish {
         Ok(())
     }
 
+    /// `--next` stands in any place, so what follows it can be the issue or the summary that is missing otherwise.
+    fn sorted_out(mut self) -> Self {
+        let wanted = usize::from(self.file.is_none()) + 1;
+        if self.words.len() < wanted
+            && let Some(taken) = self.next.as_mut().and_then(Option::take)
+        {
+            if is_issue(&taken) && self.words.first().is_none_or(|word| !is_issue(word)) {
+                self.words.insert(0, taken);
+            } else if is_issue(&taken) {
+                // Two issues and no summary.
+                self.next = Some(Some(taken));
+            } else {
+                self.words.push(taken);
+            }
+        }
+        self
+    }
+
     /// The issues and the summary. `read` turns a text that stands for standard input into its content.
     pub fn read(&self, read: impl FnOnce(String) -> String) -> Result<(Vec<String>, String), String> {
         let mut ids = self.words.clone();
@@ -156,14 +174,20 @@ impl Finish {
         }
         let last = ids.pop().unwrap_or_default();
         // Two numbers without a text would otherwise finish one issue with the other's number as its summary.
-        if ids.is_empty() || last.rsplit('-').next().is_some_and(|digits| digits.parse::<u64>().is_ok()) && !last.contains(' ') {
+        if ids.is_empty() || is_issue(&last) {
             return Err(format!("say what changed and how you checked it: trk finish {} \"summary\"", if last.is_empty() { "ID" } else { &last }));
         }
         Ok((ids, read(last)))
     }
 }
 
+/// `17` and `PAY-17`.
+fn is_issue(word: &str) -> bool {
+    word.rsplit('-').next().is_some_and(|digits| digits.parse::<u64>().is_ok()) && !word.contains(' ')
+}
+
 pub fn finish(args: Finish) -> Result<String, Exit> {
+    let args = args.sorted_out();
     let mut s = Session::open()?;
     let mut input = Ok(None);
     let (words, summary) = args
@@ -179,7 +203,7 @@ pub fn finish(args: Finish) -> Result<String, Exit> {
     let run = match s.run_of(*first) {
         Ok(run) => run,
         // The claim of another session in this clone has made it forget this one, so a repeated handover ends here.
-        Err(error) if args.next && error.notice.is_none() => {
+        Err(error) if args.next.is_some() && error.notice.is_none() => {
             let more = holds(&s)?.map(|holds| format!(". {holds}")).unwrap_or_default();
             return Err(Exit { reason: error.reason + &more, ..error });
         }
@@ -200,8 +224,9 @@ pub fn finish(args: Finish) -> Result<String, Exit> {
         files: &files,
     };
     let decide = |copy: &dyn rules::View, context: &rules::Context| rules::finish(copy, context, &run, &waiting, &numbers, handover);
-    if args.next {
-        return finish_and_claim(&mut s, &run, &waiting, (&numbers, &summary), decide);
+    if let Some(wanted) = &args.next {
+        let wanted = wanted.as_deref().map(|id| s.number(id)).transpose()?;
+        return finish_and_claim(&mut s, &run, &waiting, (&numbers, &summary, wanted), decide);
     }
     let mut done = s.conclude(&run, &waiting, &summary, decide, || format!("{names} finished")).map_err(|error| s.failure(error))?;
     done.know_handovers(&run, &summary);
@@ -220,7 +245,7 @@ fn finish_and_claim(
     s: &mut Session,
     run: &rules::RunRef,
     waiting: &[rules::Waiting],
-    (numbers, summary): (&[u64], &str),
+    (numbers, summary, wanted): (&[u64], &str, Option<u64>),
     finish: impl Fn(&dyn rules::View, &rules::Context) -> crate::storage::Result<Decision<Vec<Issue>>>,
 ) -> Result<String, Exit> {
     let names = numbers.iter().map(|n| s.issue_name(*n)).collect::<Vec<_>>().join(", ");
@@ -228,13 +253,15 @@ fn finish_and_claim(
         let batch = s.issue_name(run.issue);
         return Err(Exit::usage(format!("{batch} is still yours. Go on with its parts, and add --next when you finish {batch}")));
     }
-    again(s)?;
+    if wanted.is_none() {
+        again(s)?;
+    }
     let (queue, key) = (s.queue(false)?, s.entry.key.clone());
-    let mut attempt = s.attempt(&intent::finish_and_claim(numbers, summary, &s.context.by(), project::session()))?;
+    let mut attempt = s.attempt(&intent::finish_and_claim((numbers, summary, wanted), &s.context.by(), project::session()))?;
     // Judged anew if somebody else was faster, so the last one counts. It is the one that was stored.
     let following = std::cell::RefCell::new(None);
     let decide = |copy: &dyn rules::View, context: &rules::Context| {
-        let next = (attempt.id.as_str(), attempt.repeated);
+        let next = (attempt.id.as_str(), attempt.repeated, wanted);
         let decision = rules::finish_and_claim(copy, context, run, next, queue.as_ref(), |view| finish(view, context))?;
         Ok(decision.map(|(issues, found)| {
             following.replace(Some(found));
@@ -310,19 +337,37 @@ pub(super) fn handover_request<'a>(tracker: &Tracker, issues: impl Iterator<Item
     format!("echo '{{\"issues\":[{}]}}' | trk finish-many -", issues.map(entry).collect::<Vec<_>>().join(","))
 }
 
-pub fn stuck(args: About) -> Result<String, Exit> {
+#[derive(Args)]
+pub struct Stuck {
+    #[command(flatten)]
+    about: About,
+    /// It needs no person, only time, such as a build: 30m, 8h, 2d or a date. Then trk next offers it again
+    #[arg(long, value_name = "TIME")]
+    until: Option<String>,
+}
+
+pub fn stuck(args: Stuck) -> Result<String, Exit> {
     let mut s = Session::open()?;
-    let (number, reason) = about(&s, "stuck", args)?;
+    let until = args.until.map(|text| crate::cli::edit::typed_day(&text).map_or(text, |day| day.to_string()));
+    let until =
+        until.map(|text| s.context.now.until(&text).and_then(|time| time.ok_or_else(|| "--until needs a time".into()))).transpose().map_err(Exit::usage)?;
+    let (number, reason) = about(&s, "stuck", args.about)?;
     let run = s.run_of(number)?;
     let waiting = s.waiting(&run.id)?;
     let name = s.issue_name(number);
-    let stop = |copy: &dyn rules::View, context: &rules::Context| rules::stuck(copy, context, &run, &waiting, number, &reason);
+    let stop = |copy: &dyn rules::View, context: &rules::Context| match until {
+        Some(until) => rules::later(copy, context, &run, &waiting, (number, &reason), until),
+        None => rules::stuck(copy, context, &run, &waiting, number, &reason),
+    };
     let mut result = s.conclude(&run, &waiting, &reason, stop, || format!("{name} stuck"))?;
     if let Some(i) = result.issues[0].departure(&run, &reason) {
         result.outgoing.insert(number, i);
     }
     let issues = &result.issues;
     let mut out = changed(&s, issues)?;
+    if let Some(until) = issues[0].snoozed.filter(|_| until.is_some()) {
+        out = format!("{}, waits until {}. trk next claims another\n", out.trim_end(), show::moment(until));
+    }
     if number != run.issue {
         let who = if issues.len() > 1 { "they" } else { "it" };
         out += &format!("{who} left the batch, go on with the rest of {}\n", s.issue_name(run.issue));

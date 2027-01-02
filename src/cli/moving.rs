@@ -7,7 +7,7 @@ use super::{
     upgrade,
 };
 use crate::{
-    project::{Project, check_name},
+    project::{Project, Reach, check_name},
     rules::{self, Decision, Moved, View},
     storage::{self, Backend, Change, Error},
     tracker::{Copy, digest},
@@ -223,13 +223,17 @@ pub fn relocate(args: &Move) -> Result<String, Exit> {
         return Err(Exit { reason: format!("{}. {end}", problem.reason), ..problem });
     }
     let mut project: Project = here()?;
-    let local = storage::is_local(&complete);
-    project.replace(&args.from, &args.to, &key, &stored, local)?;
+    let reach = match project.trackers.get(&args.from).map(|entry| entry.reach) {
+        Some(Reach::Clone) => Reach::Clone,
+        _ if storage::is_local(&complete) => Reach::WorkingCopy,
+        _ => Reach::Everybody,
+    };
+    project.replace(&args.from, &args.to, &key, &stored, reach)?;
     let mut out = format!("moved \"{}\" to \"{}\". ", args.from, args.to);
-    out += if local {
-        "The entry is in .trk/local.toml, for this working copy only. Nobody else can use this tracker any more\n"
-    } else {
-        "Commit .trk/config.toml, so that everybody uses the new one\n"
+    out += match reach {
+        Reach::WorkingCopy => "The entry is in .trk/local.toml, for this working copy only. Nobody else can use this tracker any more\n",
+        Reach::Clone => "The entry is in .git/trk/config.toml, for this clone only. Everybody else has to change theirs\n",
+        Reach::Everybody => "Commit .trk/config.toml, so that everybody uses the new one\n",
     };
     if let Some(notice) = target.notice() {
         out += &notice;

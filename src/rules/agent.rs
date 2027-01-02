@@ -25,6 +25,7 @@ pub(super) fn covered(work: &mut Work, run: &RunRef, number: u64) -> super::Rule
             (None, Some(End::Finished)) => format!("it was finished. Add to it with trk comment or trk set {own} --pr"),
             (None, Some(End::Stuck)) => "it was reported stuck. Add to it with trk comment".into(),
             (None, Some(End::Expired)) => "it passed its deadline".into(),
+            (None, _) if issue.snoozed.is_some() => format!("you gave it back until its time has come. Then: trk next {own}"),
             (None, _) => "a person took it back".into(),
         };
         return refuse(format!("your run no longer holds {own}: {reason}. Stop working on it"));
@@ -349,13 +350,13 @@ pub enum Following {
     Before,
 }
 
-/// Hands over and claims the next issue under the ID `next` in one change (CL-61). Whatever stands in the way of the claim, the finished work is
+/// Hands over and claims the next issue, or the one that is wanted, under the ID `next` in one change (CL-61). Whatever stands in the way of the claim, the finished work is
 /// stored. `repeated` says that the reply to this very command was lost, so that what `next` holds is its own.
 pub fn finish_and_claim(
     view: &dyn View,
     context: &Context,
     run: &RunRef,
-    (next, repeated): (&str, bool),
+    (next, repeated, wanted): (&str, bool, Option<u64>),
     queue: Option<&Queue>,
     finish: impl Fn(&dyn View) -> Result<Decision<Vec<Issue>>>,
 ) -> Result<Decision<(Vec<Issue>, Following)>> {
@@ -366,10 +367,13 @@ pub fn finish_and_claim(
         Decision::Change(changes, issues) => (changes, issues),
     };
     let ended = issues.iter().filter(|issue| issue.number == run.issue).flat_map(|issue| &issue.runs).find(|r| r.id == run.id);
-    let following = match ended.map_or(Ok(LabelScope::Unrestricted), LabelScope::of) {
+    // Whoever names an issue means it, whatever labels the finished claim was about.
+    let scope = if wanted.is_some() { Ok(LabelScope::Unrestricted) } else { ended.map_or(Ok(LabelScope::Unrestricted), LabelScope::of) };
+    let following = match scope {
         Err(_) => Following::Kept("nothing was claimed, because the label selection of the finished run cannot be read. trk next claims the next one".into()),
         Ok(scope) => {
-            let asked = Selecting { which: Which::Next, run: next, deadline: None, known: repeated, repeated, scope: &scope, queue };
+            let asked =
+                Selecting { which: wanted.map_or(Which::Next, Which::Number), run: next, deadline: None, known: repeated, repeated, scope: &scope, queue };
             let (new, claimed) = match claim_matching(&super::Overlay { view, changes: &changes }, context, &asked)? {
                 Decision::Refuse(refusal) => (Vec::new(), Err(refusal.reason)),
                 Decision::Nothing(claimed) => (Vec::new(), Ok(claimed)),
@@ -631,6 +635,38 @@ pub fn stuck(view: &dyn View, context: &Context, run: &RunRef, waiting: &[Waitin
             leave(work, run, number, reason)?
         };
         left.iter().map(|n| work.issue(*n).cloned()).collect::<super::Rule<_>>()
+    })
+}
+
+/// Gives the claimed issue back until a time, for what needs no person, such as a build. Then `trk next` offers it again.
+pub fn later(
+    view: &dyn View,
+    context: &Context,
+    run: &RunRef,
+    waiting: &[Waiting],
+    (number, reason): (u64, &str),
+    until: Time,
+) -> Result<Decision<Vec<Issue>>> {
+    decide(view, context, |work| {
+        deliver(work, run, waiting)?;
+        if number != run.issue {
+            covered(work, run, number)?;
+            let (part, batch) = (work.name(number), work.name(run.issue));
+            return refuse(format!(
+                "{part} is part of {batch}, which goes on. Do the other parts first, or let all wait: trk stuck {batch} \"why\" --until TIME"
+            ));
+        }
+        if !(ended(work, run, End::Released)? && work.has_comment(number, reason)?) {
+            covered(work, run, number)?;
+            if until <= work.context.now {
+                return refuse("that time is over already");
+            }
+            work.comment(number, reason)?;
+            work.move_to(number, state::TODO)?;
+            work.end_run(number, End::Released)?;
+            work.issue(number)?.snoozed = Some(until);
+        }
+        Ok(vec![work.issue(number)?.clone()])
     })
 }
 

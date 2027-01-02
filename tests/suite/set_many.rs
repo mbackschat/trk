@@ -503,6 +503,32 @@ fn cl_61_the_handover_is_stored_whatever_becomes_of_the_claim() {
     assert!(anna.ok(&["show", "5"]).contains("PAY-5 Todo"));
 }
 
+/// An agent that knew its next issue typed this, and the number was taken as an issue to finish (TRK-333).
+#[test]
+fn cl_61_bu_82_a_handover_claims_a_certain_issue_in_the_same_push() {
+    let (world, anna) = World::new("server");
+    let ben = world.joins(&anna, "ben", "");
+    for title in ["Refund", "Export", "Receipt", "Index", "Cart"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    let agent = &anna;
+    agent.ok(&["next", "1"]);
+    let reply = agent.ok(&["finish", "1", "Tested", "--next", "3"]);
+    assert!(reply.len() <= 130, "{} bytes", reply.len());
+    assert!(reply.starts_with("PAY-1 Review\n\nPAY-3 In Progress anna  Receipt\n"), "{reply}");
+    // The same after a lost reply, and the option in each place where it was possible before.
+    assert!(agent.ok(&["finish", "1", "Tested", "--next", "3"]).contains("This session holds PAY-3"));
+    let reply = agent.ok(&["finish", "--next", "3", "Tested too"]);
+    assert!(reply.starts_with("PAY-3 Review\n\nPAY-2 In Progress"), "{reply}");
+    let reply = agent.ok(&["finish", "2", "--next", "Tested as well"]);
+    assert!(reply.starts_with("PAY-2 Review\n\nPAY-4 In Progress"), "{reply}");
+    anna.fails(2, &["finish", "4", "--next", "5"], &["say what changed", "finish 4"]);
+    // Somebody else has it. The work is handed over all the same, and the reply says whose it is.
+    ben.ok(&["next", "5"]);
+    let reply = agent.ok(&["finish", "4", "Done", "--next", "5"]);
+    assert!(reply.starts_with("PAY-4 Review\n\nnothing was claimed: ") && reply.contains("ben"), "{reply}");
+}
+
 #[test]
 fn cl_61_a_lost_reply_neither_hands_over_nor_claims_twice() {
     let (_world, desk) = World::new("sqlite");

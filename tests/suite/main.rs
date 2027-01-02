@@ -9,6 +9,7 @@ mod collected;
 mod comment_delivery;
 mod commits;
 mod common;
+mod connecting;
 mod contract;
 mod copy;
 mod decisions;

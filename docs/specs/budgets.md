@@ -142,6 +142,8 @@ The first comparison was another one: [the same tasks with Backlog.md](../resear
 | BU-75 | The whole schedule, with the order and the prerequisites of every open milestone, takes one call and fewer bytes than the milestones and their steps one by one. |
 | BU-80 | A session whose tokens are counted from before a claim hands them over with it, without a call of the agent or a publication of its own. Several claims share them, and one that has ended takes no share. A claim that was not counted from its beginning stays unknown. |
 | BU-81 | Work that a person asks for now is recorded and claimed with one call and one publication instead of two each. The reply is at most 130 bytes with one common point. |
+| BU-82 | Going on with a certain issue takes no call and no push of its own either, and the reply has at most 130 bytes. |
+| BU-83 | Work that waits for a time takes one call of at most 120 reply bytes, without a second issue as a blocker, and nobody has to bring it back. |
 | BU-79 | Work of the current sprint reaches an agent with the ordinary claim. How a sprint stands takes one call and at most 1,200 bytes with ten open issues shown. Its end takes no call and no publication. |
 | BU-78 | A recurring issue takes one call to set up. `trk repeat` tells the next date in at most 200 bytes for each, however many issues it has made. A claim costs no more publications and no more processes unless an issue is due. |
 | BU-77 | Moving an issue takes one call with at most 100 reply bytes, which name its neighbors, so nobody reads the list again. Bringing twelve issues into a new order takes one call and one publication. |

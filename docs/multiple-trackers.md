@@ -44,6 +44,10 @@ api = ["--label", "api"]
 
 From now on `trk next` in `web` takes only work for `web`.
 
+**In a repository of another team**, where `.trk` is not yours to commit, add `--local` to the second command: `trk init shop --key SHOP --remote issues --existing --local`. The entry then lies in Git's own folder of this clone, all its worktrees use it, and `git status` stays clean.
+
+If you forget it, or begin on a branch without the configuration, the first `trk` command names the tracker of the other branch or of the repository beside this one, with the command that connects yours. See [the details](specs/trackers.md#for-one-clone-only).
+
 **A change that needs several repositories is one issue.** It carries the label of each one, is ready in all their queues and is claimed once. Give it a point for each repository, so that everybody sees how far it is:
 
 ```sh

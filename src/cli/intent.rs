@@ -162,8 +162,8 @@ pub fn next(number: Option<u64>, take_over: bool, by: &str, session: Option<Stri
 }
 
 /// Another summary is another handover. The session belongs to it, because only the same one goes on with the claim.
-pub fn finish_and_claim(numbers: &[u64], summary: &str, by: &str, session: Option<String>) -> AttemptKey {
-    AttemptKey::v1(by, json!(["finish-next", numbers, summary, session]), None)
+pub fn finish_and_claim((numbers, summary, wanted): (&[u64], &str, Option<u64>), by: &str, session: Option<String>) -> AttemptKey {
+    AttemptKey::v1(by, json!(["finish-next", numbers, summary, session, wanted]), None)
 }
 
 pub fn ask(number: u64, text: &str, blocking: bool, by: &str) -> AttemptKey {

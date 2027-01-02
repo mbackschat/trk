@@ -393,11 +393,15 @@ fn nothing_queued(s: &Session, queue: &rules::Queue, scope: &rules::LabelScope) 
     Ok(format!("nothing is ready for \"{}\". {} ready outside it{free}: trk ls --ready", queue.name, ready.len()))
 }
 
-/// Which open issues hold this one up.
+/// Which open issues hold this one up, or until when it waits.
 pub(super) fn waits(s: &Session, tracker: &Tracker, issue: &Issue) -> Option<String> {
     let open = |n: &&u64| s.known(**n).ok().flatten().is_some_and(|other| other.is_open());
     let names: Vec<_> = issue.blocked_by.iter().filter(open).map(|n| tracker.name(*n)).collect();
-    (issue.is_open() && !names.is_empty()).then(|| format!("waits for {}", names.join(", ")))
+    if issue.is_open() && !names.is_empty() {
+        return Some(format!("waits for {}", names.join(", ")));
+    }
+    let (time, why) = issue.put_off(s.context.now).filter(|_| tracker.planned(&issue.state))?;
+    Some(format!("waits until {}{}", show::moment(time), why.map(|why| format!(": {why}")).unwrap_or_default()))
 }
 
 fn nothing_ready(s: &Session) -> Result<String, Exit> {
@@ -415,10 +419,13 @@ fn nothing_ready(s: &Session) -> Result<String, Exit> {
     };
     let person = |i: &Issue| i.snoozed.is_none_or(|until| until <= s.context.now) && tracker.state(&i.state).is_some_and(|t| t.actor == Actor::Person);
     let todo = tracker.state_name(state::TODO);
-    let (blocked, working) = (those(&|i| i.state == state::TODO), those(&|i| i.run().is_some()));
-    let (left, active) = (named(&blocked), named(&working));
+    let waits_for_time = |i: &Issue| i.state == state::TODO && i.put_off(s.context.now).is_some();
+    let (blocked, resting) = (those(&|i| i.state == state::TODO && !waits_for_time(i)), those(&waits_for_time));
+    let working = those(&|i| i.run().is_some());
+    let (left, rest, active) = (named(&blocked), named(&resting), named(&working));
     let reasons: Vec<_> = [
         (blocked, format!("in {todo} but blocked, assigned to others or only a parent{left}")),
+        (resting, format!("for later{rest}")),
         (working, format!("being worked on{active}")),
         (those(&person), "waiting for a person (trk ls --waiting)".into()),
         (those(&|i| i.state == state::BACKLOG), format!("in {} (trk ls --state backlog)", tracker.state_name(state::BACKLOG))),

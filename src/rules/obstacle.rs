@@ -17,6 +17,8 @@ pub enum Obstacle {
     /// It is in this state, where nothing is claimed.
     NotPlanned(String),
     Assigned(String),
+    /// It waits for this time, and why if somebody has said so.
+    Until(Time, Option<String>),
     Blocked(Vec<u64>),
     /// This part of the batch waits for something outside.
     PartBlocked {
@@ -43,6 +45,7 @@ impl Obstacle {
             Self::PartOf(batch) => format!("part of batch {}", tracker.name(*batch)),
             Self::NotPlanned(state) => format!("in {}", tracker.state_name(state)),
             Self::Assigned(other) => format!("assigned to {other}"),
+            Self::Until(time, _) => format!("put off until {time}"),
             Self::Blocked(by) | Self::PartBlocked { by, .. } => format!("blocked by {}", names(by)),
             Self::HasParts(..) => "only the parent of its sub-issues".into(),
             Self::Held { member, .. } => format!("held by {member}"),
@@ -76,6 +79,10 @@ impl Obstacle {
             ),
             Self::NotPlanned(now) => format!("{name} is in {}. Only issues in {} can be claimed", tracker.state_name(now), tracker.state_name(state::TODO)),
             Self::Assigned(other) => format!("{name} is assigned to {other}. trk next claims another"),
+            Self::Until(time, why) => {
+                let why = why.as_ref().map(|why| format!(": {why}")).unwrap_or_default();
+                format!("{name} waits until {time}{why}. trk next claims another. If it is over already: trk set {name} --snooze none && trk next {name}")
+            }
             Self::Blocked(by) => format!("{name} is blocked by {}. trk next claims another", names(by)),
             Self::PartBlocked { part, by } => format!("{} in batch {name} is blocked by {}", tracker.name(*part), names(by)),
             Self::HasParts(parts, free) if free.is_empty() => {

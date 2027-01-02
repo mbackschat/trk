@@ -16,8 +16,8 @@ Work on an issue:
   next [ID]            claim the next or this one: --label api, --take-over
   show ID...           read one, or several: --json name,criteria
   note ID "text"       save progress: --plan "step" --tick 1 --next "next step"
-  finish ID "text"     hand it over: --met 1,2, and --next claims another
-  stuck ID "reason"    a decision or access is missing. Then stop
+  finish ID "text"     hand it over: --met 1,2. --next [ID] claims another
+  stuck ID "reason"    stop: it needs a decision or time: --until 8h
   ask ID "question"    ask and go on, or stop with --blocking
   release ID           give up a claim
   flush                send waiting notes now

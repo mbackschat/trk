@@ -5,7 +5,7 @@ use super::{
     session::{Session, here},
 };
 use crate::{
-    project::{check_key, check_name},
+    project::{Reach, check_key, check_name},
     rules::{self, Decision, Tracker},
     storage::{self, Backend, Change, Command, Error},
     tracker::Copy,
@@ -28,6 +28,9 @@ pub struct Init {
     /// Only add the entry for a tracker that exists already
     #[arg(long)]
     existing: bool,
+    /// Only for this clone and its worktrees. Nothing is to be committed, for a repository where that is not yours to do
+    #[arg(long)]
+    local: bool,
     /// Make this new folder with a tracker to practice in. Alone
     #[arg(long, value_name = "FOLDER", exclusive = true)]
     practice: Option<std::path::PathBuf>,
@@ -93,6 +96,9 @@ pub fn init(args: &Init) -> Result<String, Exit> {
     if let Some((other, _)) = project.trackers.iter().find(|(_, e)| e.key == key) {
         return Err(format!("tracker \"{other}\" already has the key {key}").into());
     }
+    if args.local && storage::common_folder(&project.root).is_none() {
+        return Err(Exit::usage("--local needs a Git repository. Leave it out here"));
+    }
     let (stored, complete) = settings(&args.backend, &args.settings, &key)?;
     // Its numbers must not be given again. An existing tracker has its own.
     if let Some(why) = storage::reserved(&project.root, &key).filter(|_| !args.existing) {
@@ -114,14 +120,24 @@ pub fn init(args: &Init) -> Result<String, Exit> {
         })?;
     }
     let first = project.trackers.is_empty();
-    let local = storage::is_local(&complete);
-    project.add(&args.name, &key, &stored, local)?;
-    let file = if local { ".trk/local.toml, for this working copy only" } else { ".trk/config.toml. Commit it, so that everybody uses this tracker" };
-    let mut out = format!("tracker \"{}\" with key {key} is ready. Its entry is in {file}\n", args.name);
+    let reach = match args.local {
+        true => Reach::Clone,
+        false if storage::is_local(&complete) => Reach::WorkingCopy,
+        false => Reach::Everybody,
+    };
+    project.add(&args.name, &key, &stored, reach)?;
+    let whose = match reach {
+        Reach::Everybody => ". Commit it, so that everybody uses this tracker",
+        Reach::Clone => ", for this clone and its worktrees. Nothing is to be committed",
+        Reach::WorkingCopy => ", for this working copy only",
+    };
+    let mut out = format!("tracker \"{}\" with key {key} is ready. Its entry is in {}{whose}\n", args.name, reach.file());
     if let Some(notice) = backend.notice() {
         out += &notice;
     }
-    if first {
+    if first && args.local {
+        out += "\nAgents need the lines of trk guide agents. If you may not commit them here, put them into your own instructions.\n";
+    } else if first {
         out += "\nAdd this to AGENTS.md. A CLAUDE.md or GEMINI.md needs only the line @./AGENTS.md (again: trk guide agents):\n\n";
         out += super::instructions::TEXT;
     }
@@ -133,11 +149,15 @@ pub fn choose(name: Option<&str>) -> Result<String, Exit> {
     let active = project.active().map(str::to_owned);
     let Some(name) = name else {
         if project.trackers.is_empty() {
-            return Err(active.err().unwrap_or_default().into());
+            return Err(super::nearby::no_tracker(&project).into());
         }
         let line = |(name, entry): (&String, &crate::project::Entry)| {
             let mark = if active.as_ref() == Ok(name) { "* " } else { "  " };
-            let place = if entry.local { "  this working copy only" } else { "" };
+            let place = match entry.reach {
+                Reach::Everybody => "",
+                Reach::Clone => "  this clone only",
+                Reach::WorkingCopy => "  this working copy only",
+            };
             format!("{mark}{name} {}{place}\n", entry.key)
         };
         let list: String = project.trackers.iter().map(line).collect();

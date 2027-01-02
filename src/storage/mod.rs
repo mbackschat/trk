@@ -1,5 +1,6 @@
 //! The storage contract, `docs/specs/storage.md`. Nothing outside a backend's own module may depend on how it stores data.
 
+mod branches;
 mod folder;
 mod git;
 pub mod serve;
@@ -11,7 +12,7 @@ use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -223,6 +224,7 @@ pub trait Backend: Send + Sync {
 /// The largest file. A server takes 64 MiB with one request and Git hosts warn above 50 MiB.
 pub const LARGEST_FILE: usize = 20 * 1024 * 1024;
 
+pub use branches::other_versions;
 pub use folder::{common_folder, left_here, reserved};
 pub use git::own_commit;
 use git::{contents as document_files, record as record_of};
@@ -339,6 +341,20 @@ pub fn whereabouts(settings: &Map<String, Value>, place: &Place) -> Option<Strin
             let address = path.map_or_else(|_| host_and_path(address), |path| path.display().to_string());
             Some(format!("{address}\n{branch}"))
         }
+    }
+}
+
+/// The words of a command, if one is needed first, and the settings.
+pub type Way = (Option<Vec<String>>, Map<String, Value>);
+
+/// How another repository of this computer gets to the tracker that the one in `there` uses: a command that it needs first, if any, and its
+/// settings. Nothing for a tracker that no other repository can have.
+pub fn reached_from(settings: &Map<String, Value>, there: &Place, here: &Path) -> Option<Way> {
+    match kind(settings) {
+        "git" => git::Git::reached_from(settings, there, here),
+        "server" => Some((None, settings.clone())),
+        "sqlite" if settings.get("path").and_then(Value::as_str).is_none_or(|path| Path::new(path).is_absolute()) => Some((None, settings.clone())),
+        _ => None,
     }
 }
 

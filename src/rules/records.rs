@@ -180,7 +180,7 @@ impl Tracker {
             && (1..HIGHEST).contains(&self.next)
     }
 
-    pub(super) fn planned(&self, state: &str) -> bool {
+    pub fn planned(&self, state: &str) -> bool {
         self.state(state).is_some_and(|s| s.category == Category::Unstarted && s.actor == Actor::Agent)
     }
 
@@ -317,6 +317,14 @@ pub struct Issue {
 }
 
 impl Issue {
+    /// Until when it is put off, if that is still to come, and why if that was said with it.
+    pub fn put_off(&self, now: Time) -> Option<(Time, Option<String>)> {
+        let until = self.snoozed.filter(|until| *until > now)?;
+        let since = self.history.iter().rfind(|event| event.field == "snoozed").map(|event| (event.at, &event.by));
+        let why = self.comments.iter().rfind(|comment| Some((comment.at, &comment.by)) == since).map(|comment| comment.text.clone());
+        Some((until, why))
+    }
+
     /// The files that runs of this issue have changed, also under former names. Not what somebody plans or says.
     pub fn touched(&self) -> impl Iterator<Item = String> + '_ {
         let lists = self

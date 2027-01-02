@@ -57,7 +57,7 @@ fn only_tests_about_git_keep_their_tracker_in_git() {
         files.map(|path| if path.is_dir() { count(&path) } else { fs::read_to_string(path).unwrap().matches("\"git\"").count() }).sum()
     }
     let found = count(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/suite"));
-    assert!(found <= 219, "{found} mentions of git in tests/suite. Use sqlite, server or office, see docs/architecture.md");
+    assert!(found <= 220, "{found} mentions of git in tests/suite. Use sqlite, server or office, see docs/architecture.md");
 }
 
 /// A check without a test is a promise nobody keeps. One about batches had none until 2026-12-27, and it did not hold.
@@ -165,7 +165,7 @@ fn cl_62_group_is_said_only_of_labels_and_in_full() {
 fn cl_63_an_issue_is_called_nothing_else() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let markdown = |folder: &str| fs::read_dir(root.join(folder)).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "md"));
-    let own = ["README.md", "CLAUDE.md", "src/cli/agent-instructions.md", "src/cli/mod.rs"].map(|name| root.join(name));
+    let own = ["README.md", "CLAUDE.md", "src/cli/guide-agents.md", "src/cli/mod.rs"].map(|name| root.join(name));
     // The feedback log says what was said then, and tests with agents give them tasks of their own.
     let pages = ["docs", "docs/specs", "docs/guides"].into_iter().flat_map(markdown).filter(|p| !p.ends_with("feedback.md") && !p.ends_with("agent-tests.md"));
     let mut wrong = Vec::new();

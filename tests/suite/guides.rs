@@ -178,7 +178,7 @@ fn ai_01_ai_03_the_lines_for_agents_are_printed_again_and_a_copy_is_checked() {
     let included = ["guide", "agents", "--check", "CLAUDE.md"];
     assert!(desk.ok(&included).ends_with("AGENTS.md has the current lines\n"));
     // As it was printed until 2026-12-29.
-    let earlier = include_str!("agent-instructions-2026-12-29.md");
+    let earlier = include_str!("guide-agents-2026-12-29.md");
     write(&format!("{earlier}\n## Style\n"));
     desk.fails(1, &check, &["an earlier version"]);
     desk.fails(1, &included, &["AGENTS.md has the lines of an earlier version"]);

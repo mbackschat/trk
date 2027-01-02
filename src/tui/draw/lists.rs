@@ -613,6 +613,7 @@ pub fn standing(shown: &Shown, row: &Row) -> String {
             Obstacle::NotPlanned(now) if row.waits_for.is_empty() => tracker.state_name(now).to_owned(),
             Obstacle::NotPlanned(now) => format!("{}, waits for {}", tracker.state_name(now), names(tracker, &row.waits_for)),
             Obstacle::Assigned(member) => format!("for {member}"),
+            Obstacle::Until(time, _) => format!("waits until {}", time.local()),
             Obstacle::Blocked(by) => format!("waits for {}", names(tracker, by)),
             Obstacle::PartBlocked { by, .. } => format!("waits for {}", names(tracker, by)),
             Obstacle::HasParts(parts, _) => {

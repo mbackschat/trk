@@ -36,6 +36,19 @@ key = "MY"
 backend = "sqlite"
 ```
 
+### For one clone only
+
+In a repository where you may not commit `.trk`, or where nobody else uses the tracker, `--local` connects just this clone:
+
+```sh
+git remote add issues git@example.invalid:shop/issues.git
+trk init shop --key SHOP --remote issues --existing --local
+```
+
+The entry is in `.git/trk/config.toml`, which Git never shows and all worktrees of the clone read. It has the same settings as `.trk/local.toml`. On a branch whose project names a tracker with the same key, the entry of the project counts.
+
+Where there is no tracker, the refusal names those of this project that it finds: on other branches of the clone, and in the repositories beside it that have been used on this computer. It gives the command that connects the clone to each. It looks nowhere else and connects nothing itself, because only you know what belongs together.
+
 If several repositories share a tracker, `queue = "web"` in its entry names the [view](finding.md#views) with the [work of this repository](selection.md#a-queue-for-each-repository).
 
 Names, keys and storage places must differ, so `PAY-17` always means one issue. The configured key must match the one stored in the tracker.
@@ -68,6 +81,7 @@ The first match wins:
 1. `TRK_TRACKER`, for a single command or shell
 2. `active` in `.trk/local.toml`, written by `trk use experiments`
 3. `default` in `.trk/config.toml`
+4. `active` in the configuration [of the clone](#for-one-clone-only)
 
 - **Never fall back silently.** An unknown or unreachable tracker is an error that names the available ones. `trk` does not try the next. An unknown setting is an error too, also one that the chosen backend does not read: `remot` would otherwise mean `origin`.
 - An issue number with another tracker's key is refused: `EXP-4 is in "experiments", active is "product"`.
@@ -181,4 +195,5 @@ A format-2 tracker lacks that proof for numbers below its counter. Its existing 
 | TR-14 | Require JSON objects for imports, individual issues, label mappings and label group definitions. Refuse positional fields before any write or approval. Keep the documented arrays of objects and reviewed ranges. |
 | TR-15 | Convert a nested parent and dependency, preserving stable numeric IDs, prior archive numbers in the allocation baseline and explicit source links. Opt in separately to draft publication. Verify no draft body or title in the default result or diagnostics. Keep ordinary Markdown comments. Reject ambiguous identities or unresolved targets, including a different milestone prefix at the same number, without partial output or a traceback. |
 | TR-16 | A misspelled setting in each of the three files, or one of another backend, is refused, by `trk init` and `trk move` before anything is created or closed, and otherwise with its file and the valid names before anything is read or written. |
+| TR-18 | `--local` connects a clone and all its worktrees and leaves `git status` clean. An entry of the project with the same key counts before it. Without a tracker, the refusal names one of another branch or of a repository beside this one with a command that works as it stands, and nothing from elsewhere. |
 | TR-17 | One command makes a tracker to practice in with issues, a milestone, a question, finished work and a draft, in a new folder. It changes nothing in a folder that exists, a repository or a project, and the command it names removes everything it made. |

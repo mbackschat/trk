@@ -64,8 +64,9 @@ fn run(folder: &Path, agent: &str, arguments: &[&str]) -> Result<(), String> {
     if output.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stdout).trim_end().to_owned()) }
 }
 
-fn quoted(path: &Path) -> String {
-    let text = path.display().to_string();
-    let plain = text.chars().all(|c| c.is_alphanumeric() || "/._-".contains(c));
+/// As a word of a shell.
+pub(super) fn quoted(path: impl AsRef<Path>) -> String {
+    let text = path.as_ref().display().to_string();
+    let plain = text.chars().all(|c| c.is_alphanumeric() || "/._-:@".contains(c));
     if plain { text } else { format!("'{}'", text.replace('\'', r"'\''")) }
 }

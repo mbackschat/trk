@@ -339,6 +339,7 @@ impl<'a> Work<'a> {
         if let Some(receipt) = &self.receipt {
             comment.other.insert(Comment::REQUEST.into(), json!(receipt.command()));
         }
+        let for_person = self.actor(number) == Actor::Person;
         let issue = self.issue(number)?;
         // IS-09. Part handovers are deduplicated by run in finish. An ordinary comment with the same words is distinct.
         if departure.is_none() && handover.is_none() && issue.comments.last().is_some_and(|last| last.repeats(&comment)) {
@@ -350,8 +351,10 @@ impl<'a> Work<'a> {
             comment.other.insert(Comment::DEPARTURE.into(), receipt);
         }
         issue.comments.push(comment);
-        // Whoever has put it off has to see what is new.
-        issue.snoozed = None;
+        // Whoever has put off a decision has to see what is new. Work that waits for a time still waits for it.
+        if for_person {
+            issue.snoozed = None;
+        }
         Ok(())
     }
 

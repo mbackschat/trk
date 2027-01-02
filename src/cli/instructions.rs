@@ -3,10 +3,10 @@ use super::Exit;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs};
 
-pub const TEXT: &str = include_str!("agent-instructions.md");
+pub const TEXT: &str = include_str!("guide-agents.md");
 
 /// The first 12 digits of each text that an earlier version printed. Whoever changes the text adds the digest of the one before.
-const EARLIER: [&str; 10] = [
+const EARLIER: [&str; 11] = [
     "3e1aa639c48e",
     "ed763a5d911b",
     "a704689f86fe",
@@ -17,6 +17,7 @@ const EARLIER: [&str; 10] = [
     "1df04aed57c4",
     "a6c743db1159",
     "b6610605450e",
+    "fdb0b6d08c15",
 ];
 
 fn digest(text: &str) -> String {
@@ -70,6 +71,6 @@ mod tests {
     /// If this fails, add the digest that is expected here to EARLIER, and then put the new one here.
     #[test]
     fn ai_03_an_earlier_text_stays_known() {
-        assert_eq!(digest(TEXT), "fdb0b6d08c15");
+        assert_eq!(digest(TEXT), "c2f080f91300");
     }
 }

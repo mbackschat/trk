@@ -22,6 +22,7 @@ mod markdown;
 mod milestones;
 mod mine;
 mod moving;
+mod nearby;
 mod overview;
 mod page;
 mod points;
@@ -125,7 +126,7 @@ enum Do {
     #[command(alias = "done")]
     Finish(issues::Finish),
     /// Give a claimed issue to a person. A sub-issue leaves its batch, and the rest goes on
-    Stuck(issues::About),
+    Stuck(issues::Stuck),
     /// Create an issue
     #[command(alias = "create")]
     New(issues::Create),

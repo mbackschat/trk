@@ -359,7 +359,7 @@ fn the_first_tracker_comes_with_instructions_for_agents() {
     let (_world, anna) = World::new("sqlite");
     let second = anna.ok(&["init", "other", "--key", "EXP", "--backend", "sqlite"]);
     assert!(!second.contains("trk finish"), "{second}");
-    let instructions = include_str!("../../../src/cli/agent-instructions.md");
+    let instructions = include_str!("../../../src/cli/guide-agents.md");
     // 1,000 until the owner preferred a complete rule to a shorter one (2026-12-31). 1,200 until two agents in Codex recorded what was asked for
     // and were refused when they wanted to start it (2027-01-01): 40 tokens in each session are less than one refused call.
     assert!(instructions.len() < 1_350 && instructions.contains("--claim"), "{} bytes, paid for in every session", instructions.len());

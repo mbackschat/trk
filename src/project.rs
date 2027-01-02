@@ -23,14 +23,34 @@ pub struct Entry {
     pub settings: Map<String, Value>,
     /// The view that says which part of a shared tracker is the work of this repository.
     pub queue: Option<String>,
-    /// From the file that only this working copy has.
-    pub local: bool,
+    pub reach: Reach,
+}
+
+/// Who has an entry of the configuration, by the file it is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// Versioned with the project.
+    Everybody,
+    /// This clone with all its worktrees. It lies in Git's own folder, so that nothing has to be committed.
+    Clone,
+    WorkingCopy,
+}
+
+impl Reach {
+    pub fn file(self) -> &'static str {
+        match self {
+            Self::Everybody => ".trk/config.toml",
+            Self::Clone => ".git/trk/config.toml",
+            Self::WorkingCopy => ".trk/local.toml",
+        }
+    }
 }
 
 pub struct Project {
     /// The top folder of the working copy.
     pub root: PathBuf,
     shared: DocumentMut,
+    clone: DocumentMut,
     local: DocumentMut,
     pub trackers: BTreeMap<String, Entry>,
 }
@@ -50,10 +70,11 @@ impl Project {
         let shared = read(&root.join(".trk").join(SHARED))?;
         let local = read(&root.join(".trk").join(LOCAL))?;
         let mut trackers: BTreeMap<String, Entry> = BTreeMap::new();
-        for (document, is_local) in [(&shared, false), (&local, true)] {
-            let (file, chosen) = if is_local { (LOCAL, "active") } else { (SHARED, "default") };
+        let clone = of_clone(&root).map_or_else(|| Ok(DocumentMut::new()), |file| read(&file))?;
+        for (document, reach) in [(&shared, Reach::Everybody), (&clone, Reach::Clone), (&local, Reach::WorkingCopy)] {
+            let (file, chosen) = (reach.file(), if reach == Reach::Everybody { "default" } else { "active" });
             let names = document.iter().map(|(name, _)| name);
-            known(&format!(".trk/{file}"), names, &TOP.into_iter().filter(|key| *key == chosen || !["default", "active"].contains(key)).collect::<Vec<_>>())?;
+            known(file, names, &TOP.into_iter().filter(|key| *key == chosen || !["default", "active"].contains(key)).collect::<Vec<_>>())?;
             let Some(tables) = document.get("trackers") else { continue };
             let tables = tables.as_table_like().ok_or("\"trackers\" in the configuration must be a table")?;
             for (name, item) in tables.iter() {
@@ -64,38 +85,52 @@ impl Project {
                 if settings.remove("token").is_some() {
                     return Err(format!("remove the token of tracker \"{name}\" from the project's configuration. It belongs into {}", user_file().display()));
                 }
-                known_settings(&format!("tracker \"{name}\" of .trk/{file}"), &settings, &[QUEUE])?;
+                known_settings(&format!("tracker \"{name}\" of {file}"), &settings, &[QUEUE])?;
                 let queue = match settings.remove(QUEUE) {
                     None => None,
                     Some(Value::String(view)) if !view.trim().is_empty() => Some(view),
                     Some(_) => return Err(format!("\"{QUEUE}\" of tracker \"{name}\" must be the name of a view, such as \"web\"")),
                 };
                 // A person chooses only what they work on, never another place under the name of a shared tracker (MR-06).
-                if let (true, true, Some(view), Some(entry)) = (is_local, settings.is_empty(), &queue, trackers.get_mut(name)) {
+                if let (true, true, Some(view), Some(entry)) = (reach != Reach::Everybody, settings.is_empty(), &queue, trackers.get_mut(name)) {
                     entry.queue = Some(view.clone());
                     continue;
                 }
                 let key = settings.get("key").and_then(Value::as_str).ok_or(format!("tracker \"{name}\" in the configuration has no key"))?.to_owned();
                 // Both become parts of file names, and this file may come from anybody who can change the project.
                 check_name(name).and_then(|()| check_key(&key)).map_err(|e| format!("in the configuration, {e}"))?;
-                if !is_local && storage::is_local(&settings) {
-                    return Err(format!("tracker \"{name}\" is a file on one machine, so its entry belongs into .trk/{LOCAL}"));
+                // Whoever has connected a clone also gets to versions of the project that name the same tracker by now, and there the project counts.
+                if reach == Reach::Clone
+                    && let Some(entry) = trackers.values_mut().find(|entry| entry.key == key)
+                {
+                    entry.queue = entry.queue.take().or(queue);
+                    continue;
+                }
+                if reach == Reach::Everybody && storage::is_local(&settings) {
+                    return Err(format!("tracker \"{name}\" is a file on one machine, so its entry belongs into {}", Reach::WorkingCopy.file()));
                 }
                 if let Some((other, _)) = trackers.iter().find(|(_, e): &(_, &Entry)| e.key == key) {
                     return Err(format!("trackers \"{other}\" and \"{name}\" have the same key {key}"));
                 }
-                if trackers.insert(name.to_owned(), Entry { key, settings, queue, local: is_local }).is_some() {
+                if trackers.insert(name.to_owned(), Entry { key, settings, queue, reach }).is_some() {
                     return Err(format!("tracker \"{name}\" is configured twice"));
                 }
             }
         }
-        Ok(Self { root, shared, local, trackers })
+        Ok(Self { root, shared, clone, local, trackers })
     }
 
     /// The tracker that is active unless a single command chooses another.
     pub fn usual(&self) -> Option<String> {
         let set = |document: &DocumentMut, name: &str| document.get(name).and_then(Item::as_str).map(str::to_owned);
-        set(&self.local, "active").or_else(|| set(&self.shared, "default"))
+        let of_clone = || {
+            let name = set(&self.clone, "active")?;
+            // The project can have another name for it.
+            let key = self.clone.get("trackers").and_then(|trackers| trackers.get(&name)?.get("key")?.as_str());
+            let same = self.trackers.iter().find(|(_, entry)| Some(entry.key.as_str()) == key).map(|(name, _)| name.clone());
+            Some(same.filter(|_| !self.trackers.contains_key(&name)).unwrap_or(name))
+        };
+        set(&self.local, "active").or_else(|| set(&self.shared, "default")).or_else(of_clone)
     }
 
     /// The name of the one tracker every command uses.
@@ -116,23 +151,23 @@ impl Project {
 
     /// A setting of a table other than the trackers. What this working copy says goes before what the project says.
     pub fn setting(&self, table: &str, name: &str) -> Option<Value> {
-        [&self.local, &self.shared].into_iter().find_map(|document| json(document.get(table)?.as_table_like()?.get(name)?))
+        [&self.local, &self.clone, &self.shared].into_iter().find_map(|document| json(document.get(table)?.as_table_like()?.get(name)?))
     }
 
     /// A list of texts in a table. The outer `None` means that there is no such setting, the inner one that it is something else.
     pub fn list(&self, table: &str, name: &str) -> Option<Option<Vec<String>>> {
-        let item = [&self.local, &self.shared].into_iter().find_map(|document| document.get(table)?.as_table_like()?.get(name))?;
+        let item = [&self.local, &self.clone, &self.shared].into_iter().find_map(|document| document.get(table)?.as_table_like()?.get(name))?;
         Some(item.as_array().and_then(|list| list.iter().map(|value| value.as_str().map(str::to_owned)).collect()))
     }
 
     /// A setting outside all tables.
     pub fn option(&self, name: &str) -> Option<Value> {
-        [&self.local, &self.shared].into_iter().find_map(|document| json(document.get(name)?))
+        [&self.local, &self.clone, &self.shared].into_iter().find_map(|document| json(document.get(name)?))
     }
 
     /// The names of all settings in a table.
     pub fn settings(&self, table: &str) -> Vec<String> {
-        let tables = [&self.local, &self.shared].into_iter().filter_map(|document| document.get(table)?.as_table_like());
+        let tables = [&self.local, &self.clone, &self.shared].into_iter().filter_map(|document| document.get(table)?.as_table_like());
         tables.flat_map(|table| table.iter().map(|(name, _)| name.to_owned())).collect()
     }
 
@@ -174,8 +209,8 @@ impl Project {
     }
 
     /// Adds or replaces an entry. The first shared tracker becomes the default, the first local one the active one.
-    pub fn add(&mut self, name: &str, key: &str, settings: &Map<String, Value>, local: bool) -> Result<()> {
-        let document = if local { &mut self.local } else { &mut self.shared };
+    pub fn add(&mut self, name: &str, key: &str, settings: &Map<String, Value>, reach: Reach) -> Result<()> {
+        let document = self.document(reach);
         if document.get("trackers").is_none() {
             let mut trackers = Table::new();
             trackers.set_implicit(true);
@@ -187,21 +222,29 @@ impl Project {
             table.insert(setting, item(content)?);
         }
         document["trackers"].as_table_like_mut().ok_or("\"trackers\" in the configuration must be a table")?.insert(name, Item::Table(table));
-        let nothing_chosen = self.local.get("active").is_none() && self.shared.get("default").is_none();
+        let nothing_chosen = self.local.get("active").is_none() && self.shared.get("default").is_none() && self.clone.get("active").is_none();
         if nothing_chosen {
-            let (document, setting) = if local { (&mut self.local, "active") } else { (&mut self.shared, "default") };
-            first(document, setting, name);
+            first(self.document(reach), if reach == Reach::Everybody { "default" } else { "active" }, name);
         }
         self.write()
     }
 
+    fn document(&mut self, reach: Reach) -> &mut DocumentMut {
+        match reach {
+            Reach::Everybody => &mut self.shared,
+            Reach::Clone => &mut self.clone,
+            Reach::WorkingCopy => &mut self.local,
+        }
+    }
+
     /// Replaces an entry by another one, for a tracker that has moved.
-    pub fn replace(&mut self, old: &str, name: &str, key: &str, settings: &Map<String, Value>, local: bool) -> Result<()> {
+    pub fn replace(&mut self, old: &str, name: &str, key: &str, settings: &Map<String, Value>, reach: Reach) -> Result<()> {
+        let local = reach != Reach::Everybody;
         let was = |document: &DocumentMut, setting: &str| document.get(setting).and_then(Item::as_str) == Some(old);
-        let (default, active) = (was(&self.shared, "default"), was(&self.local, "active"));
+        let (default, active, of_clone) = (was(&self.shared, "default"), was(&self.local, "active"), was(&self.clone, "active"));
         let queue = |document: &DocumentMut| Some(document.get("trackers")?.get(old)?.get(QUEUE)?.as_str()?.to_owned());
-        let (of_project, own) = (queue(&self.shared), queue(&self.local));
-        for document in [&mut self.shared, &mut self.local] {
+        let (of_project, own) = (queue(&self.shared).or(queue(&self.clone)), queue(&self.local));
+        for document in [&mut self.shared, &mut self.clone, &mut self.local] {
             if let Some(trackers) = document.get_mut("trackers").and_then(Item::as_table_like_mut) {
                 trackers.remove(old);
             }
@@ -215,45 +258,74 @@ impl Project {
         if active || default && local && self.local.get("active").is_none() {
             first(&mut self.local, "active", name);
         }
+        if of_clone {
+            first(&mut self.clone, "active", name);
+        }
         let mut settings = settings.clone();
-        if let Some(queue) =
-            if local { own.clone().or(of_project) } else { of_project.or(own.clone().filter(|_| self.trackers.get(old).is_some_and(|e| e.local))) }
-        {
+        if let Some(queue) = if local {
+            own.clone().or(of_project)
+        } else {
+            of_project.or(own.clone().filter(|_| self.trackers.get(old).is_some_and(|e| e.reach != Reach::Everybody)))
+        } {
             settings.insert(QUEUE.into(), queue.into());
         }
         // What one person has chosen is not for the others.
-        if let Some(queue) = own.filter(|_| !local && self.trackers.get(old).is_some_and(|entry| !entry.local)) {
+        if let Some(queue) = own.filter(|_| !local && self.trackers.get(old).is_some_and(|entry| entry.reach == Reach::Everybody)) {
             let mut table = Table::new();
             table.insert(QUEUE, value(queue));
             self.local["trackers"].as_table_like_mut().ok_or("\"trackers\" in the configuration must be a table")?.insert(name, Item::Table(table));
         }
-        self.add(name, key, &settings, local)
+        self.add(name, key, &settings, reach)
     }
 
     pub fn choose(&mut self, name: &str) -> Result<()> {
         if !self.trackers.contains_key(name) {
             return Err(format!("there is no tracker \"{name}\". Available: {}", self.names()));
         }
-        first(&mut self.local, "active", name);
+        // Where only the clone is connected, a choice leaves no file in the project either.
+        let of_clone = self.shared.is_empty() && self.local.is_empty() && !self.clone.is_empty();
+        first(if of_clone { &mut self.clone } else { &mut self.local }, "active", name);
         self.write()
     }
 
     fn write(&self) -> Result<()> {
         let folder = self.root.join(".trk");
-        let failed = |e: std::io::Error| format!("{}: {e}", folder.display());
-        fs::create_dir_all(&folder).map_err(failed)?;
-        let ignore = folder.join(".gitignore");
-        if !ignore.exists() {
-            fs::write(&ignore, format!("{LOCAL}\n")).map_err(failed)?;
-        }
-        for (name, document) in [(SHARED, &self.shared), (LOCAL, &self.local)] {
-            let (path, text) = (folder.join(name), document.to_string());
-            if fs::read_to_string(&path).unwrap_or_default() != text {
-                fs::write(&path, text).map_err(failed)?;
+        let write = |path: &Path, text: &str| {
+            fs::create_dir_all(path.parent().unwrap_or(path)).and_then(|()| fs::write(path, text)).map_err(|e| format!("{}: {e}", path.display()))
+        };
+        let of_project = [(folder.join(SHARED), &self.shared), (folder.join(LOCAL), &self.local)];
+        for (path, document) in of_project.into_iter().chain(of_clone(&self.root).map(|path| (path, &self.clone))) {
+            let text = document.to_string();
+            if fs::read_to_string(&path).unwrap_or_default() == text {
+                continue;
             }
+            let ignore = folder.join(".gitignore");
+            if path.starts_with(&folder) && !ignore.exists() {
+                write(&ignore, &format!("{LOCAL}\n"))?;
+            }
+            write(&path, &text)?;
         }
         Ok(())
     }
+}
+
+/// The configuration of a clone. Every worktree reads the same one, and Git never shows it.
+fn of_clone(root: &Path) -> Option<PathBuf> {
+    Some(storage::common_folder(root)?.join("trk").join(SHARED))
+}
+
+/// The tracker that a versioned configuration elsewhere uses, with its settings. Nothing if this program would refuse it.
+pub fn named_in(config: &str) -> Option<(String, Map<String, Value>)> {
+    let document: DocumentMut = config.parse().ok()?;
+    let trackers = document.get("trackers")?.as_table_like()?;
+    let default = document.get("default").and_then(Item::as_str);
+    let (name, item) = trackers.iter().find(|(name, _)| default.is_none_or(|default| default == *name))?;
+    let Some(Value::Object(mut settings)) = json(item) else { return None };
+    settings.remove(QUEUE);
+    check_name(name).ok()?;
+    check_key(settings.get("key")?.as_str()?).ok()?;
+    known_settings(name, &settings, &[]).ok()?;
+    Some((name.to_owned(), settings))
 }
 
 /// Sets a value above the tables, where TOML needs it.

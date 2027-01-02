@@ -253,8 +253,12 @@ fn obstacle_beside(work: &mut Work, number: u64, together: &[u64]) -> crate::rul
     if !work.tracker.planned(&issue.state) {
         return Ok(Some(Obstacle::NotPlanned(issue.state)));
     }
+    let put_off = issue.put_off(work.context.now);
     if let Some(other) = issue.assignee.filter(|a| *a != work.context.member) {
         return Ok(Some(Obstacle::Assigned(other)));
+    }
+    if let Some((time, why)) = put_off {
+        return Ok(Some(Obstacle::Until(time, why)));
     }
     let blockers: Vec<_> = issue.blocked_by.into_iter().filter(|b| work.is_open(*b) && !together.contains(b)).collect();
     if !blockers.is_empty() {
@@ -269,7 +273,13 @@ fn obstacle_beside(work: &mut Work, number: u64, together: &[u64]) -> crate::rul
         for part in &parts {
             let issue = work.issue(*part)?.clone();
             let whole = issue.batch || work.open_children(*part).is_empty();
-            if whole && issue.run().is_none() && work.tracker.planned(&issue.state) && !issue.blocked_by.iter().any(|blocker| work.is_open(*blocker)) {
+            let can_start = issue.put_off(work.context.now).is_none();
+            if whole
+                && can_start
+                && issue.run().is_none()
+                && work.tracker.planned(&issue.state)
+                && !issue.blocked_by.iter().any(|blocker| work.is_open(*blocker))
+            {
                 free.push(*part);
             }
         }

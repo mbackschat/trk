@@ -210,6 +210,15 @@ fn beside(own: &Path) -> Vec<Other> {
         .collect()
 }
 
+/// Every repository of this computer that has used a tracker: where it is, a worktree of it and the settings of the tracker.
+pub fn in_use_here(data: &Path) -> Vec<(PathBuf, PathBuf, Map<String, Value>)> {
+    let folders = fs::read_dir(data.join("copies")).into_iter().flatten().flatten();
+    let cards = folders.filter_map(|folder| Card::read(&folder.path())).filter(|card| card.worktree.exists());
+    let mut found: Vec<_> = cards.map(|card| (place(&card.root), card.worktree, card.settings)).collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
 /// The same, after the commands that run at this moment.
 fn unused_soon(folder: &Path) -> std::io::Result<Option<File>> {
     for _ in 0..100 {

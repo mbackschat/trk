@@ -107,6 +107,9 @@ pub struct Session {
 impl Session {
     pub fn open() -> Result<Self, Exit> {
         let project = here()?;
+        if project.trackers.is_empty() {
+            return Err(super::nearby::no_tracker(&project).into());
+        }
         let name = project.active()?.to_owned();
         Self::of(project, &name)
     }

@@ -431,18 +431,20 @@ pub fn moment(at: Time) -> String {
     Zone::Reader.moment(at)
 }
 
-/// The rules say since when an issue is held, as it is stored, because `--json` has their words too. Here they are written for a reply.
+/// The rules say since when an issue is held and until when it waits, as it is stored, because `--json` has their words too. Here they are written for a reply.
 pub fn held_since(words: &str) -> String {
-    let mut parts = words.split("since ");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        out += "since ";
-        match part.get(..20).and_then(|at| Zone::Reader.for_people(at.parse().ok()?)) {
-            Some(local) => out = out + &local + &part[20..],
-            None => out += part,
+    ["since ", "until "].into_iter().fold(words.to_owned(), |words, before| {
+        let mut parts = words.split(before);
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            out += before;
+            match part.get(..20).and_then(|at| Zone::Reader.for_people(at.parse().ok()?)) {
+                Some(local) => out = out + &local + &part[20..],
+                None => out += part,
+            }
         }
-    }
-    out
+        out
+    })
 }
 
 fn plain(value: &Value) -> String {

@@ -50,6 +50,9 @@ impl Time {
         if let Ok(instant) = text.parse() {
             return Ok(Some(instant));
         }
+        if let Some(minutes) = text.strip_suffix('m').and_then(|count| count.parse::<u64>().ok()) {
+            return self.deadline(minutes, 60).map(Some).ok_or_else(|| format!("\"{text}\" is too long"));
+        }
         let at = self.since(text)?;
         // A length counts from now on, a date is what it says.
         Ok(Some(if text.ends_with(['h', 'd', 'w']) { self.plus(self.0.saturating_sub(at.0)) } else { at }))

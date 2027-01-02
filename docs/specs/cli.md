@@ -9,8 +9,8 @@
 | `trk next` | Claim the next eligible issue or batch and show it. Add a [label selection](selection.md) for a specialist. `trk next PAY-17` claims a certain one, `trk next 17 18` several related ones together or none, `--take-over` one whose agent session in this clone has ended. `trk next 17 18 19 --take-over` resumes several in one change without printing them, or none. |
 | `trk show PAY-17` | What is needed to start or resume. In the session holding the claim include every unread comment on the issue and each fully displayed part, even if they exceed the usual two. `--comments`, `--notes` and `--history` add the full lists. `--as-plan` prints a [plan to copy it](creation.md#copy-existing-issues). |
 | `trk note PAY-17 "text"` | Add a note. `--plan` sets the checklist, one item per line or per option, `--tick 1,2` ticks items, `--next "text"` sets the next step, `--met 1,2` marks criteria as met. They can be combined in one call. [Confirm a checkpoint](#confirming-progress-before-handoff) before changing machines. |
-| `trk finish PAY-17 "summary"` | Hand the work over. It checks the criteria and the sub-issues and moves the issue. It runs no script and pushes no code: whoever works there does that. `--met 1,2` marks criteria as met in the same call. `--pr URL` stores the address of the pull request. `--next` [claims the next issue](#hand-over-and-go-on) in the same push. |
-| `trk stuck PAY-17 "reason"` | Stop and name the decision or access that is needed |
+| `trk finish PAY-17 "summary"` | Hand the work over. It checks the criteria and the sub-issues and moves the issue. It runs no script and pushes no code: whoever works there does that. `--met 1,2` marks criteria as met in the same call. `--pr URL` stores the address of the pull request. `--next` [claims the next issue](#hand-over-and-go-on) or, as `--next PAY-23`, a certain one in the same push. |
+| `trk stuck PAY-17 "reason"` | Stop and name the decision or access that is needed. With `--until 8h` it [waits only for that time](states.md#decide-about-incoming-work) |
 | `trk ask PAY-17 "question"` | [Ask for a decision](#questions-and-answers) while continuing work. `--blocking` stops that work. |
 | `trk questions [ID]` | Find outstanding decisions. `--all` includes previous answers, `--review` the [documents](decisions.md) from answers. |
 | `trk new "title"` | Create an issue. Options: `--description`, `--criterion "text"` (repeatable), `--priority`, `--label`, `--parent`, `--children 3,4` for existing issues that become its sub-issues, `--blocks`, `--blocked-by`, `--state`. Starts in Backlog, so an agent's follow-up ideas are not started without a person's decision. With `--claim` whoever creates it begins at once: Todo and the claim come in the same push, or nothing is created ([CL-82](#checks)). |
@@ -89,7 +89,7 @@ What an agent reads to find its way costs tokens in every session, so each text 
 
 | Text | Read | Contains |
 | --- | --- | --- |
-| [Instructions for the project](../../src/cli/agent-instructions.md), printed by `trk init` for `CLAUDE.md` or `AGENTS.md` | In every session | The common cases, so that nothing else has to be read |
+| [Instructions for the project](../../src/cli/guide-agents.md), printed by `trk init` for `CLAUDE.md` or `AGENTS.md` | In every session | The common cases, so that nothing else has to be read |
 | [`trk --help`](../../src/cli/help.txt) | When the instructions are missing or do not cover the case | The usual way as an example, then all commands by purpose |
 | Replies and errors | When the case arises | What to do next, such as how to finish a batch, or that a planned issue has no "done when" point yet |
 | [`trk guide plans --section good-issues`](../guides/plans.md#good-issues) | Before creating several issues | What is worth an issue, its size and what a good point is |
@@ -101,10 +101,10 @@ The usual way takes two calls, `trk next` and `trk finish`. More calls cost more
 
 ### Hand over and go on
 
-`trk finish 17 "summary" --met 1,2 --next` hands the work over and claims the next issue in one change, so a queue of ten issues takes 11 calls and pushes instead of 20. The reply shows the new state and then the claimed issue, as `trk next` does.
+`trk finish 17 "summary" --met 1,2 --next` hands the work over and claims the next issue in one change, so a queue of ten issues takes 11 calls and pushes instead of 20. The reply shows the new state and then the claimed issue, as `trk next` does. `--next 23` claims that issue instead, as `trk next 23` does, for whoever knows already what comes next.
 
 - **Same selection.** It takes what the [queue of the repository](selection.md#a-queue-for-each-repository) and the labels of the finished claim allow. If the finished issue frees another one, that one can be claimed at once.
-- **The handover counts more.** If nothing is ready or the claim is refused, the finished work is stored all the same, and the reply says why no issue was claimed. A refused handover claims nothing.
+- **The handover counts more.** If nothing is ready or the claim is refused, also of a certain issue, the finished work is stored all the same, and the reply says why no issue was claimed. A refused handover claims nothing.
 - **Repeating.** After a lost reply the same command shows the same claim. Once the reply has arrived, a repetition claims nothing further.
 - **Whole claims only.** A part of a batch ends no claim, so `--next` belongs to the handover of the batch.
 
@@ -405,7 +405,7 @@ A rule covers only `trk` alone. With a pipe, as in `trk show 1 | head`, the whol
 | CL-74 | For an issue that waits for a person, `trk next` names the command that takes it up again once that is settled, for one in Backlog the command that starts it if a person asks for it now, and `trk finish` the one that hands it over. Both work as printed, and each refusal fits in 250 bytes. |
 | CL-63 | Instructions, help, README, guides and specifications call an issue nothing else, except in the name "task tracker" and for the tasks of other tools. |
 | CL-62 | Help, replies, errors, guides and specifications use the word only for a [label group](README.md#terms), and always in full. |
-| CL-61 | A handover claims the next issue in the same change, by the queue and the labels of the finished claim. Without a claim it is stored all the same and says why. A lost reply leads to the same claim, and a repetition after a reply to none. |
+| CL-61 | A handover claims the next issue in the same change, by the queue and the labels of the finished claim. Without a claim it is stored all the same and says why. A lost reply leads to the same claim, and a repetition after a reply to none. An issue that is named is claimed whatever labels the finished one had. |
 | CL-58 | Changes of two people to different places of a description are combined in the editor. Neighbouring lines and additions at one place need a decision. Replacing, adding, clearing and leaving out a part differ as documented, and a checkbox in a text marks no point. |
 | CL-83 | `--state open` and `--state closed` choose by whether an issue is closed, also with the states of the project, in lists, views and the search of `trk tui`. A state with such a name wins, the refusal of an unknown state names both, and no change accepts them as a state. |
 | AI-01 | What every session reads, and the replies of `trk new` for ideas and for issues with points, are not longer than before. The advice on whole plans is a section of at most 600 bytes, read only by whoever makes one. |

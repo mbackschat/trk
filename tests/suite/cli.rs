@@ -718,7 +718,7 @@ fn the_long_help_works_as_written() {
     let words: Vec<_> = quoted[0].split_whitespace().chain([quoted[1]]).chain(quoted[2].split_whitespace()).collect();
     assert_eq!(anna.ok(&words), plain(lines.next().unwrap()));
     // No command is named that does not exist.
-    for text in [&help, include_str!("../../src/cli/agent-instructions.md")] {
+    for text in [&help, include_str!("../../src/cli/guide-agents.md")] {
         for named in text.split("trk ").skip(1).filter_map(|t| t.split([' ', '\n', '`']).next()).filter(|n| n.starts_with(|c: char| c.is_ascii_lowercase())) {
             assert_eq!(anna.run(&[named, "--help"]).0, 0, "trk {named}");
         }

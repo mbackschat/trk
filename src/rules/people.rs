@@ -838,7 +838,7 @@ fn set_state(work: &mut Work, number: u64, edit: &Edit) -> Rule<()> {
     Ok(())
 }
 
-/// Puts off a decision. What an agent works on or could take has no such pause: it goes back to Backlog or gets a blocker.
+/// Puts off a decision, or work that nobody has begun. Whoever works on it gives it back with `trk stuck --until`.
 fn snooze(work: &mut Work, number: u64, text: &str) -> Rule<()> {
     let until = match work.context.now.until(text) {
         Ok(until) => until,
@@ -846,7 +846,16 @@ fn snooze(work: &mut Work, number: u64, text: &str) -> Rule<()> {
     };
     let (name, state) = (work.name(number), work.issue(number)?.state.clone());
     if let Some(until) = until {
-        if work.actor(number) != Actor::Person || !work.issue(number)?.is_open() {
+        let holder = work.batch_of(number)?;
+        let issue = work.issue(number)?.clone();
+        let planned = work.tracker.planned(&issue.state) && issue.run().is_none();
+        if let Some(batch) = holder.filter(|_| planned) {
+            return refuse(format!("{name} is done with its batch {}, so only that can wait", work.name(batch)));
+        }
+        if issue.run().is_some() {
+            return refuse(format!("somebody works on {name}. They give it back with trk stuck {name} \"why\" --until {text}"));
+        }
+        if !planned && work.actor(number) != Actor::Person || !issue.is_open() {
             return refuse(format!("{name} is in {} and waits for no decision, so there is nothing to put off", work.tracker.state_name(&state)));
         }
         if until <= work.context.now {

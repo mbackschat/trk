@@ -151,6 +151,23 @@ impl Git {
         }
     }
 
+    /// See [`super::reached_from`]. The remotes of two repositories have names of their own, so that the address counts.
+    pub(super) fn reached_from(settings: &Map<String, Value>, there: &Place, here: &std::path::Path) -> Option<super::Way> {
+        let source = Self::open(settings, there).ok()?;
+        let address = source.only_address(source.remote().ok()??).ok()?;
+        // Git understands a path from the repository, wherever somebody stands.
+        let address = there.directory.join(&address).canonicalize().map_or(address, |path| path.display().to_string());
+        let own = Self::open(&Map::new(), &Place { directory: here.to_owned(), ..there.clone() }).ok()?;
+        let remotes = own.must(&["remote"], &[]).ok()?.text();
+        let known = remotes.lines().find(|name| own.only_address(name).is_ok_and(|own| same_place(&own, &address)));
+        let free = |name: &&str| *name != "origin" && !remotes.lines().any(|remote| remote == *name);
+        let name = known.or_else(|| [source.wanted.as_deref().unwrap_or("issues"), "issues", "tracker"].into_iter().find(free))?;
+        let mut settings = settings.clone();
+        settings.insert("remote".into(), name.into());
+        let first = known.is_none().then(|| ["git", "remote", "add", name, &address].map(str::to_owned).to_vec());
+        Some((first, settings))
+    }
+
     /// Which files under `path` the checked out commit does not have as they are here, and what `path/list` says on each branch.
     pub(super) fn committed(directory: &std::path::Path, path: &str, list: &str) -> Result<(Vec<String>, BTreeMap<String, String>)> {
         let place = Place { tracker: "folder".into(), directory: directory.to_owned(), data: PathBuf::new() };

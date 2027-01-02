@@ -131,14 +131,65 @@ fn ws_04_a_decision_can_be_put_off_until_there_is_something_new() {
     // Taking it is one command and ends the pause.
     anna.ok(&["set", "1", "--state", "todo", "--priority", "high"]);
     assert!(!anna.ok(&["show", "1"]).contains("put off"));
-    anna.fails(1, &["set", "1", "--snooze", "1d"], &["waits for no decision"]);
     anna.ok(&["set", "2", "--duplicate-of", "1"]);
+    anna.fails(1, &["set", "2", "--snooze", "1d"], &["waits for no decision"]);
     anna.fails(1, &["set", "3", "--state", "canceled"], &["say why", "--comment"]);
     anna.ok(&["set", "3", "--state", "canceled", "--comment", "By design"]);
     assert!(anna.ok(&["show", "3", "--comments"]).contains("By design"));
     assert_eq!(anna.ok(&["ls", "--waiting"]).matches("PAY-").count(), 0);
     let history = anna.ok(&["show", "1", "--history"]);
     assert!(history.contains("anna: snoozed none → ") && history.contains("anna: state triage → todo"), "{history}");
+}
+
+/// A build that runs for eight hours needs no person, and nobody should begin it again meanwhile.
+#[test]
+fn ws_05_bu_83_work_can_wait_for_a_time() {
+    let (_world, anna, agent) = person("sqlite");
+    for title in ["Publish", "Other"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    agent.ok(&["next", "1"]);
+    agent.fails(2, &["stuck", "1", "The build runs", "--until", "soon"], &["is no period"]);
+    agent.fails(1, &["stuck", "1", "The build runs", "--until", "2020-01-01"], &["over already"]);
+    let said = agent.ok(&["stuck", "1", "The build runs", "--until", "30m"]);
+    assert!(said.starts_with("PAY-1 Todo") && said.contains("waits until 2") && said.len() <= 120, "{said}");
+    // The same after a lost reply.
+    assert!(agent.ok(&["stuck", "1", "The build runs", "--until", "30m"]).contains("PAY-1 Todo"));
+    agent.fails(1, &["note", "1", "Too late"], &["gave it back until its time has come", "trk next PAY-1"]);
+    // It is nobody's decision, and nobody gets it by accident, also if somebody adds a word.
+    anna.ok(&["comment", "1", "Thank you"]);
+    assert!(!anna.ok(&["ls", "--waiting"]).contains("PAY-1") && !anna.ok(&["ls", "--ready"]).contains("PAY-1"));
+    assert!(agent.ok(&["next"]).starts_with("PAY-2"));
+    agent.ok(&["finish", "2", "Done"]);
+    let nothing = agent.ok(&["next"]);
+    assert!(nothing.contains("1 for later (PAY-1 waits until 2") && nothing.contains(": The build runs"), "{nothing}");
+    agent.fails(1, &["next", "1"], &["PAY-1 waits until 2", ": The build runs", "trk set PAY-1 --snooze none && trk next PAY-1"]);
+    agent.ok(&["set", "1", "--snooze", "none"]);
+    assert!(agent.ok(&["next", "1"]).starts_with("PAY-1 In Progress"));
+    // Whoever works on it says so themselves. A part is done with its batch.
+    anna.fails(1, &["set", "1", "--snooze", "1d"], &["trk stuck PAY-1"]);
+    // Once the time has come it is ready again, without a command.
+    let soon = trk::rules::Time(std::time::UNIX_EPOCH.elapsed().unwrap().as_secs() + 2).to_string();
+    agent.ok(&["stuck", "1", "Nearly there", "--until", &soon]);
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert!(agent.ok(&["next"]).starts_with("PAY-1 In Progress"));
+    // A person can put off planned work that nobody has begun.
+    anna.ok(&["new", "Later", "--state", "todo"]);
+    anna.ok(&["set", "3", "--snooze", "7d"]);
+    assert!(!anna.ok(&["ls", "--ready"]).contains("PAY-3") && anna.ok(&["ls", "--has", "snooze"]).contains("PAY-3"));
+}
+
+#[test]
+fn ws_05_a_batch_waits_as_a_whole() {
+    let (_world, anna, agent) = person("sqlite");
+    for title in ["One", "Two"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    anna.ok(&["batch", "Both", "1", "2", "--state", "todo"]);
+    anna.fails(1, &["set", "2", "--snooze", "1d"], &["its batch PAY-3"]);
+    agent.ok(&["next", "3"]);
+    agent.fails(1, &["stuck", "2", "The build runs", "--until", "1h"], &["PAY-2 is part of PAY-3", "trk stuck PAY-3 \"why\" --until TIME"]);
+    assert!(agent.ok(&["stuck", "3", "The build runs", "--until", "1h"]).contains("waits until"));
 }
 
 /// A morning's queue is one call and one change of the shared state, also after a lost reply.

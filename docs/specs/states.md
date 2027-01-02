@@ -55,7 +55,9 @@ A project with several teams adds a queue for each, such as `Triage Web` and `Tr
 
 The same decision takes several IDs, and [`trk set-many`](edits.md) stores different ones together, each with its `state`, `duplicate_of`, `snooze` and `comment`, also with answers and new issues. The history says who decided what and when, and `trk undo` takes it back.
 
-What is put off leaves `--waiting`, `trk mine` and the problems until the time has come. A comment or another state brings it back at once, because there is something new to decide about. `trk ls --has snooze` finds all of them. A date begins at [midnight of the person who types it](cli.md#for-a-person-at-a-terminal), from an agent or a file at 00:00 UTC. Only what waits for a person can be put off: work for agents gets a blocker or goes back to Backlog.
+What is put off leaves `--waiting`, `trk mine` and the problems until the time has come. A comment or another state brings it back at once, because there is something new to decide about. `trk ls --has snooze` finds all of them. A date begins at [midnight of the person who types it](cli.md#for-a-person-at-a-terminal), from an agent or a file at 00:00 UTC.
+
+**Work can wait for a time as well.** An agent whose build runs for eight hours gives the issue back with `trk stuck 17 "The build runs" --until 8h`, also `30m`, `2d` or a date. That ends its claim and asks nobody: the issue is in Todo, and `trk next` offers it again when the time has come. Until then it is in no list of ready work, and whoever claims it by its number is told why it waits and how to begin anyway. `trk set 17 --snooze 7d` does the same for planned work that nobody has begun. A comment changes nothing about it, because the time still has to pass. A batch waits as a whole.
 
 What a project always decides the same way can be a [rule](triage.md) in a file, applied by one call.
 
@@ -69,3 +71,4 @@ trk triages with ordinary states and commands, decides about many issues in one 
 | WS-02 | A usual state, the one where issues begin and a taken name are protected. An archived state takes no issue through any command, plan, import or undo and keeps those it has. An agent changes nothing. |
 | WS-03 | New issues of agents, chosen members, plans and templates begin where the project says, an explicit state wins, and each arrival has a lead in turn. Another queue gives it the next lead there. Nothing is assigned or claimed. |
 | WS-04 | Taking, refusing with a reason, merging and putting off are one command each, or one for many different decisions, which can be repeated after a lost reply. What is put off is in no list of waiting work until its time, a comment or another state. |
+| WS-05 | Work that waits for a time is claimed by nobody until then, is no decision of a person, says why it waits and becomes ready without a command. A comment does not end it, and a part waits only with its batch. |
