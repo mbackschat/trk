@@ -312,7 +312,7 @@ A tracker works without any settings. What you decide holds for the whole team a
 | [Decide and plan on one screen](docs/guides/screen.md) | Practice `trk tui` in ten minutes, then use it every day. Also `trk guide screen` |
 | [trk in scripts](docs/scripts.md) | JSON, `jq` and other tools, also `trk guide scripts` |
 | In [Claude Code](integrations/claude-code/README.md) and [OpenCode](integrations/opencode/README.md) | See above the prompt what a session works on |
-| [Cookbook](docs/cookbook.md) | Moving from Backlog.md and Linear, Docker |
+| [Cookbook](docs/cookbook.md) | Kinds of issues, moving from Backlog.md and Linear, Docker |
 | [Specifications](docs/specs/README.md) | How everything must behave, each rule with its check |
 | [Architecture](docs/architecture.md) | How it is built, and why |
 | [Keeping existing work](docs/continuity.md) | How the checkout can move and the format can change without losing work |

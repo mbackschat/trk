@@ -8,6 +8,7 @@
 | How can I retry a plan after losing a reply? | [Create independent issues together](guides/plans.md#retry) |
 | Which settings are there, and what holds without them? | [Settings](settings.md) |
 | Can I keep SQLite on the host? | [Docker cookbook](cookbook.md#docker) |
+| How do I tell bugs, features and chores apart? | [Kinds of issues](cookbook.md#kinds) |
 | How do I import Backlog.md? | [Backlog.md recipe](cookbook.md#backlog) |
 | How do I plan a Linear migration? | [Linear recipe](cookbook.md#linear) |
 | How is a release or Homebrew formula built and checked? | [Archives and Homebrew](packaging.md) |

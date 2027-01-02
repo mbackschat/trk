@@ -74,6 +74,27 @@ storage-review = ["--ready", "--any-label", "Database,CLI", "--not", "label=Secu
 
 `trk ls --view storage-review` shows it, `trk next --view storage-review` takes the first one. An exclusion lets everything through that nobody has classified. If that is not safe, ask for a value instead: `--label Risk`, with the name of a label group, takes only issues that have one.
 
+## Kinds
+
+Other trackers have a type for each issue, such as bug, feature or chore. In `trk` that is a label group in which an issue has one label at most:
+
+```sh
+trk label bug feature chore spike --group Type --mode single
+trk new "Update the dependencies" --label chore
+```
+
+| To | Command |
+| --- | --- |
+| Give an issue another kind. The new one takes the place of the old one. | `trk set 17 --label bug` |
+| List or claim one kind | `trk ls --label chore`, `trk next --label chore` |
+| Find what has no kind yet | `trk ls --not label=Type` |
+| See how much of the finished work each kind was | `trk stats --by label` |
+| Ask for more with one kind, such as a test for each bug | [A template](specs/creation.md#templates) |
+
+- **One kind or several labels?** Take `--mode single` for what excludes each other: the kind, the risk, the size. Then each issue counts once in the figures, and a second choice is refused. Leave labels free, or use `--mode multi`, for what can hold together, such as the parts of a product that an issue touches.
+- **Labels that you have already** can be put into a label group at any time. If an issue has two of them, the command says so and changes nothing. Take one away with `trk set 17 --remove-label spike` and repeat it.
+- **Keep the list short.** A kind is worth having if somebody filters, claims or counts by it. Priority, state and milestone have fields of their own and need no label.
+
 ## Schedule
 
 | Need | Command |
@@ -259,6 +280,7 @@ Inspect the converter’s omissions and the JSON before writing. Match source ID
 | Acceptance Criteria | Ordered criteria with checked state |
 | Implementation Plan | Description text |
 | Implementation Notes, Final Summary, Questions & answers, prior in-progress assignment | Comments when the source has a timestamp, or description text without one |
+| Labels and type | Labels. To allow one type for each issue, [make a label group](#kinds) of them after the import. |
 | Reporter | Attributed in the description as the Backlog.md reporter |
 | High, Medium, Low | Corresponding priority. Absent or empty means none. Any other nonempty priority stops conversion and names the file. |
 | Active drafts | Omitted by default. `--include-drafts` adds them as shared Backlog issues labeled `postponed`, allocated in numeric order after the dotted task IDs, with `backlog:DRAFT-…` links. `--only-drafts` prints them as a plan instead: `… --only-drafts \| trk draft --from -` keeps them [private](specs/drafts.md). |
