@@ -74,7 +74,7 @@ fn ui_52_every_tab_is_in_sight_at_60_columns() {
         for view in app.tabs().collect::<Vec<_>>() {
             deciding::press(&mut app, Keys(vec![Act::View(view).into()]));
             let mut terminal = Terminal::new(TestBackend::new(width, 15)).unwrap();
-            terminal.draw(|frame| trk::tui::draw(frame, &mut app, trk::tui::Theme { color: false })).unwrap();
+            terminal.draw(|frame| trk::tui::draw(frame, &mut app, trk::tui::Theme::None)).unwrap();
             let line: String = (0..width).map(|x| terminal.backend().buffer()[(x, 0)].symbol().to_owned()).collect();
             assert!(!line.contains(['‹', '›']), "{line}");
             let (whole, plain) = (tab(view), line.replace(' ', ""));

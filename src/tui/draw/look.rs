@@ -1,8 +1,9 @@
 //! What colors and signs mean, the frames around what belongs together, and how the project stands.
 //!
 //! Each color has one meaning on every tab (UI-41). Cyan is where something happens: the keys, and what somebody works on. Blue can be taken,
-//! yellow waits for a person, green is done, red is urgent or late, and magenta says where an issue belongs. What can wait is dim. They are
-//! the 16 of the terminal, so its own theme makes them readable on its background, except for the blue, and a sign or word says the same without them.
+//! yellow waits for a person, green is done, red is urgent or late, and magenta says where an issue belongs. What can wait is dim. Without a
+//! choice they are the 16 of the terminal, so its own theme makes them readable on its background, except for the blue, and a sign or word says
+//! the same without them.
 use super::lists::SMALL;
 use crate::{
     rules::{Action, Actor, Category, Issue, Obstacle, Reason, Tracker},
@@ -25,11 +26,21 @@ use ratatui::{
 /// 5.9 on black and 3.6 on white (2027-01-02).
 const READY: Color = Color::Indexed(33);
 
-/// With `NO_COLOR` only bold, dim and reversed are left, and every sign.
-#[derive(Clone, Copy)]
-pub struct Theme {
-    pub color: bool,
+/// The colors that a person can choose. They write on the background of the terminal and never change it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Theme {
+    #[default]
+    Terminal,
+    Dark,
+    Light,
+    /// Only bold, dim and reversed are left, and every sign.
+    None,
 }
+
+/// The colors of one background, from the 256 that are the same in every terminal: where something happens, what can be taken, what waits for a
+/// person, done, urgent, where it belongs and what can wait. UI-57 measures each of them.
+const DARK: [u8; 7] = [80, 111, 221, 114, 210, 183, 248];
+const LIGHT: [u8; 7] = [23, 25, 94, 22, 124, 90, 240];
 
 /// Who has to do something next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,8 +56,37 @@ pub enum Stage {
 }
 
 impl Theme {
+    pub const ALL: [Self; 4] = [Self::Terminal, Self::Dark, Self::Light, Self::None];
+
+    /// As in the settings of a person.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Terminal => "terminal",
+            Self::Dark => "dark",
+            Self::Light => "light",
+            Self::None => "none",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|theme| theme.name() == name)
+    }
+
     fn colored(self, color: Color) -> Style {
-        if self.color { Style::new().fg(color) } else { Style::new() }
+        let fixed = |colors: [u8; 7]| {
+            let at = [Color::Cyan, READY, Color::Yellow, Color::Green, Color::Red, Color::Magenta, Color::DarkGray].iter().position(|one| *one == color);
+            at.map_or(color, |at| Color::Indexed(colors[at]))
+        };
+        match self {
+            Self::Terminal => Style::new().fg(color),
+            Self::Dark => Style::new().fg(fixed(DARK)),
+            Self::Light => Style::new().fg(fixed(LIGHT)),
+            Self::None => Style::new(),
+        }
+    }
+    /// How dim a terminal makes a text is its own matter, and some make it unreadable.
+    pub fn dimmed(self, style: Style) -> Style {
+        if matches!(self, Self::Dark | Self::Light) { style.patch(self.colored(Color::DarkGray)) } else { style.add_modifier(Modifier::DIM) }
     }
     pub fn title(self) -> Style {
         Style::new().add_modifier(Modifier::BOLD)
@@ -59,7 +99,7 @@ impl Theme {
         self.accent().add_modifier(Modifier::BOLD)
     }
     pub fn quiet(self) -> Style {
-        Style::new().add_modifier(Modifier::DIM)
+        self.dimmed(Style::new())
     }
     pub fn alarm(self) -> Style {
         self.urgent().add_modifier(Modifier::BOLD)
@@ -160,7 +200,7 @@ pub(super) fn bar(done: usize, all: usize, cells: usize, theme: Theme) -> [Span<
 /// The one that has the keys is in the color of the keys. Without colors its lines are thick.
 pub(super) fn pane(frame: &mut Frame, theme: Theme, area: Rect, title: Vec<Span<'static>>, active: bool, boxed: bool) -> Rect {
     let style = if active { theme.accent() } else { theme.quiet() };
-    let thick = active && !theme.color && boxed;
+    let thick = active && theme == Theme::None && boxed;
     let mut block = Block::new()
         .borders(if boxed { Borders::ALL } else { Borders::TOP })
         .border_type(if thick { BorderType::Thick } else { BorderType::Rounded })
@@ -171,7 +211,7 @@ pub(super) fn pane(frame: &mut Frame, theme: Theme, area: Rect, title: Vec<Span<
         let mut title = page::cut(title, usize::from(area.width).saturating_sub(beside).max(6));
         // Dim like its frame, so that there is one place that stands out.
         if !active {
-            title.iter_mut().for_each(|span| span.style = span.style.add_modifier(Modifier::DIM));
+            title.iter_mut().for_each(|span| span.style = theme.dimmed(span.style));
         }
         title.insert(0, Span::styled(if thick { "━ " } else { "─ " }, style));
         title.push(Span::raw(" "));

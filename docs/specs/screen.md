@@ -94,6 +94,8 @@ For agents the same is in `trk stats` and `trk milestone`, in fewer tokens. The 
 
 The colors are the 16 of the terminal, so its theme makes them readable on its background, or none with `NO_COLOR`. Only the blue is a fixed one, because the usual blues of a terminal are too dark on black. Each has one meaning on all tabs, and a sign or word beside it says the same.
 
+Where a terminal makes them or its dim text hard to read, a person chooses fixed ones for a dark or a light background, or none, with the last row of the [settings](#settings-of-the-project). That holds for them alone, in all projects and for `trk show` too, and is seen at once. The background stays that of the terminal. There are no themes to make oneself, because nobody could promise that they are readable.
+
 | Sign | Color | An issue |
 | --- | --- | --- |
 | `·` | dim | is an idea in Backlog |
@@ -261,6 +263,7 @@ The module [`work`](../../src/work.rs) gives facts and no words. A command and a
 | UI-54 | What an agent has recorded as the answer of this person stands in the first tab as `confirm`. One key confirms it, also for several that are selected, and one opens it with its words to correct them, in the list and on the opened issue. Nobody else has it in their list. |
 | UI-55 | A milestone that an agent proposes to close is a row of the first tab and counted there, with who proposes it and the evidence, which its page has too. Its page lists what was done in it and says what to do if something is missing. Two keys close it, also there. |
 | UI-56 | States, labels, points, members and the rules of the project are changed from one list, at 60 x 15 and at 130 x 40 characters. Before each change is stored a sentence says what it does, and what the rules refuse is corrected where it was typed, without touching another box. A change of somebody else is never replaced unseen. |
+| UI-57 | Each person chooses the colors of the terminal, fixed ones for a dark or a light background, or none. It is seen at once, holds in all projects and leaves the rest of their file as it was. Every fixed color has a contrast of at least 4.5 to 1 on the usual backgrounds of its kind, also for what can wait. |
 | UI-43 | A long list says which row is chosen, and a page that has been scrolled what it is about and how much has been read. All lines of a chosen row or card are highlighted. What a search has found is underlined, and a row that has it only in its text says so. Tables keep their columns and words, and finished parts are dim. The title of the window says how much waits and is given back. |
 | UI-24 | The open issues without a milestone stand below the milestones, in each open state of the project, with Backlog. They are opened and planned there like all others. |
 | UI-16 | Issues move by one key each, alone or as a block, also faster than a move is kept. The list shows the order that the commands give after the push, which is one for all. A move that the shown order cannot express is refused before anything is collected. Dragging an issue there makes the same decision. |

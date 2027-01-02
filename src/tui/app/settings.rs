@@ -28,7 +28,7 @@ impl App {
         let shown = self.shown.as_ref()?;
         let rows = [&shown.work, &shown.backlog].into_iter().flat_map(|page| &page.sections).flat_map(|section| &section.rows);
         let open: std::collections::BTreeMap<u64, _> = rows.filter(|row| row.issue.is_open()).map(|row| (row.issue.number, &row.issue)).collect();
-        Some(Facts { tracker: &shown.tracker, open: open.into_values().collect(), member: &shown.member })
+        Some(Facts { tracker: &shown.tracker, open: open.into_values().collect(), member: &shown.member, colors: self.theme })
     }
 
     /// The row from which somebody has come is chosen on the way back.
@@ -37,7 +37,7 @@ impl App {
         let choices = at.choices(&facts);
         let came = self.visit.at.as_ref().filter(|before| before.back().as_ref() == Some(&at));
         let is_from = |means: &Means| matches!((means, came), (Means::Setting(go), Some(before)) if matches!(&**go, Go::Open(to) if to == before));
-        let is_now = |words: &str| matches!(at, At::Rule(_)) && words.ends_with("as it is now");
+        let is_now = |words: &str| matches!(at, At::Rule(_) | At::Colors) && words.ends_with("as it is now");
         let row = choices.iter().position(|choice| is_from(&choice.means) || is_now(&choice.words)).unwrap_or_default();
         self.visit.at = Some(at);
         self.dialog = Some(Dialog::Choose { what: Pick::Setting, choices, narrow: Input::default(), row });
@@ -49,6 +49,12 @@ impl App {
             Go::Ask(ask) => {
                 let text = self.shown.as_ref().map(|shown| ask.present(&shown.tracker)).unwrap_or_default();
                 self.ask_setting(ask, text, None);
+            }
+            Go::Colors(theme) => {
+                // Seen at once, and the list stays for another try.
+                self.theme = theme;
+                self.open_setting(At::Colors);
+                return vec![Effect::Colors(theme)];
             }
             Go::Sure(change, said, more) => {
                 let more = if more.is_empty() { String::new() } else { format!(". {more}") };

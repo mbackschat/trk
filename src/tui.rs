@@ -240,6 +240,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
     let call = |what: Call| threads.call.send(what).map_err(|_| GONE.to_owned());
     let mut app = App::of(uuid::Uuid::new_v4().to_string());
     app.without_mouse = !screen.1;
+    app.theme = theme;
     app.begin(start);
     let mut stood = app.stand();
     // What this computer knows is there at once. What others have changed follows.
@@ -250,7 +251,13 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
     let (mut changed, mut messages) = (true, Vec::new());
     while !ended.load(Relaxed) {
         if changed {
-            screen.0.draw(|frame| draw(frame, &mut app, theme)).map_err(failed)?;
+            screen
+                .0
+                .draw(|frame| {
+                    let theme = app.theme;
+                    draw(frame, &mut app, theme)
+                })
+                .map_err(failed)?;
             screen.named(app.shown.as_ref().map_or("trk".into(), |shown| shown.window())).map_err(failed)?;
         }
         changed = !messages.is_empty();
@@ -327,6 +334,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
                     screen.1 = on;
                     if on { execute!(stdout(), EnableMouseCapture) } else { execute!(stdout(), DisableMouseCapture) }.map_err(failed)?;
                 }
+                Effect::Colors(theme) => send(Ask::Colors(theme))?,
                 Effect::Copy(text) => copy(&text).map_err(failed)?,
                 Effect::Fetch => {
                     pace.fetched(Instant::now());

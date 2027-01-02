@@ -7,6 +7,7 @@ mod sending;
 mod shown;
 
 use super::{
+    Theme,
     decide::{self, Dialog, Order, What},
     keys::{self, Act, Place, View, sign},
     worker::{Delivery, Evidence},
@@ -113,6 +114,8 @@ pub enum Message {
     TextKept,
     /// Something that was typed could not be kept.
     NotKept(String),
+    /// What there is to say about the colors that were chosen, or nothing.
+    Colors(Result<(), String>),
     Loaded(Result<Box<Shown>, String>),
     /// None if the issue has gone.
     Issue(u64, Result<Option<Box<Detail>>, String>),
@@ -165,6 +168,8 @@ pub enum Effect {
     Run(Order),
     /// Whether the terminal tells this screen about the mouse.
     Mouse(bool),
+    /// Keep the colors that this person has chosen.
+    Colors(Theme),
     /// Into the clipboard.
     Copy(String),
     Suspend,
@@ -257,6 +262,7 @@ pub struct App {
     /// The commands for what was decided lie over everything else, and this is how far they are scrolled.
     pub over: Option<usize>,
     pub message: Option<Said>,
+    pub theme: Theme,
     /// Tells its decisions from those of another screen in the same clone.
     pub screen: String,
     pub dialog: Option<Dialog>,
@@ -382,6 +388,7 @@ impl Default for App {
             opened: Vec::new(),
             over: None,
             message: None,
+            theme: Theme::default(),
             screen: String::new(),
             dialog: None,
             asked_about: Vec::new(),
@@ -555,6 +562,12 @@ impl App {
             Message::TextKept => {
                 self.keeping = self.keeping.saturating_sub(1);
                 self.leave()
+            }
+            Message::Colors(result) => {
+                if let Err(why) = result {
+                    self.message = Some(Said::failed(format!("the colors hold only until you leave: {why}")));
+                }
+                Vec::new()
             }
             Message::NotKept(why) => {
                 self.keeping = self.keeping.saturating_sub(1);

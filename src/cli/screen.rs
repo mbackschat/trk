@@ -143,6 +143,21 @@ pub fn run(screen: Screen) -> Result<String, Exit> {
     })
 }
 
+/// https://no-color.org: any value but an empty one.
+fn without_color() -> bool {
+    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+}
+
+/// The colors for whoever reads this at a terminal.
+pub fn colors() -> Result<Theme, Exit> {
+    if without_color() {
+        return Ok(Theme::None);
+    }
+    let Some(name) = project::colors()? else { return Ok(Theme::default()) };
+    let all = || Theme::ALL.map(Theme::name).join(", ");
+    Theme::named(&name).ok_or_else(|| format!("\"{name}\" is no choice for colors in your settings. Use one of: {}", all()).into())
+}
+
 fn shows(screen: Screen) -> Result<String, Exit> {
     if project::agent().is_some() {
         return Err(Exit::usage(
@@ -160,11 +175,10 @@ fn shows(screen: Screen) -> Result<String, Exit> {
     }
     let key = s.entry.key.clone();
     drop(s);
-    // https://no-color.org: any value but an empty one.
-    let color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+    let theme = colors()?;
     // Whoever selects text more often than they click.
     let without_mouse = std::env::var("TRK_MOUSE").is_ok_and(|value| matches!(value.to_lowercase().as_str(), "off" | "0" | "no" | "false"));
-    let left = tui::run(Commands::default, (Theme { color }, screen.silent, !without_mouse), start, move |stand| remember(&folder, stand))?;
+    let left = tui::run(Commands::default, (theme, screen.silent, !without_mouse), start, move |stand| remember(&folder, stand))?;
     if let Some(next) = &left.next {
         let failed = elsewhere::become_it(next, screen.silent, &farewell(&key, &left));
         tui::leave();
@@ -378,6 +392,11 @@ fn editor_name() -> String {
 }
 
 impl Source for Commands {
+    fn colors(&mut self, theme: Theme) -> Result<(), String> {
+        project::choose_colors(theme.name())?;
+        if without_color() { Err("NO_COLOR is set here and wins at the next start".into()) } else { Ok(()) }
+    }
+
     fn changed(&mut self) -> bool {
         // What cannot be opened is tried again with the next fetch.
         self.open.as_ref().is_some_and(|open| open.stamps().map_or(true, |now| now != open.seen))

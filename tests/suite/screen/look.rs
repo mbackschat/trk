@@ -5,7 +5,7 @@ use trk::tui::{Stage, Theme};
 
 pub(super) fn drawn(board: &mut Board, (width, height): (u16, u16), color: bool) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, Theme { color })).unwrap();
+    terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, if color { Theme::Terminal } else { Theme::None })).unwrap();
     terminal.backend().buffer().clone()
 }
 

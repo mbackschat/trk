@@ -445,7 +445,7 @@ fn ui_01_the_rows_that_wait_stand_in_line_and_count_right() {
     }
     let mut board = Board::new(world);
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(110, 24)).unwrap();
-    terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
+    terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme::None)).unwrap();
     let text = terminal.backend().to_string();
     let columns: Vec<usize> = text
         .lines()
@@ -528,7 +528,7 @@ fn ui_32_every_tab_and_box_can_be_drawn_in_every_size() {
         deciding::press(&mut app, keys.clone());
         for (width, height) in [(20, 6), (24, 9), (31, 7), (40, 12), (52, 10), (59, 15), (60, 15), (99, 20), (100, 20), (200, 50)] {
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-            terminal.draw(|frame| trk::tui::draw(frame, &mut app, trk::tui::Theme { color: false })).unwrap();
+            terminal.draw(|frame| trk::tui::draw(frame, &mut app, trk::tui::Theme::None)).unwrap();
             let text = terminal.backend().to_string();
             assert!(!text.contains("needs 20"), "{keys} {width} x {height}: {text}");
             assert!(!has_row || text.contains("> "), "{keys} {width} x {height}: {text}");

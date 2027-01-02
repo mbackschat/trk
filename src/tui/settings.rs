@@ -1,6 +1,9 @@
 //! The settings of the project as lists to choose from: what each says now, where it leads and what a change means in words. Whether a change is
 //! possible is for the rules to say, so nothing here repeats them.
-use super::decide::{Choice, Means};
+use super::{
+    decide::{Choice, Means},
+    draw::Theme,
+};
 use crate::rules::{self, Actor, Category, CommonEdit, Issue, LabelEdit, LabelMode, SCALES, Settings, StateEdit, Tracker, state};
 
 /// One of the lists. Each knows the one before it.
@@ -23,6 +26,7 @@ pub enum At {
     Members,
     Member(String),
     Rule(Rule),
+    Colors,
 }
 
 /// Something with a few values for the whole project.
@@ -98,6 +102,8 @@ impl Change {
 pub enum Go {
     Open(At),
     Ask(Ask),
+    /// Only for this person, so nobody has to be asked.
+    Colors(Theme),
     /// The change, what it is in one sentence, and what else there is to know about it before.
     Sure(Change, String, String),
 }
@@ -108,6 +114,8 @@ pub struct Facts<'a> {
     pub open: Vec<&'a Issue>,
     /// Who looks at it.
     pub member: &'a str,
+    /// The colors they have chosen.
+    pub colors: Theme,
 }
 
 const RULES: [Rule; 8] = [Rule::Finish, Rule::Parents, Rule::Children, Rule::Exceptions, Rule::Told, Rule::Milestones, Rule::Priorities, Rule::Estimates];
@@ -148,7 +156,7 @@ impl At {
     pub fn back(&self) -> Option<Self> {
         Some(match self {
             Self::All => return None,
-            Self::States | Self::Labels | Self::Points | Self::Members | Self::Rule(_) => Self::All,
+            Self::States | Self::Labels | Self::Points | Self::Members | Self::Rule(_) | Self::Colors => Self::All,
             Self::State(_) | Self::Kinds => Self::States,
             Self::Label(_) | Self::Group(_) => Self::Labels,
             Self::Into(label) => Self::Label(label.clone()),
@@ -173,6 +181,7 @@ impl At {
             Self::Members => "Members".into(),
             Self::Member(name) => name.clone(),
             Self::Rule(rule) => format!("{} …", rule.name()),
+            Self::Colors => "Colors, only for you and in all projects".into(),
         }
     }
 
@@ -191,7 +200,11 @@ impl At {
     pub fn choices(&self, facts: &Facts) -> Vec<Choice> {
         let tracker = facts.tracker;
         match self {
-            Self::All => all(tracker),
+            Self::All => all(tracker).into_iter().chain([open(format!("Colors, only for you: {}", colors(facts.colors)), Self::Colors)]).collect(),
+            Self::Colors => {
+                let line = |one: Theme| go(format!("{}{}", colors(one), if one == facts.colors { "  as it is now" } else { "" }), Go::Colors(one));
+                Theme::ALL.into_iter().map(line).collect()
+            }
             Self::States => {
                 let line = |state: &rules::State| {
                     let info = tracker.state_info(&state.key).cloned().unwrap_or_default();
@@ -246,6 +259,15 @@ impl At {
             }
             Self::Rule(rule) => rule.choices(tracker),
         }
+    }
+}
+
+fn colors(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Terminal => "those of the terminal",
+        Theme::Dark => "for a dark background",
+        Theme::Light => "for a light background",
+        Theme::None => "none",
     }
 }
 

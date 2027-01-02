@@ -109,7 +109,7 @@ fn ui_08_footer_help_and_behavior_come_from_one_table() {
     let mut board = Board::new(world);
     board.press(keys![Help]);
     let mut terminal = Terminal::new(TestBackend::new(120, 220)).unwrap();
-    terminal.draw(|frame| draw(frame, &mut board.app, Theme { color: true })).unwrap();
+    terminal.draw(|frame| draw(frame, &mut board.app, Theme::Terminal)).unwrap();
     let help = terminal.backend().to_string();
     for binding in KEYS {
         assert!(help.contains(binding.sign) && help.contains(binding.words), "{} {} is missing in:\n{help}", binding.sign, binding.words);
@@ -333,7 +333,7 @@ fn ui_18_it_is_visible_which_side_has_the_keys() {
     // Without colors, so that the signs have to be enough.
     let look = |board: &mut Board, width: u16| {
         let mut terminal = Terminal::new(TestBackend::new(width, 30)).unwrap();
-        terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
+        terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme::None)).unwrap();
         let screen = terminal.backend().buffer().clone();
         // Above are the views, the search, its fields and the project, below an edge and the keys.
         let of = |columns: std::ops::Range<u16>, sign: Modifier| {
@@ -368,7 +368,7 @@ fn ui_19_every_key_has_a_visible_answer() {
     claude.ok(&["next", "5"]);
     let picture = |app: &mut App, width: u16| {
         let mut terminal = Terminal::new(TestBackend::new(width, 24)).unwrap();
-        terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme { color: false })).unwrap();
+        terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme::None)).unwrap();
         terminal.backend().buffer().clone()
     };
     let silent = desk(&world, |desk, now| {
@@ -436,7 +436,7 @@ fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
     let mut board = Board::new(world);
     let text = |board: &mut Board| {
         let mut terminal = Terminal::new(TestBackend::new(110, 15)).unwrap();
-        terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme { color: false })).unwrap();
+        terminal.draw(|frame| trk::tui::draw(frame, &mut board.app, trk::tui::Theme::None)).unwrap();
         terminal.backend().to_string()
     };
     deciding::press(&mut board.app, keys![Refresh]);
@@ -479,7 +479,7 @@ fn ui_08_the_footer_takes_a_second_line_before_it_leaves_a_key_out() {
         app.update(loaded(desk, now, Vec::new()));
         let foot = |app: &mut trk::tui::App, size: (u16, u16)| {
             let mut terminal = Terminal::new(TestBackend::new(size.0, size.1)).unwrap();
-            terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme { color: false })).unwrap();
+            terminal.draw(|frame| trk::tui::draw(frame, app, trk::tui::Theme::None)).unwrap();
             let text = terminal.backend().to_string();
             let lines: Vec<&str> = text.lines().map(|line| line.trim_matches('"').trim_end()).collect();
             // Everything below the last edge.

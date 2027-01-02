@@ -1,6 +1,65 @@
 //! What holds for the whole project, changed on the screen.
 use super::*;
 
+/// UI-57: one choice for all projects, seen at once and kept. Everything else in the file of the person stays as it was (TRK-348).
+#[test]
+fn ui_57_a_person_chooses_their_colors() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    anna.ok(&["new", "Round", "--state", "todo", "--description", "Words"]);
+    let file = anna.home.join("config/trk/config.toml");
+    let before = "# mine\nmember = \"anna\"\n\n[tokens]\n\"https://trk.example.invalid\" = \"trk_1\"\n";
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, before).unwrap();
+    let mut screen = opened(&anna, (130, 40));
+    screen.press(keys![Settings, "only for you", Enter]);
+    screen.until("the choices", |text| text.contains("> those of the terminal  as it is now") && text.contains("for a dark background"));
+    screen.press(keys!["dark", Enter]);
+    screen.until("chosen at once", |text| text.contains("> for a dark background  as it is now"));
+    screen.press(keys![Clear, Clear, Quit]);
+    assert!(screen.ends().success());
+    assert!(String::from_utf8_lossy(&screen.bytes()).contains("38;5;80"), "no fixed color was drawn");
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(after, before.replace("\n\n[", "\ncolors = \"dark\"\n\n["));
+    std::fs::write(&file, after.replace("dark", "blue")).unwrap();
+    let mut screen = terminal::Terminal::start(&anna, (130, 40), &[]);
+    assert!(!screen.ends().success());
+    let said = String::from_utf8_lossy(&screen.bytes()).into_owned();
+    assert!(said.contains("Use one of: terminal, dark, light, none"), "{said}");
+}
+
+/// UI-57: what the fixed colors say can be read, also on the backgrounds that people like, with at least 4.5 to 1 (WCAG 2, AA).
+#[test]
+fn ui_57_fixed_colors_are_readable() {
+    use ratatui::style::{Color, Modifier};
+    use trk::tui::{Stage, Theme};
+    type Rgb = [f64; 3];
+    let of = |index: u8| -> Rgb {
+        let step = |n: u8| [0.0, 95.0, 135.0, 175.0, 215.0, 255.0][usize::from(n)];
+        if index >= 232 { [8.0 + 10.0 * f64::from(index - 232); 3] } else { [step((index - 16) / 36), step((index - 16) / 6 % 6), step((index - 16) % 6)] }
+    };
+    let light = |color: Rgb| {
+        let [red, green, blue] = color.map(|part| if part / 255.0 <= 0.03928 { part / 255.0 / 12.92 } else { ((part / 255.0 + 0.055) / 1.055).powf(2.4) });
+        0.2126 * red + 0.7152 * green + 0.0722 * blue
+    };
+    // Black, the gray of editors, Solarized and a dark blue. White and both light ones of Solarized.
+    let dark = [[0.0; 3], [30.0; 3], [0.0, 43.0, 54.0], [10.0, 30.0, 70.0]];
+    let bright = [[255.0; 3], [253.0, 246.0, 227.0], [238.0, 232.0, 213.0]];
+    for (theme, grounds) in [(Theme::Dark, &dark[..]), (Theme::Light, &bright[..])] {
+        let stages = [Stage::Idea, Stage::Held, Stage::Ready, Stage::Worked, Stage::Person, Stage::Done, Stage::Dropped].map(|stage| theme.stage(stage));
+        let others = [theme.accent(), theme.heading(), theme.quiet(), theme.alarm(), theme.urgent(), theme.good(), theme.place(), theme.dimmed(theme.good())];
+        for style in stages.into_iter().chain(others).chain((1..=4).map(|priority| theme.priority(priority))) {
+            let Some(Color::Indexed(index)) = style.fg else { panic!("{theme:?} leaves {style:?} to the terminal") };
+            assert!(!style.add_modifier.contains(Modifier::DIM), "{theme:?} {style:?}");
+            for ground in grounds {
+                let (one, other) = (light(of(index)), light(*ground));
+                let contrast = (one.max(other) + 0.05) / (one.min(other) + 0.05);
+                assert!(contrast >= 4.5, "{theme:?}: {index} on {ground:?} has {contrast:.1}");
+            }
+        }
+    }
+}
+
 /// UI-56: whoever wanted to rename a state had to leave the screen and find one of five commands (TRK-308).
 #[test]
 fn ui_56_settings_are_found_changed_and_seen_without_a_command() {

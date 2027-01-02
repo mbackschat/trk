@@ -33,6 +33,7 @@ The [rules for incoming work](specs/triage.md) have a file of their own, `.trk/t
 | --- | --- | --- |
 | `member` | your name in git | Your name in the tracker |
 | `tokens` | none | The token for each address of a server |
+| `colors` | terminal | The [colors](specs/screen.md#signs-and-colors) of `trk tui` and `trk show`: `terminal` for its own 16, `dark` or `light` for fixed ones on such a background, `none`. In `trk tui` it is in the settings. `NO_COLOR` wins. |
 | `TRK_TRACKER` | none | The tracker |
 | `TRK_MEMBER` | none | Your name |
 | `TRK_TOKEN` | none | The token. It goes to whatever address is configured. |

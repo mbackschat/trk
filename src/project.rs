@@ -61,7 +61,7 @@ const QUEUE: &str = "queue";
 /// All keys above the tables. `docs/settings.md` explains each (AI-04).
 pub const TOP: [&str; 6] = ["default", "active", "trackers", "views", "issue_files", "closing_words"];
 /// All keys of a person's own file.
-pub const PERSONAL: [&str; 2] = ["member", "tokens"];
+pub const PERSONAL: [&str; 3] = ["member", "tokens", "colors"];
 
 impl Project {
     /// Finds the working copy around a folder. Without a configuration it has no trackers.
@@ -419,6 +419,29 @@ fn token(url: Option<&str>) -> Result<Option<String>> {
         Some(token) => Ok(Some(token)),
         None => Err(format!("no token for {url}. Add it to {}:\n[tokens]\n\"{url}\" = \"trk_…\"", user_file().display())),
     }
+}
+
+/// The colors that this person has chosen for everything that they read, if they have.
+pub fn colors() -> Result<Option<String>> {
+    Ok(user()?.get("colors").map(|item| item.as_str().map_or_else(|| item.to_string().trim().to_owned(), str::to_owned)))
+}
+
+pub fn choose_colors(name: &str) -> Result<()> {
+    let (path, mut document) = (user_file(), user()?);
+    document["colors"] = value(name);
+    let folder = path.parent().unwrap_or(&path);
+    // It can hold tokens, so it is replaced as a whole and keeps who may read it.
+    let draft = path.with_extension(format!("{}.draft", std::process::id()));
+    let store = || {
+        fs::create_dir_all(folder)?;
+        if path.exists() {
+            fs::copy(&path, &draft)?;
+        }
+        fs::write(&draft, document.to_string())?;
+        // Another file can lead to it, as with a folder for all settings.
+        fs::rename(&draft, path.canonicalize().unwrap_or_else(|_| path.clone()))
+    };
+    store().map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The name under which this person appears in the tracker.

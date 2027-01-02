@@ -38,10 +38,10 @@ impl Reader {
         if !edit::is_person(None) {
             return None;
         }
-        // https://no-color.org: any value but an empty one.
-        let color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
+        // A mistake in the settings is no reason to keep back what was asked for.
+        let theme = super::screen::colors().unwrap_or_default();
         let styled = std::env::var_os("TERM").is_some_and(|term| term != "dumb");
-        Some(Self { theme: Theme { color }, width: width(), styled })
+        Some(Self { theme, width: width(), styled })
     }
 
     pub fn issue(&self, tracker: &Tracker, issue: &Issue, around: &Around, history: bool, others: impl Fn(u64) -> Option<Issue>) -> String {
@@ -252,8 +252,12 @@ pub fn width() -> usize {
 fn codes(style: Style) -> String {
     let modifiers = [(Modifier::BOLD, "1"), (Modifier::DIM, "2"), (Modifier::ITALIC, "3"), (Modifier::UNDERLINED, "4"), (Modifier::CROSSED_OUT, "9")];
     let colors = [(Color::Red, "31"), (Color::Green, "32"), (Color::Cyan, "36")];
-    let modifiers = modifiers.iter().filter(|(modifier, _)| style.add_modifier.contains(*modifier)).map(|(_, code)| *code);
-    modifiers.chain(colors.iter().filter(|(color, _)| style.fg == Some(*color)).map(|(_, code)| *code)).collect::<Vec<_>>().join(";")
+    let modifiers = modifiers.iter().filter(|(modifier, _)| style.add_modifier.contains(*modifier)).map(|(_, code)| (*code).to_owned());
+    let color = match style.fg {
+        Some(Color::Indexed(number)) => Some(format!("38;5;{number}")),
+        other => colors.iter().find(|(color, _)| other == Some(*color)).map(|(_, code)| (*code).to_owned()),
+    };
+    modifiers.chain(color).collect::<Vec<_>>().join(";")
 }
 
 pub fn with_state(tracker: &Tracker, issue: &Issue) -> String {

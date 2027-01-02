@@ -1,5 +1,6 @@
 //! Reads the tracker beside the screen, which therefore never waits for the network.
 use super::{
+    Theme,
     app::{Documents, Elsewhere, MINUTE, Message, Shown, Undoable},
     decide::Order,
 };
@@ -40,6 +41,8 @@ pub trait Source {
     fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String>;
     /// Keeps a text that is not finished, or forgets it if it is empty.
     fn keep(&mut self, place: &str, text: &str) -> Result<(), String>;
+    /// Keeps the colors that this person has chosen, for all projects.
+    fn colors(&mut self, theme: Theme) -> Result<(), String>;
     /// Issues that may be about the same as this title.
     fn alike(&mut self, title: &str) -> Vec<u64>;
     /// What the last change of this person to each of these issues was, or why none of them can be taken back.
@@ -81,6 +84,7 @@ pub enum Call {
 pub enum Ask {
     Load { anew: bool, filter: String },
     Keep { place: String, text: String },
+    Colors(Theme),
     Alike(String),
     Undoable(Vec<u64>),
     Issue(u64),
@@ -135,6 +139,7 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                     Ok(()) => Message::TextKept,
                     Err(why) => Message::NotKept(why),
                 },
+                Ask::Colors(theme) => Message::Colors(source.colors(theme)),
                 Ask::Alike(title) => {
                     let found = source.alike(&title);
                     Message::Alike(title, found)
