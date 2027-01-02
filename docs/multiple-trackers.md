@@ -42,7 +42,7 @@ web = ["--label", "web"]
 api = ["--label", "api"]
 ```
 
-From now on `trk next` in `web` takes only work for `web`.
+From now on `trk next` in `web` takes only work for `web`. To see which repositories of your computer share the tracker, ask in any of them with `trk use`: `claims and notes are shared by: here (queue web), api (queue api)`.
 
 **In a repository of another team**, where `.trk` is not yours to commit, add `--local` to the second command: `trk init shop --key SHOP --remote issues --existing --local`. The entry then lies in Git's own folder of this clone, all its worktrees use it, and `git status` stays clean.
 

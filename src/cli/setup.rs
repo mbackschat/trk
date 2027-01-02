@@ -5,10 +5,10 @@ use super::{
     session::{Session, here},
 };
 use crate::{
-    project::{Reach, check_key, check_name},
+    project::{Project, Reach, check_key, check_name},
     rules::{self, Decision, Tracker},
     storage::{self, Backend, Change, Command, Error},
-    tracker::Copy,
+    tracker::{Copy, Near, Shared},
 };
 use clap::Args;
 use serde_json::{Map, Value, json};
@@ -161,7 +161,8 @@ pub fn choose(name: Option<&str>) -> Result<String, Exit> {
             format!("{mark}{name} {}{place}\n", entry.key)
         };
         let list: String = project.trackers.iter().map(line).collect();
-        return Ok(list + &active.err().unwrap_or_default());
+        let near = active.as_ref().ok().and_then(|name| project.trackers.get(name)).map(|entry| near(&project, entry)).unwrap_or_default();
+        return Ok(list + &near + &active.err().unwrap_or_default());
     };
     project.choose(name)?;
     let mut out = format!("active: {name}");
@@ -176,6 +177,23 @@ pub fn choose(name: Option<&str>) -> Result<String, Exit> {
         }
     }
     Ok(out)
+}
+
+/// The repositories of this computer that have this tracker too, each with its queue. Nothing if there are none.
+fn near(project: &Project, entry: &crate::project::Entry) -> String {
+    let others = Shared::near(&project.local_folder(&entry.key));
+    if others.is_empty() {
+        return String::new();
+    }
+    let with = |name: &str, queue: Option<&String>| queue.map_or_else(|| name.to_owned(), |queue| format!("{name} (queue {queue})"));
+    let queue = |near: &Near| Project::find(&near.worktree).ok()?.trackers.into_values().find(|other| other.key == entry.key)?.queue;
+    let sharing = others.iter().filter(|near| near.waits.is_none()).map(|near| with(&near.repository.name, queue(near).as_ref()));
+    let all: Vec<_> = std::iter::once(with("here", entry.queue.as_ref())).chain(sharing).collect();
+    let mut out = if all.len() > 1 { format!("claims and notes are shared by: {}\n", all.join(", ")) } else { String::new() };
+    for (name, why) in others.iter().filter_map(|near| Some((&near.repository.name, near.waits.as_ref()?))) {
+        out += &format!("{name} does not share its claims yet: {why}\n");
+    }
+    out
 }
 
 /// Issues claimed from this clone that are not finished, as far as known here.

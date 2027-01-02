@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     fs::{self, File},
     path::{Path, PathBuf},
     time::{Duration, UNIX_EPOCH},
@@ -74,6 +74,15 @@ pub struct Shared {
 pub struct Repository {
     pub name: String,
     pub root: PathBuf,
+}
+
+/// Another repository of this computer that has the same tracker.
+pub struct Near {
+    pub repository: Repository,
+    /// A checkout of it, which has its settings.
+    pub worktree: PathBuf,
+    /// Why its claims do not count here yet.
+    pub waits: Option<String>,
 }
 
 /// Another repository with a tracker of the same key.
@@ -594,15 +603,37 @@ impl Shared {
 
     /// The other repositories that share the folder of this one, by name.
     pub fn repositories(own: &Path) -> Vec<Repository> {
-        let Some(joined) = joined(own) else { return Vec::new() };
-        let others = beside(own).into_iter().filter(|other| other.joined.as_ref() == Some(&joined)).map(|other| other.card);
-        let roots: BTreeSet<PathBuf> = others.map(|card| place(&card.root)).collect();
-        let mut found: Vec<_> = roots.into_iter().map(|root| Repository { name: called(&root), root }).collect();
-        found.sort_by(|a, b| (&a.name, &a.root).cmp(&(&b.name, &b.root)));
+        Self::near(own).into_iter().filter(|near| near.waits.is_none()).map(|near| near.repository).collect()
+    }
+
+    /// The other repositories with the same tracker, as far as the files say it. Asks nobody and brings none of them in.
+    pub fn near(own: &Path) -> Vec<Near> {
+        const UNUSED: &str = "no command has run there since. The next one there or here changes that";
+        let (joined, address) = (joined(own), Address::read(own).address);
+        let mut found: BTreeMap<PathBuf, Near> = BTreeMap::new();
+        for other in beside(own) {
+            let shares = joined.is_some() && other.joined == joined;
+            if !shares && (address.is_none() || Address::read(&other.folder).address != address) {
+                continue;
+            }
+            let why = || Attempt::waiting(&other.folder).ok().flatten().unwrap_or(UNUSED);
+            let root = place(&other.card.root);
+            let near = Near {
+                waits: (!shares).then(|| why().replace(" here", " there")),
+                repository: Repository { name: called(&root), root: root.clone() },
+                worktree: other.card.worktree,
+            };
+            // A folder that is left from before says less than the one that is used.
+            if shares || !found.contains_key(&root) {
+                found.insert(root, near);
+            }
+        }
+        let mut found: Vec<_> = found.into_values().collect();
+        found.sort_by(|a, b| (&a.repository.name, &a.repository.root).cmp(&(&b.repository.name, &b.repository.root)));
         // Two clones are often called the same, so the folder around them tells which one is meant.
         let own = Card::read(own).map(|card| called(&card.root));
-        let names: Vec<_> = found.iter().map(|one| one.name.clone()).chain(own).collect();
-        for one in &mut found {
+        let names: Vec<_> = found.iter().map(|one| one.repository.name.clone()).chain(own).collect();
+        for one in found.iter_mut().map(|near| &mut near.repository) {
             if names.iter().filter(|name| **name == one.name).count() > 1 {
                 one.name = longer(&one.root);
             }

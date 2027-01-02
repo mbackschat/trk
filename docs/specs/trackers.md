@@ -85,7 +85,7 @@ The first match wins:
 
 - **Never fall back silently.** An unknown or unreachable tracker is an error that names the available ones. `trk` does not try the next. An unknown setting is an error too, also one that the chosen backend does not read: `remot` would otherwise mean `origin`.
 - An issue number with another tracker's key is refused: `EXP-4 is in "experiments", active is "product"`.
-- `trk use` without a name lists the trackers and marks the active one. It warns when this member still holds claims in the tracker being left.
+- `trk use` without a name lists the trackers and marks the active one. It warns when this member still holds claims in the tracker being left. If other repositories of this computer [share the active one](storage.md#several-repositories-on-one-computer), it names them, each with its queue, and says which one does not share its claims yet and why.
 - Relations between trackers are refused. Use a link.
 
 **For agents, set the tracker by configuration, not by instructions.** Instructions cost tokens in every session and can be overlooked. An agent does not need to know that other trackers exist, so `trk -h` does not mention them. `trk use` is a command for people.

@@ -17,7 +17,7 @@ pub use drafts::{Draft, Drafts};
 pub use focus::{Focus, Followed, Seen};
 pub(crate) use pending::Checkpoint;
 pub use pending::{Held, Note, Pending, Shown};
-pub use shared::{Repository, Shared, called, in_use_here};
+pub use shared::{Near, Repository, Shared, called, in_use_here};
 
 use crate::storage::{self, Backend, Command, Error, Lookup, Outcome};
 use std::{

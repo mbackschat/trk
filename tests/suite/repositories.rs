@@ -476,6 +476,35 @@ fn mr_07_mr_08_an_interrupted_command_goes_on_elsewhere_and_a_running_one_is_lef
     running.ok(&["note", "1", "Now"]);
 }
 
+/// Whoever wants to know who shares the tracker had to go into each repository (TRK-329).
+#[test]
+fn mr_08_trk_use_names_the_repositories_that_share_the_tracker() {
+    let (_world, core) = World::new("sqlite");
+    core.ok(&["label", "Api"]);
+    assert_eq!(core.ok(&["use"]).lines().count(), 1, "nothing about a repository alone");
+    let (client, research) = (beside(&core, "client"), beside(&core, "research"));
+    let local = client.folder.join(".trk/local.toml");
+    let text = fs::read_to_string(&local).unwrap();
+    fs::write(&local, text.replace("key = \"PAY\"", "key = \"PAY\"\nqueue = \"api\"") + "\n[views]\napi = [\"--label\", \"Api\"]\n").unwrap();
+    client.ok(&["ls"]);
+    research.ok(&["ls"]);
+    let list = core.ok(&["use"]);
+    assert!(list.ends_with("claims and notes are shared by: here, client (queue api), research\n") && list.lines().count() == 2, "{list}");
+    assert!(client.ok(&["use"]).contains("shared by: here (queue api), "));
+    // As if it had been interrupted before it joined.
+    let copies = core.home.join("data/trk/copies");
+    let all = fs::read_dir(&copies).unwrap().map(|entry| entry.unwrap().path());
+    let folder = all.into_iter().find(|folder| fs::read_to_string(folder.join("place.json")).unwrap().contains("research")).unwrap();
+    fs::remove_file(folder.join("joined")).unwrap();
+    fs::create_dir_all(folder.join("attempts")).unwrap();
+    fs::write(folder.join("attempts/one"), "{}").unwrap();
+    let list = core.ok(&["use"]);
+    assert!(
+        list.contains("research does not share its claims yet: an interrupted command waits there. Repeat it") && !list.contains("api), research"),
+        "{list}"
+    );
+}
+
 /// A remote can be given another address at any time. Nothing may then cross from one tracker to the other, and the way back is open.
 #[test]
 fn mr_08_a_remote_with_another_address_shares_nothing() {
