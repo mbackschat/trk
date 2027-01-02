@@ -469,6 +469,27 @@ fn be_06_points_count_only_as_they_were_read_and_a_foreign_claim_stays() {
     desk.fails(1, SUBMIT, &["met must be a list of point numbers"]);
 }
 
+/// Whoever adds a point knows it. The handover was refused to show it, twice in two days (TRK-344).
+#[test]
+fn cl_24_bu_87_own_points_are_handed_over_in_one_call_and_those_of_others_are_shown() {
+    let (world, desk) = World::new("sqlite");
+    let ben = world.joins(&desk, "ben", "");
+    for title in ["Refund", "Export"] {
+        desk.ok(&["new", title, "--state", "todo", "--criterion", "Shows EUR"]);
+    }
+    desk.ok(&["next", "1", "2"]);
+    desk.ok(&["set", "1", "--add-criterion", "Shows USD"]);
+    write(&desk, "more", &json!([{"id": 1, "add_criteria": ["Shows CHF"]}, {"id": 2, "add_criteria": ["Has a header"]}]));
+    desk.ok(SUBMIT);
+    let reply = desk.ok(&["finish", "1", "Tested with cash", "--met", "1,2,3"]);
+    assert!(reply.starts_with("PAY-1 Review") && reply.len() <= 30, "{reply}");
+    // What somebody else has added in between is not known by adding one more.
+    ben.ok(&["set", "2", "--add-criterion", "Has a footer"]);
+    desk.ok(&["set", "2", "--add-criterion", "Has a date"]);
+    desk.fails(1, &["finish", "2", "Tested with a file", "--met", "1,2,3,4"], &["not in the list you saw for PAY-2", "Has a footer"]);
+    desk.ok(&["finish", "2", "Tested with a file", "--met", "1,2,3,4"]);
+}
+
 /// Handing over and claiming the next one used to be two calls and two pushes for every issue of a queue.
 #[test]
 fn cl_61_bu_74_a_handover_claims_the_next_issue_in_the_same_push() {

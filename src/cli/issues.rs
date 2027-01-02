@@ -401,6 +401,17 @@ pub fn member(s: &Session, name: String) -> Option<String> {
     }
 }
 
+/// Whoever knew all points and adds some has seen these too (CL-24). Not if somebody else has changed them meanwhile.
+pub(super) fn added(s: &Session, issue: &Issue, new: &[String]) -> Result<Option<(u64, Shown)>, Exit> {
+    if new.is_empty() {
+        return Ok(None);
+    }
+    let all = rules::texts(issue);
+    let Some(known) = s.last_told(issue.number)?.criteria else { return Ok(None) };
+    let is_own = all.strip_prefix(known.as_slice()).is_some_and(|rest| rest.iter().map(String::as_str).eq(new.iter().map(|text| text.trim())));
+    Ok(is_own.then(|| (issue.number, Shown { criteria: Some(all), ..Shown::default() })))
+}
+
 pub fn set(args: Set) -> Result<String, Exit> {
     let mut s = Session::open()?;
     let mut numbers = Vec::new();
@@ -507,6 +518,9 @@ pub fn set(args: Set) -> Result<String, Exit> {
         if !numbers.contains(&issue.number) {
             out += &new_line(&s, issue, false)?;
             continue;
+        }
+        if let Some(own) = added(&s, issue, &edit.add_criteria)?.filter(|_| !(points || replaces || edit.description.is_some())) {
+            shown.push(own);
         }
         if points || replaces || edit.description.is_some() {
             shown.push((

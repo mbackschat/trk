@@ -193,6 +193,14 @@ pub fn set(args: &Edits) -> Result<String, Exit> {
         let rewritten = found.issues.iter().filter(|issue| found.rewritten.contains(&issue.number));
         shown.extend(rewritten.map(|issue| (issue.number, Shown { description: Some(issue.description.clone()), ..Shown::default() })));
     }
+    if !found.replayed {
+        for (id, new) in edits.added() {
+            let number = s.number(&id).ok();
+            if let Some(issue) = found.issues.iter().find(|issue| Some(issue.number) == number && !shown.iter().any(|(other, _)| *other == issue.number)) {
+                shown.extend(issues::added(&s, issue, &new)?);
+            }
+        }
+    }
     s.present(&out, shown, None)
 }
 

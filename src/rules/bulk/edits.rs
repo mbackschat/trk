@@ -119,6 +119,12 @@ impl Edits {
         self.edits.iter().filter(|row| row.has("met") || row.has("description")).filter_map(|row| Some(name_of(row.0.get("id")?)))
     }
 
+    /// The points that each issue gets, as the request names it.
+    pub fn added(&self) -> impl Iterator<Item = (String, Vec<String>)> {
+        let texts = |row: &Row| Some(row.0.get("add_criteria")?.as_array()?.iter().filter_map(|text| Some(text.as_str()?.to_owned())).collect());
+        self.edits.iter().filter_map(move |row| Some((name_of(row.0.get("id")?), texts(row)?)))
+    }
+
     fn receipt(&self, member: &str) -> crate::rules::work::Receipt {
         let digest = match self.issues.is_empty() {
             true => personal(&self.edits, member, hash(&(1, &self.edits))),
