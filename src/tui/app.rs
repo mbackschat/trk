@@ -18,6 +18,7 @@ use crate::{
     tracker::{Collected, Decided, Standing},
     work::{By, Detail},
 };
+pub use bar::{Bar, Scrolls};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 pub use documents::{Document, Documents, Paper, stage as stage_of_status};
 use ratatui::layout::{Position, Rect};
@@ -31,6 +32,7 @@ use std::{
 use tui_input::Input;
 
 mod answer;
+mod bar;
 mod filter;
 mod form;
 mod milestones;
@@ -370,6 +372,9 @@ pub struct App {
     pub tops: RefCell<BTreeMap<(usize, usize), usize>>,
     pointer: Option<Position>,
     held: Option<mouse::Held>,
+    pulled: Option<bar::Pulled>,
+    /// The first line that is seen of a box, and which one that was. Its chosen line is always in sight.
+    pub box_top: (String, usize),
     /// The chosen row has come from the mouse and stands where it is.
     pub by_mouse: bool,
     /// Which time the figures are about, by its place among those to choose from.
@@ -461,6 +466,8 @@ impl Default for App {
             tops: RefCell::default(),
             pointer: None,
             held: None,
+            pulled: None,
+            box_top: Default::default(),
             by_mouse: false,
             period: 1,
             by: Sections::default(),

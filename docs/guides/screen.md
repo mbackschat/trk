@@ -50,7 +50,7 @@ To remove it, run the command that `trk init` has printed as its last line.
 | Look at an issue | Click its row, and once more to open it |
 | Change something about it | Click its state, priority, label or milestone on its page |
 | Show only some work | Click a name in the line below the search, such as `State: all ▾`, and then what you want to see. A click beside the list takes it. |
-| Read on | Turn the wheel over the list or over the issue beside it |
+| Read on | Turn the wheel over the list or over the issue beside it, or drag the bar in its frame |
 | Move a card of the board | Drag it to another column |
 | Say what agents do next | In tab 6 drag an issue to its place. A line shows where it will stand. In tab 4 the same puts ideas in order. |
 | Fold a section of a list, or open it | Click its name |

@@ -3,7 +3,7 @@ use super::{
     Theme,
     chart::{Curve, calendar, curves},
     look::Stage,
-    more,
+    scrollbar::more,
 };
 use crate::{
     tui::{

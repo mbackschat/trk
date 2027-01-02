@@ -2,6 +2,7 @@
 
 mod arrows;
 mod backlog;
+mod bars;
 mod confirming;
 mod documents;
 mod figures;

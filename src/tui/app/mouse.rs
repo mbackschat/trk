@@ -1,5 +1,5 @@
 //! The mouse. Everything that is drawn says what it is, and a click or the wheel does what the key for it does, by the same rules (UI-42).
-use super::{App, Effect, Field, Item, Opened, Part, order::Move, said::Said};
+use super::{App, Bar, Effect, Field, Item, Opened, Part, Scrolls, order::Move, said::Said};
 use crate::tui::{
     decide::{Dialog, Means, Pick, Ticks},
     keys::{self, Act, View},
@@ -35,6 +35,8 @@ pub enum Spot {
     /// Everything around a box.
     Behind,
     Inside,
+    /// The line in which a bar stands.
+    Bar(Bar),
     Choice(usize),
     Point(usize),
     Part(Part),
@@ -69,6 +71,14 @@ impl App {
         self.spots.borrow().iter().rev().filter(|(place, _)| place.contains(at)).cloned().collect()
     }
 
+    /// Where the bar of this stands now.
+    pub(super) fn bar(&self, scrolls: Scrolls) -> Option<(Rect, Bar)> {
+        self.spots.borrow().iter().rev().find_map(|(place, spot)| match spot {
+            Spot::Bar(bar) if bar.scrolls == scrolls => Some((*place, bar.clone())),
+            _ => None,
+        })
+    }
+
     /// What is under the pointer and can be clicked, if that is worth a sign. A row shows it well enough when it is chosen.
     pub fn pointed_at(&self) -> Option<Rect> {
         let (place, spot) = self.at(self.pointer?).into_iter().next()?;
@@ -95,7 +105,7 @@ impl App {
         self.pointer = Some(Position::new(event.column, event.row));
         match event.kind {
             MouseEventKind::Moved => before != self.pointed_at(),
-            MouseEventKind::Drag(MouseButton::Left) => self.held.is_some(),
+            MouseEventKind::Drag(MouseButton::Left) => self.held.is_some() || self.pulled.is_some(),
             MouseEventKind::Down(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left) => true,
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => true,
             _ => false,
@@ -107,6 +117,7 @@ impl App {
         self.pointer = Some(at);
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(at, event.modifiers),
+            MouseEventKind::Drag(MouseButton::Left) if self.pulled.is_some() => self.pull_to(at),
             MouseEventKind::Drag(MouseButton::Left) => {
                 if self.held.is_some() {
                     (self.message, self.landing) = match self.over_row(at) {
@@ -136,7 +147,7 @@ impl App {
     fn begun(&mut self) {
         (self.message, self.arrived, self.gone, self.leaving) = (None, None, None, None);
         (self.unused, self.due, self.left, self.trying) = (false, None, None, None);
-        (self.replaces, self.landing) = (false, None);
+        (self.replaces, self.landing, self.pulled) = (false, None, None);
     }
 
     fn click(&mut self, at: Position, with: KeyModifiers) -> Vec<Effect> {
@@ -177,6 +188,7 @@ impl App {
             Spot::Finds(filter) => return self.show_found(filter),
             Spot::Goal(number) => return self.show_milestone(number),
             Spot::Behind => return self.leave_box(),
+            Spot::Bar(bar) => return self.pull(at, place, &bar),
             Spot::Choice(row) => return self.take_choice(row),
             Spot::Point(place) => {
                 if let Some(Dialog::Points { own, row, .. }) = &mut self.dialog
@@ -198,7 +210,7 @@ impl App {
         Vec::new()
     }
 
-    fn choose_row(&mut self, row: usize) -> Vec<Effect> {
+    pub(super) fn choose_row(&mut self, row: usize) -> Vec<Effect> {
         let items = self.items();
         let Some(item) = items.get(row) else { return Vec::new() };
         self.chosen[self.view as usize] = Some(*item);
@@ -270,7 +282,7 @@ impl App {
 
     fn let_go(&mut self, at: Position) -> Vec<Effect> {
         let (column, place) = (self.over_column(at), self.over_row(at));
-        self.landing = None;
+        (self.landing, self.pulled) = (None, None);
         let Some(held) = self.held.take() else { return Vec::new() };
         match place {
             Some((_, Ok((numbers, to, _)))) => {
@@ -352,7 +364,7 @@ impl App {
     /// Whether the mouse belongs to this screen now, or to the terminal, which selects text with it.
     pub(super) fn switch_mouse(&mut self) -> Vec<Effect> {
         self.without_mouse = !self.without_mouse;
-        (self.pointer, self.held) = (None, None);
+        (self.pointer, self.held, self.pulled) = (None, None, None);
         let key = keys::sign(Act::Mouse);
         self.message = Some(Said::told(if self.without_mouse {
             format!("the mouse selects text now. {key} gives it back, and TRK_MOUSE=off begins like this")

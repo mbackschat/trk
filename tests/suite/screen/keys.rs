@@ -451,12 +451,12 @@ fn ui_19_waiting_holding_and_hidden_lines_are_visible() {
     deciding::press(&mut board.app, keys![View(Work)]);
     board.app.update(Message::Fetched(Ok(String::new())));
     let list = text(&mut board);
-    assert!(!list.contains("newest state") && list.contains("↓ 1 of 15") && !list.contains("↑"), "{list}");
+    assert!(!list.contains("newest state") && list.contains(" 1 of 15 ") && !list.contains("↑"), "{list}");
     for _ in 0..20 {
         deciding::press(&mut board.app, keys![Down]);
     }
     let end = text(&mut board);
-    assert!(end.contains("↑ 15 of 15") && end.contains("this is the end"), "{end}");
+    assert!(end.contains(" 15 of 15 ") && end.contains("this is the end"), "{end}");
     deciding::press(&mut board.app, keys![Hold, Down]);
     assert!(text(&mut board).contains(&format!("held until {}", sign(Act::SendNow))));
     deciding::press(&mut board.app, literally("W"));

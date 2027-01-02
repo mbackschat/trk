@@ -28,22 +28,24 @@ fn ui_43_a_long_list_and_a_long_page_say_what_and_where() {
     board.read(5);
     for size in [(130, 30), (70, 20)] {
         let text = lines(&drawn(&mut board, size, false)).join("\n");
-        assert!(text.contains("↓ 1 of 34"), "{text}");
+        // In words only where no frame has a bar (UI-64).
+        assert!(text.contains(if size.0 < 100 { "↓ 1 of 34" } else { " 1 of 34 " }), "{text}");
     }
     board.press(keys![Open]);
     for size in [(130, 30), (70, 20)] {
         board.press(keys![First]);
         let top = lines(&drawn(&mut board, size, false)).join("\n");
-        assert!(top.contains("↓ ") && top.contains(" %"), "{top}");
+        let in_words = size.0 < 100;
+        assert_eq!((top.contains("↓ "), top.contains(" %")), (in_words, in_words), "{top}");
         for _ in 0..10 {
             board.press(keys![Down]);
         }
         let text = lines(&drawn(&mut board, size, false)).join("\n");
         assert!(!text.contains("Line 1 ") && text.contains("Todo · PAY-5  Long story"), "{text}");
-        assert!(text.contains("↑↓ "), "{text}");
+        assert_eq!(text.contains("↑↓ "), in_words, "{text}");
         board.press(keys![Last]);
         let end = lines(&drawn(&mut board, size, false)).join("\n");
-        assert!(end.contains("Line 79") && end.contains("↑ 100 %"), "{end}");
+        assert!(end.contains("Line 79") && end.contains("↑ 100 %") == in_words, "{end}");
     }
 }
 

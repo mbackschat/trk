@@ -7,10 +7,11 @@ mod figures;
 mod help;
 mod lists;
 mod look;
+mod scrollbar;
 mod settings;
 
 use super::{
-    app::{App, Field, Item, Shown, Spot, Tone},
+    app::{App, Bar, Field, Item, Scrolls, Shown, Spot, Tone},
     decide::{self, Dialog, Pick, Ticks},
     figures::{behind as figures_behind, time},
     keys::{self, Act, Binding, Place, View},
@@ -284,6 +285,7 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
         spots = asked.spots;
         (asked.title, asked.lines, asked.place)
     };
+    let name = format!("{title} {}", lines.len());
     // A text begins with room for some lines.
     if floats && app.part().is_none() && matches!(app.dialog, Some(Dialog::Write { .. })) && app.over.is_none() {
         lines.resize(lines.len().max(3), Line::default());
@@ -321,16 +323,36 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
         (app.length, app.height) = (lines.len(), tall);
         seen.min(lines.len().saturating_sub(tall))
     } else {
-        (seen + 1).saturating_sub(tall).min(lines.len().saturating_sub(tall))
+        let (above, below) = (spots.iter().all(|(line, ..)| *line >= seen), !spots.is_empty() && spots.iter().all(|(line, ..)| *line <= seen));
+        if app.box_top.0 != name {
+            // A page has been read before, so it begins with what can be chosen.
+            let first = spots.iter().map(|(line, ..)| *line).min().filter(|_| is_page).unwrap_or_default();
+            app.box_top = (name, first.saturating_sub(1));
+        }
+        // What stands before the first and after the last choice is reached with the keys as well.
+        let top = match app.box_top.1 {
+            _ if above && !is_page && !app.by_mouse => 0,
+            _ if below && !is_page && !app.by_mouse => lines.len(),
+            top => top,
+        };
+        let from = top.min(seen).max((seen + 1).saturating_sub(tall)).min(lines.len().saturating_sub(tall));
+        app.box_top.1 = from;
+        from
     };
-    let hidden = (from > 0, from + tall < lines.len());
+    let mut rows = vec![None; lines.len()];
+    for (line, _, spot) in &spots {
+        if let (Some(row), Spot::Choice(at) | Spot::Point(at) | Spot::Letters(at, _)) = (rows.get_mut(*line), spot) {
+            *row = Some(*at);
+        }
+    }
+    let part = Bar { scrolls: Scrolls::Box, from, tall, all: lines.len(), rows: rows.into() };
     for (line, x, spot) in spots.into_iter().filter(|(line, ..)| (from..from + tall).contains(line)) {
         let x = (x as u16).min(inside.width);
         app.spot(Rect { x: inside.x + x, y: inside.y + (line - from) as u16, width: inside.width - x, height: 1 }, spot);
     }
     frame.render_widget(Paragraph::new(lines.into_iter().skip(from).take(tall).collect::<Vec<_>>()), inside);
     if !floats {
-        more(frame, theme, (inside.right() - 1, area.y), hidden, MORE);
+        scrollbar::more(frame, theme, (inside.right() - 1, area.y), part.hidden(), scrollbar::MORE);
         return height;
     }
     way_out(frame, app, theme, area);
@@ -343,7 +365,10 @@ fn popover(frame: &mut Frame, app: &mut App, theme: Theme, place: Rect, stands: 
         frame.render_widget(Paragraph::new(keys), Rect { width, ..lower });
         tell(app, lower, spots);
     }
-    more(frame, theme, (area.right() - 1, lower.y), hidden, MORE);
+    let hidden = part.hidden();
+    if !scrollbar::bar(frame, app, theme, area, part, true) {
+        scrollbar::more(frame, theme, (area.right() - 1, lower.y), hidden, scrollbar::MORE);
+    }
     height
 }
 
@@ -426,8 +451,8 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         let inside = pane(frame, theme, left, look::title(app, theme), opened.is_none() && active, boxed);
         let style = if opened.is_some() { theme.quiet() } else { Style::new() };
         app.spot(left, Spot::List);
-        let (hidden, place) = window(frame, app, lines, (app.row(), 0), &heads, inside, style);
-        more(frame, theme, (inside.right() - 1, left.y), hidden, &place);
+        let (part, place) = window(frame, app, lines, (app.row(), 0), &heads, inside, style);
+        where_in(frame, app, theme, left, (part, &place), (boxed, opened.is_none() && active));
     }
     if let Some(right) = right {
         let (scroll, link) = opened.unwrap_or_else(|| (app.scrolled(), None));
@@ -477,7 +502,11 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         (app.length, app.named) = (page.lines.len(), page.links);
         let read = ((first + height) * 100).checked_div(page.lines.len()).unwrap_or_default().min(100);
         let edge = if in_window { right.bottom() - 1 } else { right.y };
-        more(frame, theme, (inside.right() - 1, edge), (scroll.min(last) > 0, scroll < last), &format!("{read} %"));
+        let part = Bar { scrolls: Scrolls::Page, from: first, tall: height, all: page.lines.len(), rows: [].into() };
+        let hidden = part.hidden();
+        if !boxed || !scrollbar::bar(frame, app, theme, right, part, opened.is_some() && active) {
+            scrollbar::more(frame, theme, (inside.right() - 1, edge), hidden, &format!("{read} %"));
+        }
         frame.render_widget(Paragraph::new(page.lines.into_iter().skip(scroll.min(last)).take(height).collect::<Vec<_>>()), inside);
         // A question over it has the keys, and names the one that closes it.
         if in_window && active {
@@ -488,24 +517,6 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         app.height = height;
     }
     (left, right)
-}
-
-/// Where nobody has a place in it.
-const MORE: &str = "more";
-
-/// Whether there is something above and below what is seen, and where one is, in the edge that ends here. A list that ends at the edge looks
-/// complete otherwise.
-fn more(frame: &mut Frame, theme: Theme, (right, y): (u16, u16), hidden: (bool, bool), place: &str) {
-    let arrows = match hidden {
-        (false, false) => return,
-        (true, false) => "↑",
-        (false, true) => "↓",
-        (true, true) => "↑↓",
-    };
-    let words = if place.is_empty() { format!(" {arrows} ") } else { format!(" {arrows} {place} ") };
-    let width = Span::raw(words.as_str()).width() as u16;
-    let place = Rect { x: right.saturating_sub(width), y, width, height: 1 };
-    frame.render_widget(Paragraph::new(words).style(Style::reset().patch(theme.title())), place);
 }
 
 /// What the lists can be narrowed by, each with what holds now. Those without room are in the menu.
@@ -931,7 +942,7 @@ fn window(
     heads: &[lists::Head],
     area: Rect,
     style: Style,
-) -> ((bool, bool), String) {
+) -> (Bar, String) {
     let height = usize::from(area.height);
     let first = lines.iter().position(|(at, _)| *at == Some(row)).unwrap_or_default();
     let last = lines.iter().rposition(|(at, _)| *at == Some(row)).unwrap_or_default();
@@ -947,7 +958,8 @@ fn window(
     let after = (*top).max((last + margin + 1).saturating_sub(height));
     // Its name is in the first line, and that one is always in sight.
     *top = after.min(first.saturating_sub(margin)).min(lines.len().saturating_sub(height));
-    let (from, all) = (*top, lines.len());
+    let from = *top;
+    let part = Bar { scrolls: Scrolls::List(list), from, tall: height, all: lines.len(), rows: lines.iter().map(|(at, _)| *at).collect() };
     for (y, (index, (at, line))) in (area.y..area.bottom()).zip(lines.into_iter().enumerate().skip(from)) {
         let place = Rect { y, height: 1, ..area };
         frame.render_widget(Paragraph::new(line).style(style), place);
@@ -959,7 +971,18 @@ fn window(
             app.spot(place, spot.clone());
         }
     }
-    ((from > 0, from + height < all), place)
+    (part, place)
+}
+
+/// How much of a list is seen, and which of its rows is chosen. A bar cannot say that, so it stands in words beside it.
+fn where_in(frame: &mut Frame, app: &App, theme: Theme, area: Rect, (part, place): (Bar, &str), (boxed, active): (bool, bool)) {
+    let hidden = part.hidden();
+    let end = (area.right() - u16::from(boxed), area.y);
+    if boxed && scrollbar::bar(frame, app, theme, area, part, active) {
+        scrollbar::say(frame, theme, (end.0 - 1, end.1), place);
+    } else {
+        scrollbar::more(frame, theme, (end.0 - 1, end.1), hidden, place);
+    }
 }
 
 fn title(shown: &Shown, row: &Row) -> String {

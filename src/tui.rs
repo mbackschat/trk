@@ -19,7 +19,8 @@ mod table;
 mod worker;
 
 pub use app::{
-    App, Document, Documents, Due, Effect, Elsewhere, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable,
+    App, Bar, Document, Documents, Due, Effect, Elsewhere, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Scrolls, Sections, Shown, Spot, Tone,
+    Undoable,
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
 pub use complete::{SORTS, complete, joined, values, with};

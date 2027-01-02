@@ -2,7 +2,7 @@
 use super::{
     ASKED, Stage, Theme, ago, doing,
     look::{bar, pane, pie},
-    more, name, names, notes, sign, since, title, who, window,
+    name, names, notes, sign, since, title, where_in, who, window,
 };
 use crate::{
     rules::{self, Action, Obstacle, Quiet, Reason, Waits, state},
@@ -123,10 +123,10 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         if matches!(column.by, By::State(_) | By::Closed) {
             app.spot(*area, Spot::Column(first[place], column.rows.len(), key(&column.by)));
         }
-        let (hidden, place) = window(frame, app, lines, (row, place + 1), &[], body, Style::new());
+        let (part, name) = window(frame, app, lines, (row, place + 1), &[], body, Style::new());
         // A narrow column needs its edge for its name.
-        let place = if area.width < SMALL { "" } else { &place };
-        self::more(frame, theme, (area.right() - u16::from(boxed), area.y), hidden, place);
+        let name = if area.width < SMALL { "" } else { &name };
+        where_in(frame, app, theme, *area, (part, name), (boxed, is_active && place == here));
     }
 }
 

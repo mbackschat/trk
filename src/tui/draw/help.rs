@@ -12,12 +12,13 @@ use ratatui::{
 };
 use tui_input::Input;
 
-const MOUSE: [(&str, &str); 6] = [
+const MOUSE: [(&str, &str); 7] = [
     ("click", "chooses, and once more on the same row opens it"),
     ("", "also tabs, keys, fields of the search, choices and facts of an issue"),
     ("Ctrl-click", "selects several. Alt where the terminal keeps Ctrl"),
     ("wheel", "goes on in what is under the pointer"),
     ("drag", "takes a card of the board into another column"),
+    ("", "and scrolls with the bar in a frame"),
     ("Shift-drag", "selects text. In Terminal Fn, in iTerm Option"),
 ];
 
