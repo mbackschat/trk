@@ -24,7 +24,7 @@ impl App {
 
     /// The issues of the present list, from the first row to the last.
     pub(super) fn rows(&self) -> Vec<&Row> {
-        self.sections().into_iter().filter(|(by, _)| !by.as_ref().is_some_and(|by| self.is_folded(by))).flat_map(|(_, rows)| rows).collect()
+        self.sections().into_iter().filter(|(by, _)| !by.as_ref().is_some_and(|by| self.is_folded(by))).flat_map(|(_, rows)| self.in_sight(rows)).collect()
     }
 
     /// What the rows are about, each with how many before it are about the same.

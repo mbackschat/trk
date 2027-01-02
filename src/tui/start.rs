@@ -64,6 +64,8 @@ impl App {
 
     /// A sorting hides nothing, so it is no part of the search that `Esc` ends.
     pub(super) fn sets(&mut self, filter: &str) {
+        // What another search finds is in sight again.
+        self.families.retain(|(_, searched, _)| !searched);
         let sorted = complete::values(filter, SORT);
         if !sorted.is_empty() {
             self.sort = Some(sorted.join(","));

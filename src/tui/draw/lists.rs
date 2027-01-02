@@ -8,7 +8,7 @@ use crate::{
     rules::{self, Action, Obstacle, Quiet, Reason, Waits, state},
     tracker::Standing,
     tui::{
-        app::{App, Shown, Spot},
+        app::{App, Kin, Shown, Spot},
         decide,
         keys::{self, Act, View},
         page,
@@ -86,7 +86,7 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         };
         let width = usize::from(body.width);
         let mut lines = Vec::new();
-        let leads = row::leads(&row::depths(&column.rows));
+        let leads = row::leads(&row::depths(column.rows.iter()));
         for (index, one) in column.rows.iter().enumerate() {
             let row = first[place] + index;
             let (title, more) = row::card(shown, one, &column.by, &leads[index], theme, width);
@@ -277,11 +277,11 @@ fn end_of_section(shown: &Shown, by: &By, folded: bool, theme: Theme) -> Vec<Spa
     right
 }
 
-pub(super) const OPENED: &str = "▾ ";
-pub(super) const FOLDED: &str = "▸ ";
+pub const OPENED: &str = "▾ ";
+pub const FOLDED: &str = "▸ ";
 
-/// Where the name of a section stands: in which line, and whether the whole line folds it or only the sign.
-pub(super) type Head = (usize, By, bool);
+/// What folds something: in which line it stands, what a click does, and where the sign is for that. None if the whole line is.
+pub(super) type Head = (usize, Spot, Option<u16>);
 
 /// The list of a tab, each line with the row it belongs to.
 pub(super) fn list(app: &App, shown: &Shown, theme: Theme, width: usize) -> (Vec<(Option<usize>, Line<'static>)>, Vec<Head>) {
@@ -321,10 +321,10 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
         row.set(row.get() + 1);
     };
     // One issue in one line, with the same columns in the whole list.
-    let first = |one: &Row, by: &By, columns: &Columns, lead: &str| {
+    let first = |(one, folded): (&Row, usize), by: &By, columns: &Columns, lead: &str| {
         let is_here = row.get() == chosen;
         let mut spans = vec![Span::raw(sign(app, is_here, one)), Span::styled(lead.to_owned(), theme.quiet())];
-        spans.extend(columns.line(shown, one, by, theme, width.saturating_sub(Span::raw(lead).width() + 2)));
+        spans.extend(columns.line(shown, (one, folded), by, theme, width.saturating_sub(Span::raw(lead).width() + 2)));
         let line = Line::from(spans);
         (Some(row.get()), if is_here { page::plain(&line, here) } else { line })
     };
@@ -350,7 +350,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
                 words[0].0.push(Span::styled(format!("  {} open, folded", progress.open.len()), theme.quiet()));
             }
             if !rows.is_empty() {
-                heads.push((lines.len(), by, false));
+                heads.push((lines.len(), Spot::Fold(by), Some(0)));
             }
             add(
                 &mut lines,
@@ -368,7 +368,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
                 continue;
             }
             for one in rows {
-                lines.push(first(one, &By::Nothing, &columns, "  "));
+                lines.push(first((one, 0), &By::Nothing, &columns, "  "));
                 below(&mut lines, one);
             }
             if progress.open.len() > rows.len() {
@@ -377,7 +377,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
         }
         let (by, is_folded) = (By::Milestone(None), app.is_folded(&By::Milestone(None)));
         if !shown.loose().is_empty() {
-            heads.push((lines.len(), by.clone(), true));
+            heads.push((lines.len(), Spot::Fold(by.clone()), None));
             let (name, right) = (heading(shown, &by, shown.loose().len(), theme), end_of_section(shown, &by, is_folded, theme));
             if is_folded {
                 add(&mut lines, None, FOLDED, vec![(name, right)]);
@@ -386,7 +386,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             }
         }
         for one in shown.loose().iter().filter(|_| !is_folded) {
-            lines.push(first(one, &By::Nothing, &columns, "  "));
+            lines.push(first((one, 0), &By::Nothing, &columns, "  "));
             below(&mut lines, one);
         }
         if shown.searched {
@@ -416,24 +416,34 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
     if ending.is_empty() && page.sections.iter().all(|section| section.rows.is_empty()) {
         lines.extend(page::wrap(vec![Span::styled(nothing(app, shown), theme.quiet())], width).into_iter().map(|line| (None, line)));
     }
-    let columns = Columns::of(shown, page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by))), width.saturating_sub(2));
-    for section in &page.sections {
+    let families: Vec<_> = page.sections.iter().map(|section| app.family(&section.rows.iter().collect::<Vec<_>>())).collect();
+    // One without parts leaves the place of the sign free, so that all signs and names stand below each other.
+    let has_families = families.iter().flatten().any(|kin| kin.depth > 0 || kin.folded.is_some());
+    let all = page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by)));
+    let columns = Columns::of(shown, all, width.saturating_sub(if has_families { 4 } else { 2 }));
+    for (section, family) in page.sections.iter().zip(families) {
         if section.by != By::Nothing {
             let is_folded = app.is_folded(&section.by) && !section.rows.is_empty();
             let (name, right) = (heading(shown, &section.by, section.rows.len(), theme), end_of_section(shown, &section.by, is_folded, theme));
-            heads.push((lines.len(), section.by.clone(), true));
+            heads.push((lines.len(), Spot::Fold(section.by.clone()), None));
             if is_folded {
                 add(&mut lines, None, FOLDED, vec![(name, right)]);
                 continue;
             }
             lines.push((None, head(OPENED, name, right, theme, width)));
         }
-        for (one, (lead, _)) in section.rows.iter().zip(row::leads(&row::depths(&section.rows))) {
+        let leads = row::leads(&family.iter().map(|kin| kin.depth).collect::<Vec<_>>());
+        for (Kin { row: one, folded, parts, .. }, (lead, _)) in family.into_iter().zip(leads) {
             let mut texts = match app.view {
                 View::You => decision(shown, one, theme),
                 View::Agents => claim(shown, one, theme),
                 _ => {
-                    lines.push(first(one, &section.by, &columns, &lead));
+                    if folded.is_some() {
+                        // Behind the sign of the chosen row, which is as wide.
+                        heads.push((lines.len(), Spot::Family(row.get()), Some(Span::raw(lead.as_str()).width() as u16 + 2)));
+                    }
+                    let lead = if has_families { row::opener(&lead, folded) } else { lead };
+                    lines.push(first((one, if folded == Some(true) { parts } else { 0 }), &section.by, &columns, &lead));
                     below(&mut lines, one);
                     continue;
                 }

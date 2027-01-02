@@ -5,7 +5,7 @@ use super::{
     page::clean,
 };
 use crate::{
-    rules,
+    rules::{self, Action, Obstacle, Reason},
     work::{By, Row},
 };
 
@@ -41,6 +41,12 @@ impl Cells {
         let mut standing = if is_next { "next up".into() } else { standing(shown, row) };
         // What is listed by priority and not planned is the Backlog, and only another state is worth a word there.
         let is_backlog = matches!(by, By::Priority(_)) && row.issue.state == rules::state::BACKLOG;
+        // Below In Progress it is said already that somebody works on it, and who that is leaves room for how far it is.
+        if let (By::State(key), Some(Err(Reason::Obstacle(Obstacle::Held { member, .. })))) = (by, row.can.get(&Action::Claim))
+            && Stage::of_state(&shown.tracker, key) == Stage::Worked
+        {
+            standing.clone_from(member);
+        }
         let name = shown.tracker.state_name(&row.issue.state);
         let is_said = (is_backlog || matches!(by, By::State(_))) && standing == name;
         if let Some(more) = standing.strip_prefix(&format!("{name}, ")).filter(|_| is_backlog) {

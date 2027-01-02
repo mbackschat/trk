@@ -28,7 +28,7 @@ fn ui_49_it_begins_with_the_issue_the_tab_or_the_search_that_is_asked_for() {
     let (_world, anna) = project();
     for size in SIZES {
         let mut screen = begun(&anna, &["2"], size);
-        screen.until("the issue", |text| text.contains("The office asks") && (size.0 > 100 || !text.contains("Open issues")));
+        screen.until("the issue", |text| text.contains("The office asks") && (size.0 > 100 || !text.contains(" Work ─")));
         // Below it lies the list in which it stands.
         screen.press(keys![Back]);
         screen.until("its list", |text| is_on(text, View::Work) && chosen(text, "PAY-2"));

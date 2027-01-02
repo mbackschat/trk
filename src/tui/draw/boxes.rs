@@ -212,7 +212,10 @@ pub(super) fn asked(app: &App, shown: &Shown, dialog: &Dialog, theme: Theme, wid
                     None => "–",
                 };
                 let some = if checks[at].now.is_none() { "  (some of them)" } else { "" };
-                lines.push(row(index == *chosen, &format!("{sign} {}{some}", checks[at].words)));
+                // One that belongs to another one is set in, with its sign.
+                let words = checks[at].words.trim_start();
+                let inside = " ".repeat(checks[at].words.len() - words.len());
+                lines.push(row(index == *chosen, &format!("{inside}{sign} {words}{some}")));
             }
         }
         Dialog::Sure { words, .. } | Dialog::Note(words) => lines.extend(page::wrap(vec![Span::styled(page::clean(words), theme.heading())], width)),

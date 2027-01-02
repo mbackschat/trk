@@ -191,7 +191,8 @@ pub(super) fn title(app: &App, theme: Theme) -> Vec<Span<'static>> {
     let words = match app.view {
         View::You => "Waits for you",
         View::Agents => "Being worked on",
-        View::Work | View::Board => "Open issues",
+        View::Work => "Work",
+        View::Board => "Board",
         View::Backlog => "Not planned yet",
         View::Documents => "Decisions and documents",
         View::Milestones => "What comes next",

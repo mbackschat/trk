@@ -119,7 +119,7 @@ impl Field {
     fn words(self, shown: &Shown, value: &str) -> String {
         match self {
             _ if value == "none" => "none".into(),
-            Self::State if value == "open" || value == "closed" => format!("all that are {value}"),
+            Self::State if value == "open" || value == "closed" => value.to_owned(),
             Self::Sort => complete::SORTS.iter().find(|(by, _)| *by == value).map_or(value, |(_, words)| words).into(),
             Self::Milestone => {
                 let found = shown.tracker.milestones.iter().find(|one| one.name() == value);
@@ -128,6 +128,15 @@ impl Field {
             _ => value.to_owned(),
         }
     }
+}
+
+/// Where a state stands in the menu: below `open` or `closed`, which mean all of theirs, or at the end if nobody knows it.
+fn stands(shown: &Shown, value: &str) -> (usize, bool) {
+    if let Some(at) = ["open", "closed"].iter().position(|word| *word == value) {
+        return (at, false);
+    }
+    let state = rules::states_named(&shown.tracker, value).ok().and_then(|keys| shown.tracker.state(keys.first()?));
+    state.map_or((2, false), |state| (usize::from(state.category.closed()), true))
 }
 
 /// `in-progress` and `In Progress` are the same to `trk ls`.
@@ -168,10 +177,21 @@ impl App {
         known.extend(now.iter().filter(|value| !known.iter().any(|one| same(one, value))).cloned().collect::<Vec<_>>());
         let holds = |value: &String| now.iter().any(|one| same(one, value));
         self.dialog = Some(if field.takes_several() {
+            if field == Field::State {
+                known.sort_by_key(|value| stands(shown, value));
+            }
             let mut checks: Vec<Check> =
                 known.iter().map(|value| Check { words: field.offer(shown, value), key: value.clone(), now: Some(holds(value)), touched: false }).collect();
-            checks.sort_by_key(|check| check.now == Some(false));
-            Dialog::Check { what: Ticks::Shown(field), checks, narrow: tui_input::Input::default(), row: 0 }
+            let mut row = 0;
+            if field == Field::State {
+                for check in checks.iter_mut().filter(|check| matches!(stands(shown, &check.key), (_, true))) {
+                    check.words.insert_str(0, "  ");
+                }
+                row = checks.iter().position(|check| check.now == Some(true)).unwrap_or_default();
+            } else {
+                checks.sort_by_key(|check| check.now == Some(false));
+            }
+            Dialog::Check { what: Ticks::Shown(field), checks, narrow: tui_input::Input::default(), row }
         } else {
             let all = (!now.is_empty()).then(|| Choice {
                 words: if field == Field::Sort { "as each tab has it" } else { "any, so this is not looked at" }.into(),

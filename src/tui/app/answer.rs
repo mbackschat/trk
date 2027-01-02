@@ -20,7 +20,7 @@ pub(super) struct Look {
     selected: BTreeSet<u64>,
     filter: String,
     hold: bool,
-    sections: (super::Sections, Vec<(View, crate::work::By, bool)>),
+    sections: (super::Sections, Vec<super::Fold>, Vec<super::Family>),
     works: (bool, bool, bool, Option<u64>),
 }
 
@@ -35,7 +35,7 @@ impl App {
             selected: self.selected.clone(),
             filter: self.query(),
             hold: self.hold,
-            sections: (self.by, self.folds.clone()),
+            sections: (self.by, self.folds.clone(), self.families.clone()),
             works: (self.fetching, self.sending, self.wanted, self.running),
         }
     }

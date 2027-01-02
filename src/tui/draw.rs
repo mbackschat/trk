@@ -22,8 +22,8 @@ use crate::{
 };
 use boxes::{asked, field};
 
+pub use lists::{FOLDED, OPENED, due, held, standing};
 use lists::{board, glance, list, section};
-pub use lists::{due, held, standing};
 pub use look::{Stage, Theme, pie};
 use look::{padded, pane, pulse};
 use ratatui::{
@@ -866,7 +866,9 @@ fn window(
     let height = usize::from(area.height);
     let first = lines.iter().position(|(at, _)| *at == Some(row)).unwrap_or_default();
     let last = lines.iter().rposition(|(at, _)| *at == Some(row)).unwrap_or_default();
-    let rows = || lines.iter().filter_map(|(at, _)| *at);
+    // What was closed a short time ago is counted by itself, because the others are what is to be done.
+    let closed = heads.iter().find(|(_, spot, _)| *spot == Spot::Fold(crate::work::By::Closed)).map_or(lines.len(), |(line, ..)| *line);
+    let rows = || lines.iter().enumerate().filter(|(line, _)| (*line < closed) == (first < closed)).filter_map(|(_, (at, _))| *at);
     let place = rows().min().zip(rows().max()).map(|(from, to)| format!("{} of {}", row.saturating_sub(from) + 1, to - from + 1)).unwrap_or_default();
     let margin = if app.by_mouse { 0 } else { (height / 4).min(2) };
     let mut tops = app.tops.borrow_mut();
@@ -881,8 +883,9 @@ fn window(
         if let Some(row) = at {
             app.spot(place, Spot::Row(row));
         }
-        if let Some((_, by, whole)) = heads.iter().find(|(line, ..)| *line == index) {
-            app.spot(Rect { width: if *whole { place.width } else { 2 }, ..place }, Spot::Fold(by.clone()));
+        if let Some((_, spot, sign)) = heads.iter().find(|(line, ..)| *line == index) {
+            let place = sign.map_or(place, |from| Rect { x: place.x + from, width: 2, ..place }.intersection(place));
+            app.spot(place, spot.clone());
         }
     }
     ((from > 0, from + height < all), place)

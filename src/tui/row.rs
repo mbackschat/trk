@@ -2,7 +2,7 @@
 use super::{
     app::Shown,
     cells::{Cells, mark},
-    draw::Theme,
+    draw::{FOLDED, OPENED, Theme},
     page::{self, clean, fit},
 };
 use crate::work::{By, Row};
@@ -23,7 +23,7 @@ fn wide(text: &str) -> usize {
 }
 
 /// How deep each row stands below its parent. 0 if that is not directly above it, as in a list with an order of its own.
-pub fn depths(rows: &[Row]) -> Vec<usize> {
+pub fn depths<'a>(rows: impl Iterator<Item = &'a Row>) -> Vec<usize> {
     let mut above: Vec<u64> = Vec::new();
     let depth = |row: &Row| {
         while above.last().is_some_and(|last| row.issue.parent != Some(*last)) {
@@ -32,7 +32,7 @@ pub fn depths(rows: &[Row]) -> Vec<usize> {
         above.push(row.issue.number);
         above.len() - 1
     };
-    rows.iter().map(depth).collect()
+    rows.map(depth).collect()
 }
 
 /// The lines that lead from a parent to its parts, for each row: one for its first line and one for what wraps below it. From the third level
@@ -51,6 +51,16 @@ pub fn leads(depths: &[usize]) -> Vec<(String, String)> {
         }
     };
     depths.iter().enumerate().map(lines).collect()
+}
+
+/// What stands before a row of a list with families: the line to it, and the sign that folds and opens its parts if it has any. Those parts stand
+/// below that sign.
+pub fn opener(lead: &str, folded: Option<bool>) -> String {
+    match folded {
+        Some(folded) => format!("{lead}{}", if folded { FOLDED } else { OPENED }),
+        None if lead.is_empty() => "  ".into(),
+        None => format!("{}── ", lead.trim_end()),
+    }
 }
 
 /// How wide each column is, the same for all rows of a list. 0 leaves it out.
@@ -91,7 +101,7 @@ impl Columns {
         most.standing = if most.standing > has_room && has_room < 6 { 0 } else { most.standing.min(has_room) };
         room = room.saturating_sub(most.standing + 2);
         // A date that is over is worth more than the end of a title, and what comes after a column that has no room has none either.
-        for (column, title) in [(&mut most.due, TITLE), (&mut most.awaited, ROOMY), (&mut most.progress, ROOMY), (&mut most.labels, ROOMY)] {
+        for (column, title) in [(&mut most.due, TITLE), (&mut most.progress, TITLE), (&mut most.awaited, ROOMY), (&mut most.labels, ROOMY)] {
             if *column > 0 && room >= title + *column + 2 {
                 room -= *column + 2;
             } else if *column > 0 {
@@ -101,8 +111,8 @@ impl Columns {
         most
     }
 
-    /// The row without what marks it as chosen.
-    pub fn line(&self, shown: &Shown, row: &Row, by: &By, theme: Theme, width: usize) -> Vec<Span<'static>> {
+    /// The row without what marks it as chosen, and how many of its parts are folded.
+    pub fn line(&self, shown: &Shown, (row, folded): (&Row, usize), by: &By, theme: Theme, width: usize) -> Vec<Span<'static>> {
         let cells = Cells::of(shown, row, by);
         let late = if cells.is_late { theme.alarm() } else { theme.quiet() };
         let standing = theme.stage(cells.stage);
@@ -130,8 +140,11 @@ impl Columns {
         line.push(Span::styled(mark(row.issue.priority).to_string(), theme.priority(row.issue.priority)));
         let taken: usize = line.iter().chain(&right).map(Span::width).sum::<usize>() + 1;
         let room = width.saturating_sub(taken);
-        let beyond = beyond(shown, row).map(|words| format!(" · {words}")).filter(|words| room >= TITLE + wide(words)).unwrap_or_default();
-        let title = fit(&clean(&row.issue.title), room - wide(&beyond));
+        let folded = (folded > 0).then(|| format!("{folded} folded"));
+        let more: String = beyond(shown, row).map(str::to_owned).into_iter().chain(folded).map(|words| format!(" · {words}")).collect();
+        let title = clean(&row.issue.title);
+        let beyond = if room >= wide(&title).min(TITLE) + wide(&more) { more } else { String::new() };
+        let title = fit(&title, room - wide(&beyond));
         let space = " ".repeat(room - wide(&beyond) - wide(&title));
         line.push(Span::raw(" "));
         line.extend(page::mark(vec![Span::raw(title)], &shown.words));

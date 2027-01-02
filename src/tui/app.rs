@@ -48,7 +48,8 @@ pub use mouse::Spot;
 pub use offer::KeyLine;
 pub use projects::Elsewhere;
 pub use said::{Said, Tone};
-pub use sections::Sections;
+use sections::{Family, Fold};
+pub use sections::{Kin, Sections};
 
 /// So long after the last key a decision can be taken back without a trace. Then it is sent with the others.
 const THINK: Duration = Duration::from_secs(5);
@@ -356,7 +357,9 @@ pub struct App {
     pub period: usize,
     /// What the list of the work is listed by, and which sections of which tab were folded, and are now.
     pub by: Sections,
-    folds: Vec<(View, By, bool)>,
+    folds: Vec<Fold>,
+    /// The parents whose parts are folded.
+    pub(super) families: Vec<Family>,
     /// None until somebody wants to see them, and whether they are being read.
     documents: Option<Arc<Documents>>,
     listing: bool,
@@ -438,7 +441,9 @@ impl Default for App {
             by_mouse: false,
             period: 1,
             by: Sections::default(),
-            folds: Vec::new(),
+            // What is closed is no work any more. One row says how much it was.
+            folds: vec![(View::Work, By::Closed, true)],
+            families: Vec::new(),
             documents: None,
             listing: false,
             paths: Vec::new(),

@@ -29,6 +29,8 @@ pub enum Spot {
     Open(u64),
     /// The name of a section, which folds and opens it.
     Fold(By),
+    /// The sign before the parent in this row, which folds and opens its parts.
+    Family(usize),
     /// The words of a search, or a milestone: what a number in the line of the project counts.
     Finds(String),
     Goal(u64),
@@ -80,6 +82,7 @@ impl App {
                 | Spot::Link(_)
                 | Spot::Open(_)
                 | Spot::Fold(_)
+                | Spot::Family(_)
                 | Spot::Finds(_)
                 | Spot::Goal(_)
                 | Spot::Choice(_)
@@ -170,6 +173,11 @@ impl App {
             }
             Spot::Open(number) => return self.open_page(number),
             Spot::Fold(by) => return self.fold(&by),
+            Spot::Family(row) => {
+                self.opened.clear();
+                let effects = self.choose_row(row);
+                return if let Some(number) = self.parent_here() { self.fold_family(number) } else { effects };
+            }
             Spot::Finds(filter) => return self.show_found(filter),
             Spot::Goal(number) => return self.show_milestone(number),
             Spot::Behind => return self.leave_box(),

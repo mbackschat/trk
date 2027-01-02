@@ -185,7 +185,7 @@ fn ui_12_the_board_shows_the_sections_of_the_list_and_the_filter_is_that_of_the_
     screen.press(keys![Back]);
     std::thread::sleep(std::time::Duration::from_millis(200));
     screen.press(keys![Clear]);
-    screen.until("the board again", |text| chosen(text, "PAY-2") && text.contains("─ ○ Todo · 1") && !text.contains("Open issues"));
+    screen.until("the board again", |text| chosen(text, "PAY-2") && text.contains("─ ○ Todo · 1") && !text.contains("Waits for this one"));
     // Moving a claimed issue would end the claim.
     screen.press(keys![Right, Sort]);
     screen.shows("anna works on PAY-1. trk release 1 would end that");
@@ -282,11 +282,23 @@ fn ui_33_closed_issues_stay_in_sight_for_a_week_and_enter_leads_to_all() {
     assert!(text.contains(&format!("[{} You 0]", sign(Act::View(View::You)))) && text.contains("✔ PAY-2") && text.contains("✘ PAY-3"), "{text}");
     screen.press(keys![View(Work)]);
     let text = screen.until("the work", |text| is_on(text, View::Work) && text.contains("Closed in the last seven days · 2"));
-    assert!(text.contains("Todo · 2") && text.find("PAY-4") < text.find("PAY-2"), "{text}");
-    assert!(text.contains("PAY-2") && text.contains("Done") && text.contains("Canceled") && !text.contains("closed earlier"), "{text}");
+    // They are one row until somebody opens it, because they are no work any more, and are not counted with it (TRK-340).
+    assert!(text.contains("─ Work ─") && text.contains("Todo · 2") && text.contains("▸ ✔ Closed") && !text.contains("PAY-2"), "{text}");
+    screen.press(keys![Last, Open]);
+    let text = screen.until("what was closed", |text| text.contains("PAY-2") && text.contains("PAY-3"));
+    assert!(text.find("PAY-4") < text.find("PAY-2") && text.contains("Done") && text.contains("Canceled") && !text.contains("closed earlier"), "{text}");
+    screen.press(keys![First]);
+    screen.until("the first one", |text| chosen(text, "PAY-1"));
     // Whoever accepts work stays where they are.
     screen.press(keys![Accept]);
     screen.until("kept or refused", |text| text.contains("PAY-1"));
+    // The menu says which states open and closed stand for, which looked like two others beside them.
+    screen.press(keys![Fields, "state", Enter]);
+    let text = screen.until("the states", |text| text.contains("○ closed · 2"));
+    let places =
+        ["○ open · 2", "  ○ Backlog · 0", "  ○ Todo · 2", "  ○ Review · 0", "○ closed · 2", "  ○ Done · 1", "  ○ Canceled · 1"].map(|words| text.find(words));
+    assert!(places.iter().all(Option::is_some) && places.is_sorted(), "{text}");
+    screen.press(keys![Close, Close]);
     screen.press(keys![Filter, "--state closed", Enter]);
     let text = screen.shows("2 fit ·");
     assert!(text.contains("PAY-2") && text.contains("PAY-3") && !text.contains("PAY-1"), "{text}");

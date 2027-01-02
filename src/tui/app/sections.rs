@@ -6,6 +6,7 @@ use crate::{
         decide::{Choice, Dialog, Means, Pick},
         draw::Stage,
         keys::{Act, View},
+        row,
     },
     work::{By, Page, Row, Section},
 };
@@ -107,6 +108,23 @@ impl Shown {
     }
 }
 
+/// A section of a tab, and whether it is folded.
+pub type Fold = (View, By, bool);
+
+/// A parent whose parts are folded: on which tab, and whether among what was searched.
+pub type Family = (View, bool, u64);
+
+/// A row that is in sight, and how it stands among its family.
+pub struct Kin<'a> {
+    pub row: &'a Row,
+    /// How far below the parent that stands above it.
+    pub depth: usize,
+    /// Whether its parts are folded. None if none stands below it, or if this list does not fold them.
+    pub folded: Option<bool>,
+    /// How many stand below it, also those of its parts.
+    pub parts: usize,
+}
+
 /// A part of the present list: what its rows have in common, and these.
 type Band<'a> = (Option<By>, Vec<&'a Row>);
 
@@ -135,7 +153,52 @@ impl App {
             let place = |at: usize| shown.documents.as_ref().and_then(|documents| documents.all.get(at)).map(|one| Item::Document(one.place));
             return shown.shelves.iter().map(|(by, papers)| (Some(by.clone()), papers.iter().filter_map(|(at, _)| place(*at)).collect())).collect();
         }
-        self.sections().into_iter().map(|(by, rows)| (by, rows.iter().map(|row| Item::Issue(row.issue.number)).collect())).collect()
+        let items = |rows| self.in_sight(rows).iter().map(|row| Item::Issue(row.issue.number)).collect();
+        self.sections().into_iter().map(|(by, rows)| (by, items(rows))).collect()
+    }
+
+    /// Which parents are folded here. What a search finds is in sight, until somebody folds it there.
+    fn family_of(&self, number: u64) -> Family {
+        (self.view, self.shown.as_ref().is_some_and(|shown| shown.searched), number)
+    }
+
+    /// The rows of a section without those below a folded parent, each with its place in its family.
+    pub fn family<'a>(&self, rows: &[&'a Row]) -> Vec<Kin<'a>> {
+        // The others are in an order that says something, or have a parent in each row anyway.
+        let folds = matches!(self.view, View::Work | View::Backlog | View::Sprint);
+        let depths = row::depths(rows.iter().copied());
+        let (mut kin, mut at) = (Vec::new(), 0);
+        while at < rows.len() {
+            let parts = depths[at + 1..].iter().take_while(|depth| **depth > depths[at]).count();
+            let folded = (folds && parts > 0).then(|| self.families.contains(&self.family_of(rows[at].issue.number)));
+            kin.push(Kin { row: rows[at], depth: depths[at], folded, parts });
+            at += if folded == Some(true) { parts + 1 } else { 1 };
+        }
+        kin
+    }
+
+    pub(super) fn in_sight<'a>(&self, rows: Vec<&'a Row>) -> Vec<&'a Row> {
+        // This is asked for with every key, and most often nothing is folded.
+        if self.families.is_empty() { rows } else { self.family(&rows).into_iter().map(|kin| kin.row).collect() }
+    }
+
+    /// The chosen issue, if it has parts below it that can be folded.
+    pub(super) fn parent_here(&self) -> Option<u64> {
+        let Some(Item::Issue(number)) = self.subject() else { return None };
+        let (place, _) = self.section_here()?;
+        let sections = self.sections();
+        let family = self.family(&sections.get(place)?.1);
+        family.iter().any(|kin| kin.row.issue.number == number && kin.folded.is_some()).then_some(number)
+    }
+
+    /// Folds the parts of an issue, or opens them.
+    pub(super) fn fold_family(&mut self, number: u64) -> Vec<Effect> {
+        let one = self.family_of(number);
+        match self.families.iter().position(|other| *other == one) {
+            Some(at) => drop(self.families.remove(at)),
+            None => self.families.push(one),
+        }
+        self.look()
     }
 
     /// Each tab has its own, so that none changes another one.
@@ -159,18 +222,18 @@ impl App {
     /// The issues of a folded section.
     pub fn within(&self, item: Item) -> Option<(By, Vec<u64>)> {
         let by = self.section_of(item)?;
-        let (_, rows) = self.bands().into_iter().find(|(one, _)| one.as_ref() == Some(by))?;
-        Some((by.clone(), rows.iter().filter_map(|item| if let Item::Issue(number) = item { Some(*number) } else { None }).collect()))
+        let rows = self.sections().into_iter().find(|(one, _)| one.as_ref() == Some(by)).map(|(_, rows)| rows).unwrap_or_default();
+        Some((by.clone(), rows.iter().map(|row| row.issue.number).collect()))
     }
 
-    /// The section that the chosen row is in, if that has any rows.
-    fn section_here(&self) -> Option<By> {
+    /// The section that the chosen row is in, by its place.
+    fn section_here(&self) -> Option<(usize, Option<By>)> {
         let chosen = self.row();
         let mut from = 0;
-        for (by, rows) in self.bands() {
+        for (place, (by, rows)) in self.bands().into_iter().enumerate() {
             let own = self.rows_of(by.as_ref(), &rows).len();
             if (from..from + own).contains(&chosen) {
-                return by.filter(|_| !rows.is_empty());
+                return Some((place, by.filter(|_| !rows.is_empty())));
             }
             from += own;
         }
@@ -212,9 +275,12 @@ impl App {
         self.look()
     }
 
-    /// The same with a key, for the chosen row.
+    /// The same with a key: the parts of the chosen row if it has any, and otherwise its section.
     pub(super) fn fold_here(&mut self) -> Vec<Effect> {
-        match self.section_here() {
+        if let Some(number) = self.parent_here() {
+            return self.fold_family(number);
+        }
+        match self.section_here().and_then(|(_, by)| by) {
             Some(by) => self.fold(&by),
             None => {
                 self.message = Some(Said::no("there are no issues here to fold".into()));
@@ -225,7 +291,7 @@ impl App {
 
     /// Folds all sections if one is open, for a look at how far each of them is, and otherwise opens all.
     pub(super) fn fold_all(&mut self) -> Vec<Effect> {
-        let here = self.section_here();
+        let here = self.section_here().and_then(|(_, by)| by);
         let all: Vec<By> = self.bands().into_iter().filter(|(_, rows)| !rows.is_empty()).filter_map(|(by, _)| by).collect();
         let Some(first) = all.first().cloned() else { return self.fold_here() };
         let is_open = all.iter().any(|by| !self.is_folded(by));
@@ -238,6 +304,12 @@ impl App {
         let by = self.sections().into_iter().find(|(_, rows)| rows.iter().any(|row| row.issue.number == number)).and_then(|(by, _)| by);
         if let Some(by) = by.filter(|by| self.is_folded(by)) {
             self.set_folded(&by, false);
+        }
+        let mut next = Some(number);
+        while let Some(parent) = next.and_then(|number| self.shown.as_ref()?.issues.iter().find(|one| one.number == number)?.parent) {
+            let one = self.family_of(parent);
+            self.families.retain(|other| *other != one);
+            next = Some(parent);
         }
     }
 

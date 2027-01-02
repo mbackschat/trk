@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     tui::{
-        app::{App, Document, Shown, stage_of_status},
+        app::{App, Document, Shown, Spot, stage_of_status},
         keys::{self, Act},
     },
     work::{Block, blocks},
@@ -42,7 +42,7 @@ pub(super) fn rows(app: &App, shown: &Shown, theme: Theme, width: usize, heads: 
     let here = if app.opened.is_empty() { theme.chosen() } else { theme.title() };
     for (by, papers) in &shown.shelves {
         let (is_folded, name) = (app.is_folded(by), heading(shown, by, papers.len(), theme));
-        heads.push((lines.len(), by.clone(), true));
+        heads.push((lines.len(), Spot::Fold(by.clone()), None));
         if is_folded {
             let mut name = name;
             name.insert(0, Span::raw(if row == chosen { "> " } else { FOLDED }));

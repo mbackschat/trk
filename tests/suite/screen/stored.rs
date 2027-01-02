@@ -22,7 +22,7 @@ fn ui_05_the_work_of_an_agent_in_the_same_checkout_is_visible_without_git() {
     screen.press(keys![Down]);
     screen.until("the chosen one", |text| chosen(text, "PAY-2  Import"));
     claude.ok(&["next", "1"]);
-    let text = screen.until("the claim", |text| text.contains("works on it"));
+    let text = screen.until("the claim", |text| text.contains("In Progress · 1"));
     assert!(chosen(&text, "PAY-2  Import"), "the choice follows its issue: {text}");
     screen.press(keys![View(Agents)]);
     let text = screen.until("the claim", |text| text.contains(&format!("[{} 1]", tab(View::Agents))) && text.contains("PAY-1  Export"));

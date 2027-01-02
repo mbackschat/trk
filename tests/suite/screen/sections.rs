@@ -28,7 +28,7 @@ impl Board {
     fn sections(&mut self) -> Vec<String> {
         let left = |line: &str| line.chars().take(99).collect::<String>();
         let seen: Vec<String> = self.seen().lines().map(left).collect();
-        seen.iter().filter(|line| line.contains('▾') && line.starts_with(['│', '┃'])).map(|line| line.trim_matches(['│', '┃', ' ']).to_owned()).collect()
+        seen.iter().filter(|line| line.trim_start_matches(['│', '┃']).starts_with('▾')).map(|line| line.trim_matches(['│', '┃', ' ']).to_owned()).collect()
     }
 }
 
@@ -44,9 +44,7 @@ fn ui_48_the_work_is_listed_by_what_belongs_together() {
         board.press(keys![Sections, name, Enter]);
         let seen = board.seen();
         assert!(
-            seen.contains(&format!("Open issues by {name}"))
-                && seen.contains(&format!("List by: {name} ▾"))
-                && seen.contains(&format!("[{} 4]", tab(View::Work))),
+            seen.contains(&format!("Work by {name}")) && seen.contains(&format!("List by: {name} ▾")) && seen.contains(&format!("[{} 4]", tab(View::Work))),
             "{seen}"
         );
         board.sections().iter().map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
@@ -59,7 +57,7 @@ fn ui_48_the_work_is_listed_by_what_belongs_together() {
     board.press(keys![First]);
     assert!(chosen(&board.seen(), "PAY-2"));
     board.press(keys![Sections, "state", Enter]);
-    assert!(chosen(&board.seen(), "PAY-2") && !board.seen().contains("Open issues by"));
+    assert!(chosen(&board.seen(), "PAY-2") && !board.seen().contains("Work by"));
     board.press(keys![Sections, "label", Enter, View(Board)]);
     assert!(board.seen().contains("Todo · 3") && !board.seen().contains("Urgent work · 1"), "{}", board.seen());
 }
@@ -166,4 +164,37 @@ fn ui_42_the_numbers_of_the_project_lead_to_what_they_count() {
         assert_eq!((board.app.view, board.app.filter.as_str()), (view, filter), "{words}");
         assert_eq!(board.app.by, Sections::State);
     }
+}
+
+/// UI-48: the parts of an issue are folded with the key and with the mouse. They are counted (TRK-340).
+#[test]
+fn ui_48_the_parts_of_an_issue_are_folded_to_one_row() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for title in ["Parent", "Part", "Group", "Below it", "Alone"] {
+        anna.ok(&["new", title, "--state", "todo", "--criterion", "One", "--criterion", "Two"]);
+    }
+    anna.ok(&["set", "2", "3", "--parent", "1"]);
+    anna.ok(&["set", "4", "--parent", "3"]);
+    let mut board = Board::new(world);
+    board.press(keys![View(Work), First]);
+    // The key folds the parts of the chosen issue, and below it those of a part.
+    board.press(keys![Fold]);
+    let seen = board.seen();
+    assert!(chosen(&seen, "PAY-1") && seen.contains("▸ ◌ PAY-1  Parent · 3 folded") && !seen.contains("PAY-4"), "{seen}");
+    board.press(keys![Down]);
+    assert!(board.seen().lines().any(|line| line.contains(">") && line.contains("PAY-5  Alone")), "{}", board.seen());
+    // A click on the sign opens them and chooses the issue, and one beside it only chooses.
+    let at = board.at("▸ ◌ PAY-1");
+    board.does(MouseEventKind::Down(MouseButton::Left), at);
+    board.does(MouseEventKind::Up(MouseButton::Left), at);
+    assert!(board.seen().contains("└ ▾ ◌ PAY-3  Group") && board.seen().contains("PAY-4  Below it"), "{}", board.seen());
+    board.click("PAY-3  Group");
+    assert!(board.seen().contains("PAY-4  Below it"));
+    board.click("▾ ◌ PAY-3");
+    assert!(board.seen().contains("└ ▸ ◌ PAY-3  Group · 1 folded"), "{}", board.seen());
+    // A part without parts folds its section, as before.
+    board.choose(2);
+    board.press(keys![Fold]);
+    assert!(board.app.is_folded(&trk::work::By::State("todo".into())), "{}", board.seen());
 }

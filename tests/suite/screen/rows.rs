@@ -474,7 +474,7 @@ fn ui_32_a_row_says_what_decides_about_it_and_gives_up_the_least_important_first
     }
     anna.ok(&["set", "3", "--met", "2"]);
     for (size, says, lacks) in [
-        ((99, 24), &["PAY-1↑ Export all refunds", "Api", "0/1 parts", " d late", "waits for a part", "◑ 1/2", "PAY-2↓ Keep"][..], &["…"][..]),
+        ((99, 24), &["▾ ◌ PAY-1↑ Export all refunds of a year", "Api", "0/1 parts", " d late", "waits for a part", "◑ 1/2", "PAY-2↓ Keep"][..], &[][..]),
         ((60, 15), &["PAY-1↑ Export all", " d late", "waits for a part"], &["Api"]),
         ((40, 12), &["PAY-1↑ Export all", "PAY-2↓ Keep the cart", "PAY-3", "PAY-4"], &["PAY-5", "Api", " d late"]),
         ((20, 6), &["PAY-1↑ Export"], &["needs"]),
@@ -548,10 +548,17 @@ fn ui_48_lines_lead_from_a_parent_to_its_parts() {
     anna.ok(&["set", "4", "--parent", "3"]);
     let mut screen = opened(&anna, (130, 40));
     screen.press(keys![View(Work)]);
-    for line in ["◌ PAY-1  Parent", "  ├ ○ PAY-2  Part", "├ ◌ PAY-3  Group", "  │ └ ○ PAY-4  Below it", "  └ ○ PAY-5  Last with", "  ○ PAY-6  Alone"]
+    for line in ["▾ ◌ PAY-1  Parent", "├── ○ PAY-2  Part", "├ ▾ ◌ PAY-3  Group", "│ └── ○ PAY-4  Below it", "└── ○ PAY-5  Last with", "    ○ PAY-6  Alone"]
     {
         screen.shows(line);
     }
+    // A search shows what it has found, and the whole list is as it was after it (TRK-340).
+    screen.press(keys![First, Fold]);
+    screen.until("one row", |text| text.contains("▸ ◌ PAY-1  Parent · 4 folded") && !text.contains("── ○ PAY-4"));
+    screen.press(keys![Filter, "--state todo", Enter]);
+    screen.until("what was found", |text| text.contains("── ○ PAY-4  Below it") && !text.contains("4 folded"));
+    screen.press(keys![Clear]);
+    screen.until("folded as before", |text| text.contains("· 4 folded") && !text.contains("── ○ PAY-4"));
     // On the board a title wraps, and the line goes on beside it.
     screen.press(keys![View(Board)]);
     let text = screen.until("the cards", |text| text.contains("└ PAY-5 Last with") || text.contains("└ PAY-5  Last with"));
