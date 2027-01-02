@@ -311,6 +311,32 @@ fn ui_33_closed_issues_stay_in_sight_for_a_week_and_enter_leads_to_all() {
     assert_eq!(app.filter, "--state closed", "{:?} {:?}", app.subject(), app.message);
 }
 
+/// UI-30: If the results came while another tab was open, the found row was only shown as chosen, and Esc went back to an older one (2027-01-02).
+#[test]
+fn ui_30_what_a_search_shows_as_chosen_is_chosen_after_it() {
+    let (world, claude) = World::new("sqlite");
+    for title in ["Export", "Refund"] {
+        claude.ok(&["new", title, "--state", "todo"]);
+    }
+    let read = |filter: &str| {
+        let trk::tui::Message::Loaded(Ok(mut shown)) = seen(&world, Vec::new()) else { unreachable!() };
+        shown.filter = filter.into();
+        shown.fits = desk(&world, |desk, _| desk.issues(|issue| issue.title.to_lowercase().contains(filter), Split::State).unwrap());
+        trk::tui::Message::Loaded(Ok(shown))
+    };
+    let mut app = trk::tui::App::of("here".into());
+    app.update(read(""));
+    deciding::press(&mut app, keys![View(Work)]);
+    assert_eq!(app.subject(), Some(trk::tui::Item::Issue(1)));
+    deciding::press(&mut app, keys![Filter, "refund", Enter, View(You)]);
+    app.update(read("refund"));
+    deciding::press(&mut app, keys![View(Work)]);
+    assert_eq!(app.subject(), Some(trk::tui::Item::Issue(2)));
+    deciding::press(&mut app, keys![Clear]);
+    app.update(read(""));
+    assert_eq!(app.subject(), Some(trk::tui::Item::Issue(2)));
+}
+
 /// UI-34: The same rule as the command, and the selection of several searches together (TRK-290).
 #[test]
 fn ui_34_the_next_issue_is_marked_and_a_selection_outlives_a_search() {

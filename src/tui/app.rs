@@ -789,7 +789,14 @@ impl App {
             Act::Close => return self.close(),
             Act::Mark => return self.mark(),
             // The line of the search promises that, and what is selected stays.
-            Act::Clear if !self.filter.is_empty() => return self.narrow(String::new()),
+            Act::Clear if !self.filter.is_empty() => {
+                // The row that is shown as chosen can be only the first of those found, as long as no other one was.
+                let items = self.items();
+                if let Some(item) = items.get(self.row()) {
+                    self.chosen[self.view as usize] = Some(*item);
+                }
+                return self.narrow(String::new());
+            }
             Act::Clear => self.selected.clear(),
             Act::Plan(what) => return self.plan(what),
             Act::Raise => return self.shift(true),
