@@ -32,7 +32,7 @@
 | How can a team keep a separate Git tracker and still read issues in the checkout? | [Git placement and attachment storage](research/git-placement.md) |
 | How can a project upgrade without losing issues or interrupted commands? | [Upgrade safety and client compatibility](research/upgrade-safety.md) |
 | Which libraries could a terminal or browser view use, and what do they cost? | [Libraries for interactive views](research/interactive-libraries.md), dated research |
-| How do other tools connect tasks, components, teams and agent runs? | [Backlog.md, Groma and Linear](research/components-and-workflows.md), dated research |
+| How do issues, components, teams and agent runs belong together? | [Components, responsibility and questions](research/components-and-workflows.md), dated research |
 | What can trk do with an issue, and what is missing? | [Issue capabilities](research/issue-capabilities.md) |
 | What does trk cost agents and which gaps already have issues? | [Usage evidence and backlog review](research/tracker-review.md) |
 | How do coding agents contribute? | [Contributor instructions](../CLAUDE.md) |

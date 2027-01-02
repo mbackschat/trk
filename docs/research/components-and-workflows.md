@@ -173,15 +173,12 @@ The matching claim took 338 ms including 82 ms in Git. The same selection with n
 
 ## What worked in disposable trackers
 
-I created Schema (database and CLI), Client (CLI, blocked by Schema) and Web (web app) in isolated Backlog.md 2.1.1 and `trk` projects. Only the trk fixture gave Web high priority, to make the difference between listing and claiming visible. No real project issues were used in the test.
+I created Schema (database and CLI), Client (CLI, blocked by Schema) and Web (web app) in an isolated `trk` project. Web had high priority, to make the difference between listing and claiming visible. No real project issues were used in the test.
 
 | Probe | Result |
 | --- | --- |
 | `trk ls --ready --label database` and separately `--label cli` | Both returned only Schema. Client stayed blocked. |
 | `trk next` after the filtered lists | Claimed Web. The list filter did not constrain the claim. |
-| `backlog task list --ready --labels database,cli --plain` | Returned Schema. The task also appeared in `--needs-feedback` with one of two questions unanswered. |
-| `backlog task flow --plain` | Recommended Schema and showed that it would unblock Client. |
-| `backlog task view TASK-1 --plain` | Showed the planned reference `schema` separately from the reported modified file `src/db.rs`. |
 
 The current [CLI](../../src/cli/issues.rs) accepts one label filter for a list. A worker can select an ID and use `trk next ID`, which rechecks normal eligibility. If someone removes the label between those calls, the claim can still succeed. This matters only if the team needs a guarantee about scope.
 
@@ -264,26 +261,7 @@ The earlier format 3 binary from `3cd29b5` refused creation, a state change, rep
 
 Additional [checks](../../tests/suite/questions.rs) caught a stale writer trying to stop a run that another clone had released. A matching request on the new revision proved nothing about progress waiting in the old clone. Verify the claim before deduplication and clear pending progress only after the combined change succeeds. An uncontested blocking request with a pending note now costs one conditional write. A matching request that needs no write retains the original question number locally for recovery. A reclaimed batch includes decisions for reviewed parts. A retry of a confirmed part can recover its receipt and receive a newer decision before the final batch handover.
 
-## Groma and Backlog.md
-
-The [2026-12-29 CLI comparison](issue-relationships.md#backlogmd) verifies document and decision backlinks.
-
-The [Backlog.md integration](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/README.md#groma-md) uses general references. [Groma's guide](https://github.com/MrLesk/groma.md/blob/8cba988fcc95f113dd57ba042fc3e19962853b2a/docs/agent-instructions/backlog.md#L31-L48) and [resolver](https://github.com/MrLesk/groma.md/blob/8cba988fcc95f113dd57ba042fc3e19962853b2a/src/work/pins.ts#L45-L68) explain what each value does.
-
-| Input | Result on the map |
-| --- | --- |
-| Exact element ID, including a planned element | Links the task to that element before a file exists. |
-| Exact source path or reported modified file | Links through the component that owns the file in the loaded architecture. Git-confirmed renames can preserve the link. |
-| Flow ID | Opens the scenario walkthrough. A flow spans elements and gets no single pin. |
-| Issue URL or a display title | Remains context. It establishes no architectural ownership. |
-
-**Integration constraint.** Groma defines a [work source](https://github.com/MrLesk/groma.md/blob/8cba988fcc95f113dd57ba042fc3e19962853b2a/packages/work-source/src/index.ts#L17-L57) for reading a snapshot, fetching task details and watching changes. Its [Backlog.md adapter](https://github.com/MrLesk/groma.md/blob/8cba988fcc95f113dd57ba042fc3e19962853b2a/plugins/work-sources/backlog/src/index.ts#L163-L220) supplies references and modified files separately. The [source registry](https://github.com/MrLesk/groma.md/blob/8cba988fcc95f113dd57ba042fc3e19962853b2a/src/work/sources.ts#L20-L28) at the reviewed revision accepts only bundled sources and lists only Backlog.md. Adding labels or matching JSON fields to trk would still leave that integration step open.
-
-The [hosted Backlog interface](https://github.com/MrLesk/groma.md/blob/8cba988fcc95f113dd57ba042fc3e19962853b2a/src/work/supergraph-work.ts#L40-L49) also accepts a server through `GROMA_WORK_URL`. Its compatibility and support as an external adapter were checked on 30 December 2026, see the [evaluation](#an-architecture-map-for-agents).
-
-For example, a CLI export task might reference a planned customer repository and the export flow. A Git diff could also show an unexpected change to authentication. An architecture tool could identify the affected components, owning files, dependents and overlapping work. The project could request a security review. Keep the observed paths separate from declared intent, including when a path no longer resolves.
-
-### An architecture map for agents
+## An architecture map for agents
 
 **Decision, 30 December 2026: neither feed issues into Groma nor build a map tool now.** The question was whether an agent finds the affected code of an issue, and notices a deviation from the plan, with fewer tokens than today. A MEDIUM agent read [Groma at `5736f3d`](https://github.com/MrLesk/groma.md/tree/5736f3d1b44425d66e72ba0c8d87c624771d2eae) without installing or running it. The claims marked with ✓ were read a second time at the source.
 
@@ -321,15 +299,11 @@ What an agent wants to know, asked on this project the same day with what there 
 
 | Source | Observation | Relevance to trk |
 | --- | --- | --- |
-| Backlog.md [dependency graph](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/CLI-INSTRUCTIONS.md#dependency-graph-in-task-detail) and [Flow](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/README.md#L130-L141) | Agents can see upstream blockers and downstream impact. | Explain what finishing a task unlocks, including across component filters. trk can retain its deterministic claim order. |
-| Backlog.md [questions and answers](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/CLI-INSTRUCTIONS.md#L164-L174) | Questions can be answered individually while work remains ready. | Distinguish a request for advice from a blocking decision. trk already has a waiting queue. A lasting decision can link back to its question from the code repository. |
-| Backlog.md [revision checks](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/CLI-INSTRUCTIONS.md#L68-L84) and [watched lists](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/CLI-INSTRUCTIONS.md#L245-L253) | A caller can guard a replacement against stale text. A watcher receives a complete filtered snapshot on change. | A saved edit and a live read solve different problems. A map could consume snapshots without becoming another writer. |
-| Backlog.md [workspaces](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/README.md#multi-repo-workspaces) and [migration](https://github.com/MrLesk/Backlog.md/blob/v2.1.1/MIGRATING-TO-2.0.md#native-multi-project-support) | Former project categories became labels. Linked milestones aggregate progress across independently managed projects. | Cross-repository reporting can keep claims local. Component classification alone is a weak reason to introduce multiple trackers. |
 | Linear [component labels](https://linear.app/changelog/2022-11-10-label-groups), [groups](https://linear.app/docs/issue-property#label-groups) and [Jira import](https://linear.app/docs/jira-to-linear#data-included-in-the-import) | Linear uses a Component group, supports single or multiple selections and imports Jira components as team labels. | Multi-select suits shared changes. If a team needs a single lead, express that separately. |
 | Linear [triage](https://linear.app/docs/triage#triage-rules), [delegation](https://linear.app/docs/assigning-issues#delegating-to-agents) and [sessions](https://linear.app/developers/agent-interaction#agent-session) | Ordered rules can transfer an issue to a team whose rules also run. A human can retain responsibility while an agent works in a session. | A standing owner, intended worker and active claim can differ. |
 
 ## Scope of the comparison
 
-MEDIUM research agents reviewed Backlog.md and Linear independently. I checked the relevant trk contracts, upstream sources and the CLI examples above. Groma was reviewed at the linked revision and Linear through its public documentation. I did not run Groma or access a Linear workspace.
+A MEDIUM research agent reviewed Linear. I checked the relevant trk contracts, upstream sources and the CLI examples above. Groma was reviewed at the linked revision and Linear through its public documentation. I did not run Groma or access a Linear workspace.
 
-The [earlier Backlog.md comparison](../specs/workflows.md#learned-from-backlogmd) already covers criteria, plan review and readiness. trk's [storage rules](../specs/storage.md) already guard stale description replacements and retry stale transactions. Review other field replacements only where lost edits are observed. Revisit watched lists if polling becomes insufficient (TRK-31), and reviewer rotation if a team needs it. Related discussions cover label-driven review and agent choice (TRK-33 and TRK-34), multiple teams (TRK-40) and milestone reporting (TRK-53 and TRK-54).
+trk's [storage rules](../specs/storage.md) already guard stale description replacements and retry stale transactions. Review other field replacements only where lost edits are observed. Revisit watched lists if polling becomes insufficient (TRK-31), and reviewer rotation if a team needs it. Related discussions cover label-driven review and agent choice (TRK-33 and TRK-34), multiple teams (TRK-40) and milestone reporting (TRK-53 and TRK-54).

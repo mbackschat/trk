@@ -72,37 +72,28 @@ Each row states what is available or missing. The right column names the evidenc
 | Assist a reviewer | **Gap.** A candidate, recommendation and accepted fact must remain distinct. | Conditional TRK-167 §1–3 covers cited summaries and property suggestions under project control. TRK-150 §1 covers related work and TRK-67 covers routing. |
 | Hand off a selection | **Available.** Any selection as versioned JSON, CSV or a Markdown document, with a count of everything left out, attachments on request and no replaced files. See [Export](../specs/export.md). | TRK-166 §1–3 delivered it. TRK-37 §3 owns a Markdown board, README region or read-only site. |
 
-## Observed differences
+## Observed behavior
 
-The installed trk client and Backlog.md 2.1.1 ran in separate disposable projects on macOS. trk used SQLite. Backlog.md used `--no-git`. These observations cannot establish multi-clone, hosted or UI behavior. [Relationship probes](issue-relationships.md#measurements) include separate measurements for families, blockers and exact links. Linear examples come from its public documents.
+The installed trk client ran in a disposable SQLite project on macOS on 29 December 2026. That says nothing about several clones, a server or a screen. [Relationship probes](issue-relationships.md#measurements) include separate measurements for families, blockers and exact links.
 
 | Probe | Result checked after the action |
 | --- | --- |
-| Stale choice | Read Medium, set High as a second editor, then submit Low from the earlier review. `trk set 1 --priority low` succeeded and a fresh projection showed Low. `trk show 1 --json revision` failed. Backlog.md refused a stale `--revision`, retained High, then accepted the reread revision and returned a new one. The explicit guard matters. |
-| Two kinds of checks | A Backlog.md edit marked one acceptance criterion and requested Done with a project check open. It refused and the submitted mark remained clear. Marking both and closing together worked. A separate `--force` closure left checks visibly open. |
-| Mixed eligibility | Backlog.md returned failure on a two-task completion but one eligible task reached Done. An invalid blank label rejected a different two-task edit entirely. In trk the authorized `trk set 1 2 --state done` moved both issues to Done with the first issue's criterion still false. The second issue had no criteria. This is the human transition rule. Worker `finish` has stricter checks. |
-| Finding the source | `trk show PAY-1 --json number` found Receipt. Separate list searches for `PAY-1`, `Reciept` and the recorded link `src/receipt.rs` returned empty arrays. Backlog.md found Receipt with the typo, matched a modified path by substring and returned a document alongside the task in mixed search. |
-| Questions | Both tools retained two questions and subsequent answers. In trk `--question Q1 --revise 1` recorded version 2. Backlog.md promoted answer 2 into a decision that still cited it after answer 3. In a separate ready-task probe, asking a question kept the task eligible. trk also has an explicit blocking request. |
-| Multiple assignees and history | Backlog.md requested confirmation even on repeated assignment to the same people. A later takeover with the obsolete confirmation failed. Title change preserved ID and creation time. Replacing and renumbering checks left prior mark numbers insufficient to recover the earlier wording. |
-| Draft and archive | Backlog.md accepted `task create --draft --ac` with values. The short `draft create` rejected `--ac`. Demotion after promotion freed TASK-2 for a new task in this isolated project. An archived task rejected editing until restored. In trk a Backlog issue already has a published number. Preserve trk's stable identity guarantees. |
-| Selection and watch | Backlog.md `--sort priority --max-count 1 --skip 1` returned the second of three and the next command. A filtered count gave two. The JSON watch emitted a complete replacement from one matching task to zero with schema version 3. trk `--json number --limit 1` reported two matches and refused truncation. |
+| Stale choice | Read Medium, set High as a second editor, then submit Low from the earlier review. `trk set 1 --priority low` succeeded and a fresh projection showed Low. `trk show 1 --json revision` failed. An explicit guard matters. |
+| Mixed eligibility | The authorized `trk set 1 2 --state done` moved both issues to Done with the first issue's criterion still false. This was the human transition rule. Worker `finish` has stricter checks. |
+| Finding the source | `trk show PAY-1 --json number` found Receipt. Separate list searches for `PAY-1`, `Reciept` and the recorded link `src/receipt.rs` returned empty arrays. |
+| Questions | `--question Q1 --revise 1` recorded version 2 of an answer. |
+| Selection | `--json number --limit 1` reported two matches and refused truncation. |
 
 ### Cost of the observations
 
-Single observations on 29 December 2026 including CLI startup. Calls here are CLI invocations within a harness. Bytes are the shell-quoted command and captured reply. Tokens use the [offline estimate](bulk-creation.md#installed-client-and-token-estimates) without provider framing. Separate full-detail reads, extra fields, fixtures and different correctness outcomes make these unsuitable for a product speed or token ranking. The corrected Backlog.md priority edit also recorded a modified path.
+Single observations including CLI startup. Bytes are the shell-quoted command and captured reply. Tokens use the [offline estimate](bulk-creation.md#installed-client-and-token-estimates) without provider framing.
 
 | Journey | CLI calls | Input + output bytes | Estimated tokens | Sum of elapsed ms |
-| --- | ---: | ---: | ---: |
+| --- | ---: | ---: | ---: | ---: |
 | trk · read, competing write, unguarded overwrite and fresh read | 4 | 111 + 109 | 70 | 96 |
-| Backlog.md · full read, competing write, stale refusal, reread and correction | 5 | 236 + 4457 | 1373 | 187 |
-| Backlog.md · incomplete approval, proof of no partial mark and correction | 3 | 132 + 2324 | 719 | 115 |
 | trk · shared direct closure and verification | 2 | 65 + 163 | 71 | 70 |
-| Backlog.md · partial closure and two detail reads | 3 | 107 + 4244 | 1242 | 111 |
 | trk · first answer and guarded revision | 2 | 71 + 54 | 45 | 66 |
-| Backlog.md · promote a particular answer | 1 | 68 + 29 | 26 | 65 |
 | trk · typo, no match | 1 | 34 + 3 | 11 | 9 |
-| Backlog.md · typo, one candidate | 1 | 30 + 53 | 29 | 48 |
-| Backlog.md · one sorted page | 1 | 64 + 160 | 68 | 35 |
 | trk · requested JSON limit exceeded, count in refusal | 1 | 36 + 47 | 26 | 11 |
 
 For the live research work, [28 different corrections](field-notes.md#twenty-eight-different-corrections) meant 28 publications. The 16 new gap records below took one `create-many` write in 1,961 ms, including 1,705 ms of Git time and 1,661 ms pushing. A separate preview took 825 ms and the fresh reconciliation took 931 ms. Creation and editing have different guarantees. No measured token saving follows from comparing them.

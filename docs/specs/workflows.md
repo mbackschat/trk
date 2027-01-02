@@ -89,7 +89,7 @@ Hint: payment receipts are built in receipt.rs
 
 ## Learned from Backlog.md
 
-[Backlog.md](https://github.com/MrLesk/Backlog.md) manages tasks as Markdown files in the code branch (compared at version 2.1.0, 2026-12-27). Trying it out confirmed some of our choices and gave us ideas, which are credited here. More on [readiness and claiming](../research/issue-relationships.md#backlogmd).
+[Backlog.md](https://github.com/MrLesk/Backlog.md) manages tasks as Markdown files in the code branch (compared at version 2.1.0, 2026-12-27). Trying it out confirmed some of our choices and gave us ideas, which are credited here.
 
 | In Backlog.md | In trk |
 | --- | --- |

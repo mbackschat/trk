@@ -50,7 +50,8 @@ agent lee l1 next 2
 agent lee l1 stuck 2 "Should the text survive a logout? I advise no, because of shared phones."
 agent kim k2 next 3
 agent kim k2 note 3 "The cost comes from the carrier" --next "Show it in the cart"
-agent kim k2 ask 3 "Which carriers?" --told "Only the post for now"
+agent sam s1 next 4
+agent sam s1 ask 4 "Which paper size?" --told "A4, and letter for the US"
 person milestone "First sale"
 person new "Open the shop" --milestone M3 --state done
 agent kim k2 milestone M3 --propose "The first order was paid and arrived"

@@ -1,4 +1,4 @@
-# Issue relationships in Linear, Backlog.md and trk
+# Issue relationships in Linear and trk
 
 Checked 2026-12-29. The rules of trk are in the [specification of issues](../specs/issues.md#relations). This is a behavioral comparison. The specifications own the current product contract.
 
@@ -62,33 +62,12 @@ The [public SDK](https://github.com/linear/linear/blob/aacef3137086c3c57fd854227
 
 **Open.** These are primary descriptions, schema contracts and dated changes. I had no authenticated Linear workspace in this check. Exact filter combinations, removal of an inline reference, all combinations of competing relation types, cycles in the service, generic attachment and thread return on unmerge, grandchild behavior during promotion, transfer of a mixed family, grant revocation and multilevel automation remain unproven. Earlier release notes are evidence of intent at their date. A schema field alone cannot establish current client behavior.
 
-## Backlog.md
-
-I compared the [tagged release](https://github.com/MrLesk/Backlog.md/releases/tag/v2.1.1) with the installed Homebrew CLI reporting 2.1.1. The original [workflow comparison](../specs/workflows.md#learned-from-backlogmd) was with 2.1.0.
-
-A disposable local project used `backlog init Tax --defaults --no-git --no-agent-instructions`. I created a document, a decision, a High parent Receipt referencing both and `cartdrawer`, two children Parse and Render, and a grandchild Decimal under Parse. Render depended on Parse. I repeated the shape in a disposable SQLite tracker, with an ordinary trk parent and a single document reference. No service, live issue data, actual agents or project settings were involved.
-
-| Check | Observation |
-| --- | --- |
-| Parent and scope | Detail showed two children, context, document and decision. The direct filter excluded the grandchild. The first child's priority was null. Creating a child of a missing parent and editing with `--parent` both failed. trk supports moving existing children, keeps IDs stable and inherits omitted priority. |
-| Dependencies | The child detail included its parent, grandchild and dependent. A reciprocal blocker failed with a concrete cycle. Missing prerequisites failed. The reverse dependency was computed from the editable prerequisite. |
-| Readiness | Backlog.md recommended the High parent even with open children. Archiving Parse left Render blocked. Restoring and completing Parse unlocked Render while Decimal was still open. trk returned only Decimal as ready. It protects parents with outstanding work in addition to blocking edges. |
-| Backlinks | `backlog doc view doc-1 --json` and `backlog decision view decision-1 --json` each returned one explicit `referencedBy.tasks` entry for the parent. Plain document output showed the source without the backlink list. Adding `doc-999` succeeded despite no such document. trk's repository check verifies the target as well. |
-
-The browser resolver, Groma UI, workspace and branch behavior, deletion, migration, retention and draft identity rewrites were reviewed in release source, documentation and tests. They were outside this isolated CLI run. I found no equivalent task relation for symmetric Related or a reversible duplicate merge in the inspected Backlog.md task schema or CLI. The [existing Groma research](components-and-workflows.md#groma-and-backlogmd) describes why an architectural element and a component label have different meanings.
-
 ## Measurements
 
 Single observations on macOS, 2026-12-29. Each row represents one CLI invocation including process startup. Command and output byte counts are UTF-8. Estimates include typed invocation and reply, using the [offline method](bulk-creation.md#installed-client-and-token-estimates). Paths and revisions can affect totals. Selection, graph and full detail provide different information. These are measurements of those operations, without provider framing or claims about model usage.
 
 | Action | Command + reply bytes | Estimated tokens | Wall time |
 | --- | ---: | ---: | ---: |
-| Backlog.md parent detail | 32 + 541 | 179 | 41 ms |
-| Backlog.md children | 41 + 47 | 32 | 43 ms |
-| Backlog.md child detail and graph | 34 + 553 | 192 | 38 ms |
-| Backlog.md Flow | 25 + 206 | 86 | 37 ms |
-| Backlog.md readiness | 33 + 76 | 41 | 39 ms |
-| Backlog.md rejected cycle | 45 + 99 | 48 | 38 ms |
 | trk parent detail and reference | 10 + 125 | 44 | 37 ms |
 | trk children with states as JSON | 43 + 59 | 32 | 10 ms |
 | trk eligible numbers | 28 + 15 | 13 | 10 ms |
@@ -111,4 +90,4 @@ A resumed move now checks the actual destination's graph, including later additi
 - A project can need relation names such as `tests` and `tested by` to explain the purpose of an edge. Derive the inverse from a single record. A name alone cannot change eligibility. Only an explicit blocking direction may add a dependency and must obey the same cycle and claim rules. Retain independently declared blockers and other context.
 - A focused baseline on the installed client at `456678c` accepted mutual duplicates. A detail read of the original had also omitted the inverse. A canonical designation needs a terminal original and a way to reach each source. Verify cycles, concurrent writes, prior data and lost responses before relying on merge and undo.
 
-The three independent MEDIUM reviews covered Linear hierarchy, Linear non-hierarchical relations and the tagged Backlog.md implementation. I compared the reports with primary sources, the pinned schema, local contracts and isolated CLI observations. New research should update this page, both reference indexes and the corresponding Tracker acceptance evidence together.
+Independent MEDIUM reviews covered hierarchy and the other relations in Linear. I compared the reports with primary sources, the pinned schema, local contracts and isolated CLI observations. New research should update this page, both reference indexes and the corresponding Tracker acceptance evidence together.
