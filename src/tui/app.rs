@@ -359,6 +359,8 @@ pub struct App {
     /// What the last drawing had room for, for a page up or down and the end of a text.
     pub height: usize,
     pub length: usize,
+    /// The line of each issue that the page names.
+    pub named: Vec<usize>,
     pub width: usize,
     /// A list has its page beside it, and not over it.
     pub two_panes: bool,
@@ -454,6 +456,7 @@ impl Default for App {
             length: 0,
             width: 0,
             two_panes: false,
+            named: Vec::new(),
             spots: RefCell::default(),
             tops: RefCell::default(),
             pointer: None,
@@ -601,7 +604,7 @@ impl App {
                 // It can have been read before the confirmation arrived. No number is used twice.
                 shown.collected.retain(|one| !self.stored.iter().any(|stored| stored.number == one.number));
                 let (row, before) = (self.row(), self.items().get(self.row()).map(|(item, _)| *item));
-                let was_closed = before.is_some_and(|item| self.is_recent(item));
+                let was_apart = before.is_some() && self.is_apart();
                 let mut own = std::mem::take(&mut self.own);
                 own.extend(self.collected().iter().filter(|one| one.standing == Standing::Sent).filter_map(|one| one.decision.issue));
                 // What an edit or a fetch has just said is worth more.
@@ -642,9 +645,9 @@ impl App {
                 self.renew_setting();
                 let items = self.items();
                 // Nobody who has accepted something wants to be taken to the end of the list, where it stands now.
-                let has_closed = before.is_some_and(|item| !was_closed && self.is_recent(item));
+                let goes_apart = !was_apart && before.is_some() && self.is_apart();
                 // A search that finds nothing leaves the choice, which is there again after it.
-                if !items.is_empty() && (has_closed || !items.iter().any(|item| Some(*item) == self.chosen[self.view as usize])) {
+                if !items.is_empty() && (goes_apart || !items.iter().any(|item| Some(*item) == self.chosen[self.view as usize])) {
                     self.chosen[self.view as usize] = items.get(row.min(items.len().saturating_sub(1))).copied();
                     if let (Some(Item::Issue(number)), Some(shown)) = (before.filter(|_| self.opened.is_empty()), &self.shown)
                         && !asked
@@ -933,8 +936,7 @@ impl App {
             }
             Act::NextLink => self.link(1),
             Act::PreviousLink => self.link(-1),
-            Act::Down => return self.go(1),
-            Act::Up => return self.go(-1),
+            Act::Down | Act::Up => return self.line(if act == Act::Down { 1 } else { -1 }),
             Act::PageDown => return self.go(page as isize),
             Act::PageUp => return self.go(-(page as isize)),
             Act::First => return self.go(isize::MIN),

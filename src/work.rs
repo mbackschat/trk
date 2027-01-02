@@ -42,6 +42,10 @@ pub enum By {
     Label(Option<String>),
     Assignee(Option<String>),
     Parent(Option<u64>),
+    /// What waits for a person.
+    Waiting,
+    /// What agents and others work on.
+    Worked,
     /// Closed a short time ago.
     Closed,
     /// How far documents are, in their own words.

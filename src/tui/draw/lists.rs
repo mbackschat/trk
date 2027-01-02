@@ -226,6 +226,8 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
 pub(super) fn section(shown: &Shown, by: &By) -> Option<String> {
     Some(match by {
         By::Nothing => return None,
+        By::Waiting => "Waits for you".into(),
+        By::Worked => "Being worked on".into(),
         By::Closed => "Closed in the last seven days".into(),
         By::Milestone(None) => "No milestone".into(),
         By::Milestone(Some(number)) => {
@@ -255,6 +257,8 @@ pub(super) fn heading(shown: &Shown, by: &By, count: usize, theme: Theme) -> Vec
     let words = format!("{} · {count}", page::clean(&section(shown, by).unwrap_or_default()));
     let stage = match by {
         By::State(key) => Stage::of_state(&shown.tracker, key),
+        By::Waiting => Stage::Person,
+        By::Worked => Stage::Worked,
         By::Closed => Stage::Done,
         By::Status(status) if crate::tui::app::stage_of_status(status).is_some() => crate::tui::app::stage_of_status(status).expect("just asked"),
         By::Milestone(_) | By::Label(_) => return vec![Span::styled(words, theme.place().patch(theme.title()))],
@@ -343,7 +347,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
     if app.view == View::Settings {
         return super::settings::rows(app, shown, theme, width);
     }
-    let Some(page) = app.page() else {
+    if app.page().is_none() {
         let all = shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose()).map(|row| (row, &By::Nothing));
         let columns = Columns::of(shown, all, width.saturating_sub(4));
         for (progress, rows) in shown.schedule() {
@@ -414,23 +418,27 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             add(&mut lines, None, "  ", vec![quiet_ends(words, format!("{}/{}", progress.done, progress.all), theme)]);
         }
         return lines;
-    };
+    }
     lines.extend(above(app, shown, theme, width).into_iter().map(|line| (None, line)));
-    let ending: Vec<_> = shown.ending().filter(|_| app.view == View::You).collect();
-    if ending.is_empty() && page.sections.iter().all(|section| section.rows.is_empty()) {
+    let sections = app.sections();
+    let waits = sections.iter().any(|(by, rows)| !rows.is_empty() || *by == Some(By::Waiting));
+    if !waits || app.view == View::You && sections.first().is_some_and(|(by, _)| *by != Some(By::Waiting)) {
         lines.extend(page::wrap(vec![Span::styled(nothing(app, shown), theme.quiet())], width).into_iter().map(|line| (None, line)));
     }
-    let families: Vec<_> = page.sections.iter().map(|section| app.family(&section.rows.iter().collect::<Vec<_>>())).collect();
+    let families: Vec<_> = sections.iter().map(|(_, rows)| app.family(rows)).collect();
     // One without parts leaves the place of the sign free, so that all signs and names stand below each other.
-    let in_sight = page.sections.iter().zip(&families).filter(|(section, _)| !app.is_folded(&section.by)).flat_map(|(_, family)| family);
+    let is_folded = |by: &Option<By>| by.as_ref().is_some_and(|by| app.is_folded(by));
+    let in_sight = sections.iter().zip(&families).filter(|((by, _), _)| !is_folded(by)).flat_map(|(_, family)| family);
     let has_families = in_sight.into_iter().any(|kin| kin.depth > 0 || kin.folded.is_some());
-    let all = page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by)));
+    let all = sections.iter().flat_map(|(by, rows)| rows.iter().map(move |row| (*row, by.as_ref().unwrap_or(&By::Nothing))));
     let columns = Columns::of(shown, all, width.saturating_sub(if has_families { 4 } else { 2 }));
-    for (section, family) in page.sections.iter().zip(families) {
-        if section.by != By::Nothing {
-            let is_folded = app.is_folded(&section.by) && !section.rows.is_empty();
-            let (name, right) = (heading(shown, &section.by, section.rows.len(), theme), end_of_section(shown, &section.by, is_folded, theme));
-            heads.push((lines.len(), Spot::Fold(section.by.clone()), None));
+    for ((by, rows), family) in sections.iter().zip(families) {
+        let ending = || shown.ending().filter(|_| *by == Some(By::Waiting));
+        if let Some(by) = by {
+            let count = rows.len() + ending().count();
+            let is_folded = app.is_folded(by) && count > 0;
+            let (name, right) = (heading(shown, by, count, theme), end_of_section(shown, by, is_folded, theme));
+            heads.push((lines.len(), Spot::Fold(by.clone()), None));
             if is_folded {
                 add(&mut lines, None, FOLDED, vec![(name, right)]);
                 continue;
@@ -439,16 +447,18 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
         }
         let leads = row::leads(&family.iter().map(|kin| kin.depth).collect::<Vec<_>>());
         for (Kin { row: one, folded, parts, .. }, (lead, _)) in family.into_iter().zip(leads) {
-            let mut texts = match app.view {
-                View::You => decision(shown, one, theme),
-                View::Agents => claim(shown, one, theme),
+            let mut texts = match (app.view, by) {
+                (View::You, Some(By::Worked)) | (View::Agents, _) => claim(shown, one, theme),
+                (View::You, Some(By::Closed)) => ended(shown, one, theme),
+                (View::You, _) => decision(shown, one, theme),
                 _ => {
                     if folded.is_some() {
                         // Behind the sign of the chosen row, which is as wide.
                         heads.push((lines.len(), Spot::Family(row.get()), Some(Span::raw(lead.as_str()).width() as u16 + 2)));
                     }
                     let lead = if has_families { row::opener(&lead, folded) } else { lead };
-                    lines.push(first((one, if folded == Some(true) { parts } else { 0 }), &section.by, &columns, &lead));
+                    let parts = if folded == Some(true) { parts } else { 0 };
+                    lines.push(first((one, parts), by.as_ref().unwrap_or(&By::Nothing), &columns, &lead));
                     below(&mut lines, one);
                     continue;
                 }
@@ -456,13 +466,9 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             texts.extend(kept(app, shown, one, theme));
             add(&mut lines, Some(one), "", texts);
         }
-    }
-    for (progress, event) in ending {
-        let mut words = vec![Span::styled(format!("{:7} ", "close"), theme.stage(Stage::Person))];
-        words.push(Span::raw(format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title))));
-        let since = vec![Span::styled(since(shown.now, event.at), theme.quiet())];
-        let evidence = format!("        {}: {}", page::clean(&event.by), page::clean(event.to.as_str().unwrap_or_default()));
-        add(&mut lines, None, "  ", vec![(words, since), (vec![Span::styled(evidence, theme.quiet())], Vec::new())]);
+        for (progress, event) in ending() {
+            add(&mut lines, None, "  ", proposal(shown, progress, event, theme));
+        }
     }
     if let Some(earlier) = shown.earlier(app.view) {
         add(&mut lines, None, "  ", vec![quiet_ends(format!("{earlier} closed earlier"), format!("{} lists all", keys::sign(Act::Open)), theme)]);
@@ -543,32 +549,21 @@ fn decision(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
     lines
 }
 
-/// A title and its lines, each with the issue it is about.
-type Glance = (Vec<Span<'static>>, Vec<(u64, Line<'static>)>);
+/// What was closed a short time ago, with how it ended and when.
+fn ended(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
+    let stage = Stage::of_row(&shown.tracker, row);
+    let at = row.issue.completed.or(row.issue.canceled);
+    let when = at.map(|at| format!("{} ago", since(shown.now, at))).unwrap_or_default();
+    let left = vec![Span::styled(format!("{} ", stage.sign()), theme.stage(stage)), Span::raw(title(shown, row))];
+    vec![(left, vec![Span::styled(when, theme.quiet())])]
+}
 
-/// What is worked on and what was closed a short time ago, with their titles, for a look at the first tab.
-pub(super) fn glance(shown: &Shown, theme: Theme, width: usize) -> Vec<Glance> {
-    let line = |number: u64, (left, right): Ends| (number, Line::from(page::ends(left, right, width)));
-    let named = |words: String| vec![Span::styled(words, theme.heading())];
-    let claims: Vec<&Row> = shown.claims.sections.iter().flat_map(|section| &section.rows).collect();
-    let closed = shown.work.sections.iter().filter(|section| section.by == By::Closed).flat_map(|section| &section.rows);
-    let closed: Vec<(u64, Line)> = closed
-        .map(|row| {
-            let stage = Stage::of_row(&shown.tracker, row);
-            let at = row.issue.completed.or(row.issue.canceled);
-            let when = at.map(|at| format!("{} ago", since(shown.now, at))).unwrap_or_default();
-            let left = vec![Span::styled(format!("{} ", stage.sign()), theme.stage(stage)), Span::raw(title(shown, row))];
-            line(row.issue.number, (left, vec![Span::styled(when, theme.quiet())]))
-        })
-        .collect();
-    let all = [
-        (
-            format!("Being worked on · {}", claims.len()),
-            claims.into_iter().flat_map(|row| claim(shown, row, theme).into_iter().map(|ends| line(row.issue.number, ends))).collect::<Vec<_>>(),
-        ),
-        (format!("Closed in the last seven days · {}", closed.len()), closed),
-    ];
-    all.into_iter().filter(|(_, rows)| !rows.is_empty()).map(|(title, rows)| (named(title), rows)).collect()
+/// The end of a milestone that somebody has proposed, with the evidence.
+fn proposal(shown: &Shown, progress: &Progress, event: &rules::Event, theme: Theme) -> Vec<Ends> {
+    let mut words = vec![Span::styled(format!("{:7} ", "close"), theme.stage(Stage::Person))];
+    words.push(Span::raw(format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title))));
+    let evidence = format!("        {}: {}", page::clean(&event.by), page::clean(event.to.as_str().unwrap_or_default()));
+    vec![(words, vec![Span::styled(since(shown.now, event.at), theme.quiet())]), (vec![Span::styled(evidence, theme.quiet())], Vec::new())]
 }
 
 fn claim(shown: &Shown, row: &Row, theme: Theme) -> Vec<Ends> {
@@ -619,8 +614,10 @@ pub fn due(shown: &Shown, progress: &Progress) -> Option<String> {
 }
 
 fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<Ends> {
+    // All titles stand below each other, also after a longer number.
+    let width = shown.milestones.iter().map(|one| one.milestone.name().len()).max().unwrap_or_default();
     let name = vec![
-        Span::styled(format!("{}  ", progress.milestone.name()), theme.place().patch(theme.title())),
+        Span::styled(format!("{:width$}  ", progress.milestone.name()), theme.place().patch(theme.title())),
         Span::styled(page::clean(&progress.milestone.title), theme.title()),
     ];
     let waiting: BTreeSet<u64> = shown.decisions.sections.iter().flat_map(|section| &section.rows).map(|row| row.issue.number).collect();

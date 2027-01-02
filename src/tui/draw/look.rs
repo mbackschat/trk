@@ -229,7 +229,7 @@ pub(super) fn padded(area: Rect, boxed: bool) -> Rect {
 
 pub(super) fn title(app: &App, theme: Theme) -> Vec<Span<'static>> {
     let words = match app.view {
-        View::You => "Waits for you",
+        View::You => "For you",
         View::Agents => "Being worked on",
         View::Work => "Work",
         View::Board => "Board",

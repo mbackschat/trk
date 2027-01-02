@@ -40,7 +40,6 @@ impl App {
                 shown.settings(self.theme).into_iter().flat_map(|group| group.settings).map(|one| Item::Setting(one.place)).collect()
             }
             (Some(shown), View::Milestones) => rows.chain(shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number))).collect(),
-            (Some(shown), View::You) => rows.chain(shown.ending().map(|(progress, _)| Item::Milestone(progress.milestone.number))).collect(),
             (Some(shown), view) => rows.chain(shown.earlier(view).map(|_| Item::Earlier)).collect(),
         };
         let mut counted = BTreeMap::new();
@@ -57,10 +56,9 @@ impl App {
         self.place_of(&self.items())
     }
 
-    /// Whether it stands among what was closed a short time ago.
-    pub(super) fn is_recent(&self, item: Item) -> bool {
-        let sections = self.page().into_iter().flat_map(|page| &page.sections).filter(|section| section.by == By::Closed);
-        sections.flat_map(|section| &section.rows).any(|row| Item::Issue(row.issue.number) == item)
+    /// Whether the chosen row stands among what is not to be done here: what others work on, or what was closed a short time ago.
+    pub(super) fn is_apart(&self) -> bool {
+        matches!(self.section_here(), Some((_, Some(By::Worked | By::Closed))))
     }
 
     /// A new issue is in sight in each tab that has it, and otherwise it is said where it is.
@@ -152,6 +150,27 @@ impl App {
             None => count - 1,
             Some(now) => (now as isize + step).rem_euclid(count as isize) as usize,
         });
+    }
+
+    /// One row or line further. On a page it goes through the issues that are named there once there is nothing more to scroll, and from the
+    /// first on where the page is a list of them.
+    pub(super) fn line(&mut self, by: isize) -> Vec<Effect> {
+        let is_text = self.dialog.is_none() && self.over.is_none();
+        let Some(opened) = self.opened.last_mut().filter(|_| is_text) else { return self.go(by) };
+        let is_list = matches!(opened.item, Item::Figure(_) | Item::Folded(_));
+        let seen = opened.scroll..opened.scroll + self.height.max(1);
+        let is_end = seen.end >= self.length;
+        let next = match opened.link {
+            Some(now) => now.checked_add_signed(by),
+            None if by > 0 && (is_end || is_list) => self.named.iter().position(|line| *line >= seen.start),
+            None => None,
+        };
+        if let Some(next) = next.filter(|next| self.named.get(*next).is_some_and(|line| is_list || seen.contains(line))) {
+            opened.link = Some(next);
+            return Vec::new();
+        }
+        // The last one stays chosen, as the last row of a list does.
+        if by > 0 && is_end { Vec::new() } else { self.go(by) }
     }
 
     /// Moves the chosen row, or scrolls the text that has the keys.

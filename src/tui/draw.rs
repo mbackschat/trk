@@ -24,7 +24,7 @@ use crate::{
 use boxes::{asked, field};
 
 pub use lists::{FOLDED, OPENED, due, held, standing};
-use lists::{board, glance, list, section};
+use lists::{board, list, section};
 pub use look::{Stage, Theme, pie};
 use look::{padded, pane, pulse};
 use ratatui::{
@@ -367,30 +367,9 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     } else {
         (Some(area), None)
     };
-    if let Some(mut left) = left {
-        let edges = if boxed { 2 } else { 1 };
+    if let Some(left) = left {
         // One for the air beside the lines of its frame, which the sign of the chosen row has on the other side.
         let (lines, heads) = list(app, shown, theme, usize::from(left.width).saturating_sub(if boxed { 3 } else { 0 }));
-        // What the list leaves free shows what the others do and have done.
-        let glance = if app.view == View::You && !shown.searched { glance(shown, theme, usize::from(left.width).saturating_sub(4)) } else { Vec::new() };
-        let mut free = usize::from(left.height).saturating_sub(lines.len().max(1) + edges);
-        let mut heights = Vec::new();
-        for (_, rows) in &glance {
-            let height = if free > edges { (rows.len() + edges).min(free) } else { 0 };
-            free -= height;
-            heights.push(Constraint::Length(height as u16));
-        }
-        let places = Layout::vertical(std::iter::once(Constraint::Min(1)).chain(heights)).split(left);
-        for ((title, rows), place) in glance.into_iter().zip(&places[1..]).filter(|(_, place)| place.height > 0) {
-            let inside = padded(pane(frame, theme, *place, title, false, boxed), true);
-            more(frame, theme, (place.right() - 1, place.y), (false, rows.len() > inside.height.into()), MORE);
-            for (y, (number, line)) in (inside.y..inside.bottom()).zip(rows) {
-                let place = Rect { y, height: 1, ..inside };
-                frame.render_widget(Paragraph::new(line), place);
-                app.spot(place, Spot::Open(number));
-            }
-        }
-        left = places[0];
         let inside = pane(frame, theme, left, look::title(app, theme), opened.is_none() && active, boxed);
         let style = if opened.is_some() { theme.quiet() } else { Style::new() };
         app.spot(left, Spot::List);
@@ -442,7 +421,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
             }
         }
         height_of_page = Some(height);
-        app.length = page.lines.len();
+        (app.length, app.named) = (page.lines.len(), page.links);
         let read = ((first + height) * 100).checked_div(page.lines.len()).unwrap_or_default().min(100);
         more(frame, theme, (inside.right() - 1, right.y), (scroll.min(last) > 0, scroll < last), &format!("{read} %"));
         frame.render_widget(Paragraph::new(page.lines.into_iter().skip(scroll.min(last)).take(height).collect::<Vec<_>>()), inside);
@@ -898,9 +877,11 @@ fn window(
     let height = usize::from(area.height);
     let first = lines.iter().position(|(at, _)| *at == Some(row)).unwrap_or_default();
     let last = lines.iter().rposition(|(at, _)| *at == Some(row)).unwrap_or_default();
-    // What was closed a short time ago is counted by itself, because the others are what is to be done.
-    let closed = heads.iter().find(|(_, spot, _)| *spot == Spot::Fold(crate::work::By::Closed)).map_or(lines.len(), |(line, ..)| *line);
-    let rows = || lines.iter().enumerate().filter(|(line, _)| (*line < closed) == (first < closed)).filter_map(|(_, (at, _))| *at);
+    // What is not to be done here is counted by itself: what others work on, and what was closed a short time ago.
+    let apart = [crate::work::By::Worked, crate::work::By::Closed].map(Spot::Fold);
+    let part = |line: usize| heads.iter().filter(|(head, spot, _)| *head <= line && apart.contains(spot)).count();
+    let own = part(first);
+    let rows = || lines.iter().enumerate().filter(|(line, _)| part(*line) == own).filter_map(|(_, (at, _))| *at);
     let place = rows().min().zip(rows().max()).map(|(from, to)| format!("{} of {}", row.saturating_sub(from) + 1, to - from + 1)).unwrap_or_default();
     let margin = if app.by_mouse { 0 } else { (height / 4).min(2) };
     let mut tops = app.tops.borrow_mut();

@@ -91,10 +91,6 @@ impl App {
             Act::Confirm | Act::Enter => "nothing is chosen",
             _ if is_empty && self.shown.as_ref().is_some_and(|shown| shown.filter != self.query()) => "it is still being searched. Press the key again",
             _ if is_empty => "nothing is in this list",
-            Act::Down | Act::PageDown | Act::Last if self.view == View::You && self.opened.is_empty() => {
-                let (agents, work) = (sign(Act::View(View::Agents)), sign(Act::View(View::Work)));
-                return Some(format!("this is the end of what waits for you. {agents} shows the work of agents, and {work} what was closed"));
-            }
             Act::Down | Act::PageDown | Act::Last => "this is the end",
             Act::Up | Act::PageUp | Act::First => "this is the beginning",
             Act::Left if self.view != View::Board => match self.subject() {

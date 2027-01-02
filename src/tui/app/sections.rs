@@ -139,16 +139,31 @@ pub struct Kin<'a> {
 }
 
 /// A part of the present list: what its rows have in common, and these.
-type Band<'a> = (Option<By>, Vec<&'a Row>);
+pub type Band<'a> = (Option<By>, Vec<&'a Row>);
 
 /// The same with what its rows are about.
 type Items = (Option<By>, Vec<Item>);
 
 impl App {
     /// All parts of the present list, also folded ones with their rows.
-    pub(super) fn sections(&self) -> Vec<Band<'_>> {
+    pub fn sections(&self) -> Vec<Band<'_>> {
         let Some(shown) = &self.shown else { return Vec::new() };
         match self.page() {
+            // A search is about what waits. Otherwise what the others do and have done stands below it.
+            Some(page) if self.view == View::You => {
+                let waiting: Vec<&Row> = page.sections.iter().flat_map(|section| &section.rows).collect();
+                let mut all = Vec::new();
+                if !waiting.is_empty() || shown.ending().next().is_some() {
+                    all.push((Some(By::Waiting), waiting));
+                }
+                if !shown.searched {
+                    let closed = shown.work.sections.iter().filter(|section| section.by == By::Closed);
+                    let lately = [(By::Worked, shown.claims.sections.iter().collect::<Vec<_>>()), (By::Closed, closed.collect())];
+                    let lately = lately.map(|(by, sections)| (Some(by), sections.into_iter().flat_map(|section| &section.rows).collect::<Vec<_>>()));
+                    all.extend(lately.into_iter().filter(|(_, rows)| !rows.is_empty()));
+                }
+                all
+            }
             Some(page) => {
                 page.sections.iter().map(|section| (Some(section.by.clone()).filter(|by| *by != By::Nothing), section.rows.iter().collect())).collect()
             }
@@ -166,8 +181,13 @@ impl App {
             let place = |at: usize| shown.documents.as_ref().and_then(|documents| documents.all.get(at)).map(|one| Item::Document(one.place));
             return shown.shelves.iter().map(|(by, papers)| (Some(by.clone()), papers.iter().filter_map(|(at, _)| place(*at)).collect())).collect();
         }
-        let items = |rows| self.in_sight(rows).iter().map(|row| Item::Issue(row.issue.number)).collect();
-        self.sections().into_iter().map(|(by, rows)| (by, items(rows))).collect()
+        let items = |rows| self.in_sight(rows).iter().map(|row| Item::Issue(row.issue.number)).collect::<Vec<_>>();
+        let mut bands: Vec<Items> = self.sections().into_iter().map(|(by, rows)| (by, items(rows))).collect();
+        // A milestone that waits for its end is no issue, and waits for a person all the same.
+        if let (Some((Some(By::Waiting), waiting)), Some(shown)) = (bands.first_mut(), &self.shown) {
+            waiting.extend(shown.ending().map(|(progress, _)| Item::Milestone(progress.milestone.number)));
+        }
+        bands
     }
 
     /// Which parents are folded here. What a search finds is in sight, until somebody folds it there.
@@ -240,7 +260,7 @@ impl App {
     }
 
     /// The section that the chosen row is in, by its place.
-    fn section_here(&self) -> Option<(usize, Option<By>)> {
+    pub(super) fn section_here(&self) -> Option<(usize, Option<By>)> {
         let chosen = self.row();
         let mut from = 0;
         for (place, (by, rows)) in self.bands().into_iter().enumerate() {

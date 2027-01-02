@@ -25,8 +25,6 @@ pub enum Spot {
     Page,
     /// An issue that it names.
     Link(usize),
-    /// An issue at the first tab that is only looked at there.
-    Open(u64),
     /// The name of a section, which folds and opens it.
     Fold(By),
     /// The sign before the parent in this row, which folds and opens its parts.
@@ -80,7 +78,6 @@ impl App {
                 | Spot::Key(_)
                 | Spot::Menu(_)
                 | Spot::Link(_)
-                | Spot::Open(_)
                 | Spot::Fold(_)
                 | Spot::Family(_)
                 | Spot::Finds(_)
@@ -171,7 +168,6 @@ impl App {
                     return self.open_page(number);
                 }
             }
-            Spot::Open(number) => return self.open_page(number),
             Spot::Fold(by) => return self.fold(&by),
             Spot::Family(row) => {
                 self.opened.clear();
