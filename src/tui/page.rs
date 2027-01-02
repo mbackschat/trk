@@ -324,6 +324,17 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
         page.lines.push(Line::default());
         blocks(&crate::work::blocks(&progress.milestone.description), &mut page.lines, theme, width, "");
     }
+    for event in &progress.milestone.history {
+        let words = match event.field.as_str() {
+            "proposed" => "proposes to close it",
+            "closed" => "closed it",
+            "reopened" => "opened it again",
+            "archived" => "archived it",
+            _ => continue,
+        };
+        page.heading(&format!("{} {words}, {} ago", clean(&event.by), since(shown.now, event.at)), theme);
+        blocks(&crate::work::blocks(event.to.as_str().unwrap_or_default()), &mut page.lines, theme, width, "");
+    }
     let mut before = None;
     for (index, row) in progress.open.iter().enumerate() {
         if before != Some(row.step) {

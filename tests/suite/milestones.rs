@@ -76,6 +76,7 @@ fn mi_02_progress_counts_what_is_left_to_do() {
 #[test]
 fn mi_03_a_milestone_closes_when_nothing_is_open() {
     let (_world, anna) = World::new("sqlite");
+    let anna = anna.person();
     start(&anna);
     anna.fails(1, &["milestone", "M1", "--close"], &["PAY-1, PAY-2, PAY-3"]);
     anna.ok(&["set", "1", "2", "--state", "done"]);
@@ -132,6 +133,7 @@ fn mi_05_a_milestone_is_never_mistaken_for_another() {
 fn mi_06_lists_follow_closure_and_not_progress() {
     for kind in ["sqlite", "server"] {
         let (_world, anna) = World::new(kind);
+        let anna = anna.person();
         assert_eq!(anna.ok(&["milestone", "--state", "closed"]), "no closed milestones\n");
         assert_eq!(anna.ok(&["milestone", "--state", "closed", "--json"]), "[]\n");
         start(&anna);
@@ -186,6 +188,7 @@ fn mi_08_a_date_and_an_order_belong_to_the_milestone_and_cost_nothing_without() 
 #[test]
 fn mi_09_an_archived_milestone_is_out_of_the_way_and_comes_back_with_its_work() {
     let (_world, anna) = World::new("sqlite");
+    let anna = anna.person();
     start(&anna);
     anna.fails(1, &["milestone", "M1", "--archive"], &["still has open issues", "PAY-1, PAY-2, PAY-3"]);
     anna.ok(&["set", "1", "2", "3", "--state", "done"]);
@@ -205,6 +208,7 @@ fn mi_09_an_archived_milestone_is_out_of_the_way_and_comes_back_with_its_work() 
 fn mi_10_removing_a_milestone_needs_a_decision_about_its_issues() {
     for kind in ["sqlite", "server"] {
         let (world, anna) = World::new(kind);
+        let anna = anna.person();
         let ben = world.joins(&anna, "ben", "");
         start(&anna);
         anna.ok(&["set", "3", "--state", "done"]);
@@ -237,6 +241,7 @@ fn mi_10_removing_a_milestone_needs_a_decision_about_its_issues() {
 #[test]
 fn bu_59_a_milestone_leaves_with_all_its_issues_in_one_publication() {
     let (world, anna) = World::new("git");
+    let anna = anna.person();
     start(&anna);
     let count = || crate::kit::git(&world.root.0.join("remote.git"), &["rev-list", "--count", "trk"]).parse::<u32>().unwrap();
     let before = count();
@@ -303,4 +308,53 @@ fn mi_12_bu_75_one_call_shows_the_schedule() {
     let apart: usize = ["M1", "M2", "M3"].iter().map(|m| person.ok(&["ls", "--milestone", m, "--steps"]).len()).sum();
     assert!(shown.len() < person.ok(&["milestone"]).len() + apart);
     person.fails(2, &["milestone", "M1", "--steps"], &["--steps"]);
+}
+
+/// MI-13, MI-14, BU-86: an agent could say that a goal was reached, and nobody could see later who had said so and why (TRK-324).
+#[test]
+fn mi_13_mi_14_bu_86_an_agent_proposes_the_end_with_its_evidence_and_a_person_closes() {
+    let (world, claude) = World::new("server");
+    let anna = world.joins(&claude, "anna", "");
+    start(&claude);
+    let propose = ["milestone", "M1", "--propose", "12 refunds were right"];
+    claude.fails(1, &propose, &["still has open issues", "PAY-1, PAY-2, PAY-3"]);
+    claude.ok(&["set", "1", "2", "--state", "done"]);
+    claude.ok(&["set", "3", "--milestone", "M2"]);
+    // Without an end nothing is said, also not that an issue has left.
+    assert_eq!(claude.ok(&["milestone", "M1"]), "M1 2/2  Refunds work\nProof: a refund in USD.\n");
+    for end in ["--close", "--archive", "--reopen", "--restore"] {
+        claude.fails(1, &["milestone", "M1", end], &["only a person"]);
+    }
+    claude.fails(1, &["milestone", "M1", "--remove", "--issues", "keep"], &["only a person", "trk ask PAY-1"]);
+    claude.fails(1, &["milestone", "M1", "--close"], &["trk milestone M1 --propose"]);
+    let said = claude.ok(&propose);
+    assert!(said.starts_with("M1 2/2  Refunds work\nproposed. A person closes it: trk milestone M1 --close\n") && said.len() <= 120, "{said}");
+    claude.fails(2, &["milestone", "M1", "--evidence", "x"], &["--close"]);
+    assert!(anna.ok(&["status", "--fresh"]).contains("waits for a person: 1 milestone to close (trk"));
+    let listed = anna.ok(&["status", "--problems"]);
+    assert!(listed.contains("M1 ") && listed.contains("anna (claude) proposes to close it  Refunds work"), "{listed}");
+    // Something is missing after all, and after that the old words prove nothing.
+    anna.ok(&["new", "four", "--milestone", "M1", "--state", "todo"]);
+    assert!(!anna.ok(&["status"]).contains("milestone to close"));
+    anna.ok(&["set", "4", "--state", "done"]);
+    assert!(!anna.ok(&["status"]).contains("milestone to close"));
+    claude.ok(&["milestone", "M1", "--propose", "13 refunds were right"]);
+    anna.ok(&["milestone", "M1", "--close", "--evidence", "I tried two of them"]);
+    assert!(!anna.ok(&["status"]).contains("milestone to close"));
+    claude.ok(&["ls", "--fresh"]);
+    let text = claude.ok(&["milestone", "M1"]);
+    for part in [" by anna (claude): 13 refunds were right\n", " by anna: I tried two of them\n", "\ncarried PAY-3 to M2\n"] {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    anna.fails(1, &["milestone", "M1", "--close", "--evidence", "Other words"], &["closed already"]);
+    // Work that comes back opens it, and that is kept too.
+    anna.ok(&["set", "1", "--state", "todo"]);
+    let all: serde_json::Value = serde_json::from_str(&anna.ok(&["milestone", "M1", "--json"])).unwrap();
+    let whats: Vec<_> = all["history"].as_array().unwrap().iter().map(|event| event["what"].as_str().unwrap()).collect();
+    assert_eq!(whats, ["proposed", "proposed", "closed", "reopened"], "{all}");
+    assert_eq!(all["history"][3]["text"], "PAY-1 is open again");
+    assert_eq!(all["carried"], serde_json::json!([{"to": "M2", "issues": [3]}]));
+    // One without issues is a slip, and whoever made it can take it back.
+    claude.ok(&["milestone", "Typo"]);
+    claude.ok(&["milestone", "M3", "--remove"]);
 }

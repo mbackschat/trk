@@ -57,6 +57,10 @@ pub fn problems(view: &dyn View, context: &Context, since: Time, today: &str, pr
             let detail = item.detail(&work.tracker);
             found.findings.push(Finding { kind: "waiting", number: item.issue, name: item.name, title: item.text, detail, seconds: item.seconds });
         }
+        for (number, title, event) in super::milestones::to_close(work.view, &work.tracker, &wanted)? {
+            let (detail, seconds) = (format!("{} proposes to close it", event.by), Some(context.now.0.saturating_sub(event.at.0)));
+            found.findings.push(Finding { kind: "waiting", number: 0, name: format!("M{number}"), title, detail, seconds });
+        }
         for number in numbers {
             let issue = work.issue(number)?.clone();
             let mut add = |kind: &'static str, detail: String| {

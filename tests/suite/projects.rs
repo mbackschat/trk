@@ -192,6 +192,7 @@ fn pj_02_a_removal_whose_reply_was_lost_is_known_and_a_later_project_of_that_nam
 #[test]
 fn pj_02_a_closed_project_has_no_open_issue_whatever_brings_it_there() {
     let (_world, claude) = World::new("sqlite");
+    let claude = claude.person();
     let begin = || {
         claude.ok(&["project", "Till", "--description", "A guest can pay"]);
         claude.ok(&["project", "Search", "--description", "Found"]);
@@ -239,7 +240,7 @@ fn pj_02_a_sub_issue_begins_in_the_project_of_its_parent_also_without_its_milest
     claude.ok(&["milestone", "Pier", "--project", "Dock"]);
     claude.ok(&["new", "Built", "--state", "done", "--milestone", "M1"]);
     claude.ok(&["new", "Free", "--parent", "1", "--milestone", "none", "--state", "todo"]);
-    claude.ok(&["milestone", "M1", "--close"]);
+    assert!(claude.command(&["milestone", "M1", "--close"]).env("TRK_AGENT", "").status().unwrap().success());
     claude.ok(&["new", "Bug", "--parent", "1", "--state", "todo"]);
     claude.ok(&["new", "Not here", "--parent", "1", "--project", "none", "--state", "todo"]);
     assert_eq!(numbers(&claude, &["--project", "Dock"]), [2, 3]);

@@ -1,6 +1,6 @@
 //! Milestones, `docs/specs/issues.md#milestones`.
 
-use super::{Category, Context, Decision, Description, Issue, Milestone, Rule, Tracker, View, damaged, decide, refuse, work::Work};
+use super::{Category, Context, Decision, Description, Event, Issue, Milestone, Rule, Tracker, View, damaged, decide, refuse, work::Work};
 use crate::storage::{Error, Result};
 use serde::Serialize;
 
@@ -18,6 +18,10 @@ pub struct MilestoneEdit {
     pub removed: Option<Removal>,
     /// By name, or none. Its issues come along.
     pub project: Option<Option<String>>,
+    /// What proves it, as an agent proposes its end to a person.
+    pub propose: Option<String>,
+    /// The same from whoever closes or archives it.
+    pub evidence: Option<String>,
 }
 
 /// What becomes of the issues of a milestone that is removed.
@@ -80,6 +84,35 @@ pub(super) fn progress<'a>(tracker: &Tracker, issues: impl Iterator<Item = &'a I
     (counted.iter().filter(|i| i.completed.is_some()).count(), counted.len())
 }
 
+/// Milestones that somebody has proposed to close, and that a person can look at now.
+pub fn to_close(view: &dyn View, tracker: &Tracker, wanted: impl Fn(&Issue) -> bool) -> Result<Vec<(u64, String, Event)>> {
+    // Without a proposal it costs nothing.
+    let asked = |milestone: &&Milestone| milestone.closed.is_none() && milestone.history.last().is_some_and(|last| last.field == "proposed");
+    if !tracker.milestones.iter().any(|milestone| asked(&milestone)) {
+        return Ok(Vec::new());
+    }
+    let issues: Vec<Issue> = view.all_issues()?.into_iter().filter_map(|record| serde_json::from_value(record).ok()).collect();
+    let found = tracker.milestones.iter().filter(asked).filter_map(|milestone| {
+        let event = milestone.proposed(&issues)?;
+        let mut own = issues.iter().filter(|issue| issue.milestone == Some(milestone.number)).peekable();
+        (own.peek().is_none() || own.any(&wanted)).then(|| (milestone.number, milestone.title.clone(), event.clone()))
+    });
+    Ok(found.collect())
+}
+
+/// Which issues have left a milestone for which other one, or for none.
+pub fn carried(issues: &[Issue], number: u64) -> Vec<(Option<u64>, Vec<u64>)> {
+    let mut found = std::collections::BTreeMap::<_, Vec<u64>>::new();
+    for issue in issues.iter().filter(|issue| issue.milestone != Some(number)) {
+        let left = issue.history.iter().rfind(|event| event.field == "milestone" && event.from.as_u64() == Some(number));
+        if let Some(event) = left {
+            // Those without one stand at the end.
+            found.entry(event.to.as_u64().unwrap_or(u64::MAX)).or_default().push(issue.number);
+        }
+    }
+    found.into_iter().map(|(to, issues)| (Some(to).filter(|to| *to != u64::MAX), issues)).collect()
+}
+
 /// Creates a milestone, or finds the one that an earlier try of the same command has created.
 pub fn create_milestone(
     view: &dyn View,
@@ -120,6 +153,14 @@ pub fn create_milestone(
 
 pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &MilestoneEdit) -> Result<Decision<Milestone>> {
     decide(view, context, |work| {
+        // Closing it says that its goal is reached, and that is for a person to say.
+        if context.agent.is_some() && (edit.closed.is_some() || edit.archived.is_some()) {
+            return refuse(if edit.closed == Some(true) {
+                format!("only a person closes a milestone. Propose it with what proves its goal: trk milestone M{number} --propose \"evidence\"")
+            } else {
+                "only a person archives a milestone or opens it again".into()
+            });
+        }
         let title = edit.title.as_deref().map(super::people::title).transpose()?;
         if let Some(title) = &title {
             worded(title)?;
@@ -131,7 +172,7 @@ pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &Mi
             return refuse(format!("{} has the title {title} already", other.name()));
         }
         let due = edit.due.as_deref().map(super::planning::date).transpose()?;
-        if edit.closed == Some(true) || edit.archived == Some(true) {
+        if edit.closed == Some(true) || edit.archived == Some(true) || edit.propose.is_some() {
             let left: Vec<_> = work.open()?.values().filter(|i| i.milestone == Some(number)).map(|i| i.number).collect();
             if !left.is_empty() {
                 return refuse(format!("M{number} still has open issues: {}. Finish them or move them with --milestone", work.names(left)));
@@ -150,7 +191,7 @@ pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &Mi
             let key = project.as_deref().map(|name| work.tracker.find_project(name).map(|project| project.key.clone())).transpose()?;
             super::projects::into(&mut work.tracker, number, key.as_deref())?;
         }
-        let now = work.context.now;
+        let (now, evidence) = (work.context.now, edit.evidence.as_deref().unwrap_or_default().trim());
         let Some(found) = work.tracker.milestones.iter_mut().find(|m| m.number == number) else {
             return refuse(format!("there is no milestone M{number}"));
         };
@@ -170,6 +211,18 @@ pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &Mi
             }
             found.description.clone_from(text);
         }
+        if let Some(words) = edit.propose.as_deref().map(str::trim) {
+            if words.is_empty() {
+                return refuse("say what proves that its goal is reached");
+            }
+            if found.closed.is_some() {
+                return refuse(format!("{} is closed already", found.name()));
+            }
+            if found.history.last().is_none_or(|last| last.field != "proposed" || last.to != *words) {
+                found.tell(context, "proposed", words);
+            }
+        }
+        let was = (found.closed, found.archived);
         match edit.closed {
             Some(true) => found.closed = found.closed.or(Some(now)),
             Some(false) if found.removed.is_some() => return refuse(format!("{0} was removed. trk milestone {0} --restore brings it back", found.name())),
@@ -180,10 +233,23 @@ pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &Mi
             found.closed = found.closed.or(Some(now));
             found.archived = found.archived.or(Some(now));
         }
+        for (field, before, after) in [("closed", was.0, found.closed), ("archived", was.1, found.archived)] {
+            match (before, after) {
+                (None, Some(_)) => found.tell(context, field, if field == "closed" { evidence } else { "" }),
+                (Some(_), None) if field == "closed" => found.tell(context, "reopened", ""),
+                _ => {}
+            }
+        }
+        if !evidence.is_empty() && was.0.is_some() {
+            return refuse(format!("{} is closed already, and its evidence stays as it was given", found.name()));
+        }
         // Closed too, so that also earlier versions of trk add nothing to it.
         if edit.removed.is_some() {
             found.closed = found.closed.or(Some(now));
-            found.removed = found.removed.or(Some(now));
+            if found.removed.is_none() {
+                found.removed = Some(now);
+                found.tell(context, "removed", "");
+            }
         }
         if let Some(due) = due {
             found.due = due;
@@ -214,6 +280,9 @@ fn detach(work: &mut Work, number: u64, removal: &Removal) -> Rule<()> {
             open += usize::from(issue.is_open());
             inside.push(issue.number);
         }
+    }
+    if work.context.agent.is_some() && !inside.is_empty() && *removal != Removal::Undecided {
+        return refuse(format!("only a person removes a milestone that has issues. Ask for it with trk ask {}", work.name(inside[0])));
     }
     let target = match removal {
         Removal::Keep => return Ok(()),
@@ -253,8 +322,8 @@ fn restore(work: &mut Work, number: u64) -> Rule<()> {
     let open = work.open()?.values().any(|i| i.milestone == Some(number));
     if let Some(found) = work.tracker.milestones.iter_mut().find(|m| m.number == number) {
         (found.archived, found.removed) = (None, None);
-        if open {
-            found.closed = None;
+        if open && found.closed.take().is_some() {
+            found.tell(work.context, "reopened", "");
         }
     }
     Ok(())

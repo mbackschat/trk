@@ -108,3 +108,24 @@ fn ui_40_a_goal_that_somebody_else_has_changed_is_not_overwritten_unseen() {
     screen.press(keys![Enter, Quit]);
     assert!(screen.ends().success());
 }
+
+/// UI-55: that an agent had reached the goal was nowhere on the screen (TRK-324).
+#[test]
+fn ui_55_a_proposed_end_is_seen_at_once_and_closed_with_its_evidence_in_sight() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    for name in ["Alpha", "Beta"] {
+        claude.ok(&["milestone", name]);
+    }
+    claude.ok(&["new", "First", "--state", "done", "--milestone", "M1"]);
+    claude.ok(&["new", "Second", "--state", "todo", "--milestone", "M2"]);
+    claude.ok(&["milestone", "M1", "--propose", "All twelve passed"]);
+    let mut screen = opened(&anna, (130, 30));
+    screen.shows("M1  Alpha · close it?");
+    screen.press(keys![View(Milestones), First]);
+    screen.until("the evidence", |text| text.contains("anna (claude) says that its goal is reached. Close it?") && text.contains("All twelve passed"));
+    screen.press(keys![Sort, Enter]);
+    screen.until("the next one", |text| text.contains("M1 Alpha is closed") && !text.contains("lose it?"));
+    assert!(anna.ok(&["milestone", "M1"]).contains(" by anna\n"));
+    screen.press(keys![Quit]);
+}

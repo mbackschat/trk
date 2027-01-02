@@ -609,6 +609,8 @@ fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<Ends> {
     let is_late = || rules::days_until(progress.milestone.due.as_deref()?, shown.today.as_deref()?).map(|days| days < 0);
     let style = if is_late() == Some(true) { theme.alarm() } else { theme.quiet() };
     lines.extend(due(shown, progress).map(|due| (vec![Span::styled(format!("  {due}"), style)], Vec::new())));
+    let proposed = progress.proposed.as_ref().map(|by| format!("  {} says that its goal is reached. Close it?", page::clean(by)));
+    lines.extend(proposed.map(|words| (vec![Span::styled(words, theme.stage(Stage::Person))], Vec::new())));
     for (what, numbers, style) in [("waits for a person", asked, theme.stage(Stage::Person)), ("waits for others", others.into_iter().collect(), theme.quiet())]
     {
         if !numbers.is_empty() {

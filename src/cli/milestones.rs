@@ -22,9 +22,15 @@ pub struct Milestones {
     /// Read the description from a file
     #[arg(long, value_name = "PATH")]
     description_file: Option<PathBuf>,
-    /// Only if none of its issues is open
+    /// Only if none of its issues is open. A person closes it
     #[arg(long, conflicts_with = "reopen")]
     close: bool,
+    /// With --close or --archive: what proves that its goal is reached
+    #[arg(long, value_name = "TEXT")]
+    evidence: Option<String>,
+    /// Ask a person to close it, with what proves that its goal is reached. Only if none of its issues is open
+    #[arg(long, value_name = "EVIDENCE", conflicts_with_all = ["close", "reopen", "archive", "restore", "remove", "evidence"])]
+    propose: Option<String>,
     /// Open a closed one again
     #[arg(long)]
     reopen: bool,
@@ -95,7 +101,12 @@ pub fn milestones(args: Milestones) -> Result<String, Exit> {
         archived: if args.archive { Some(true) } else { args.restore.then_some(false) },
         project: args.project.map(|name| Some(name).filter(|name| !name.eq_ignore_ascii_case("none"))),
         removed,
+        propose: args.propose,
+        evidence: args.evidence,
     };
+    if edit.evidence.is_some() && !(args.close || args.archive) {
+        return Err(Exit::usage("--evidence goes with --close or --archive"));
+    }
     let changes = edit != MilestoneEdit::default();
     let Some(which) = args.which else {
         if changes {
@@ -176,7 +187,8 @@ pub fn milestones(args: Milestones) -> Result<String, Exit> {
         }
         let Some(changed) = changed.or(now) else { return Err(format!("there is no milestone M{number}").into()) };
         let (tracker, issues) = (s.tracker()?, s.copy_all()?);
-        return Ok(super::reply(&line(&tracker, &issues, &changed, today(&s, &tracker, &[&changed])?.as_deref()), attempt));
+        let next = if edit.propose.is_some() { format!("proposed. A person closes it: trk milestone M{number} --close\n") } else { String::new() };
+        return Ok(super::reply(&(line(&tracker, &issues, &changed, today(&s, &tracker, &[&changed])?.as_deref()) + &next), attempt));
     }
     let (tracker, issues) = (s.tracker()?, s.copy_all()?);
     let Some(found) = tracker.milestone(number) else { return Err(format!("there is no milestone M{number}").into()) };
@@ -187,7 +199,13 @@ pub fn milestones(args: Milestones) -> Result<String, Exit> {
     };
     if args.json {
         super::issues::current(&age)?;
-        return present(record(&tracker, &issues, found).to_string());
+        let mut out = record(&tracker, &issues, found);
+        let carried = rules::carried(&issues, number);
+        if !found.history.is_empty() {
+            out["history"] = found.history.iter().map(|event| json!({"at": event.at, "by": event.by, "what": event.field, "text": event.to})).collect();
+            out["carried"] = carried.iter().map(|(to, issues)| json!({"to": to.map(|to| format!("M{to}")), "issues": issues})).collect();
+        }
+        return present(out.to_string());
     }
     let mut open: Vec<Issue> = issues.iter().filter(|i| i.milestone == Some(number) && i.is_open()).cloned().collect();
     let rank = |i: &Issue| tracker.states.iter().position(|t| t.key == i.state);
@@ -198,13 +216,16 @@ pub fn milestones(args: Milestones) -> Result<String, Exit> {
     if let Some(reader) = reading::Reader::here() {
         let mut facts = vec![("Done", progress(&tracker, &issues, found))];
         facts.extend(found.due.as_deref().zip(today.as_deref()).map(|(due, today)| ("Due", reading::due(due, found.closed.is_none(), today))));
+        facts.extend(ends(&tracker, &issues, found, |at| at.local()));
         facts.extend(found.project.as_deref().and_then(|key| tracker.project(key)).map(|project| ("Project", project.name.clone())));
         let rows = open.iter().map(|issue| reading::row(&tracker, issue)).collect();
         return present(age + &reader.plan(&format!("{}  {}", found.name(), found.title), &facts, ("Goal", &found.description), &[("Open issues", rows)]));
     }
     let description = if found.description.is_empty() { String::new() } else { format!("{}\n", found.description) };
+    let ends: String =
+        ends(&tracker, &issues, found, |at| at.to_string()[..10].to_owned()).iter().map(|(what, text)| format!("{} {text}\n", what.to_lowercase())).collect();
     let lines: String = open.iter().map(|i| show::line(&tracker, i) + "\n").collect();
-    present(age + &line(&tracker, &issues, found, today.as_deref()) + &description + &lines)
+    present(age + &line(&tracker, &issues, found, today.as_deref()) + &description + &ends + &lines)
 }
 
 /// What a person has planned on the screen, where the description is bound to the one that was shown.
@@ -234,6 +255,31 @@ pub(super) fn planned(number: Option<u64>, edit: &MilestoneEdit) -> Result<Strin
         MilestoneEdit { before: Some(_), .. } => format!("{name} has its new place"),
         _ => format!("{name} is changed"),
     })
+}
+
+/// How it came to its end, and what went on elsewhere (MI-13).
+fn ends(tracker: &Tracker, issues: &[Issue], milestone: &Milestone, day: impl Fn(rules::Time) -> String) -> Vec<(&'static str, String)> {
+    let mut found = Vec::new();
+    for event in &milestone.history {
+        let what = match event.field.as_str() {
+            "proposed" => "Proposed",
+            "closed" => "Closed",
+            "reopened" => "Reopened",
+            "archived" => "Archived",
+            "removed" => "Removed",
+            _ => continue,
+        };
+        let words = event.to.as_str().map(|text| format!(": {text}")).unwrap_or_default();
+        found.push((what, format!("{} by {}{words}", day(event.at), event.by)));
+    }
+    // What was planned differently on the way is of no interest before the end.
+    if !found.is_empty() {
+        let place = |to: Option<u64>| to.map_or_else(|| "no milestone".into(), |to| format!("M{to}"));
+        let names = |issues: &[u64]| issues.iter().map(|number| tracker.name(*number)).collect::<Vec<_>>().join(", ");
+        let carried: Vec<_> = rules::carried(issues, milestone.number).iter().map(|(to, issues)| format!("{} to {}", names(issues), place(*to))).collect();
+        found.extend((!carried.is_empty()).then(|| ("Carried", carried.join("; "))));
+    }
+    found
 }
 
 /// Every milestone with its work, in the order in which it is given out (MI-12).

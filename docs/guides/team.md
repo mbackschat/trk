@@ -63,6 +63,18 @@ trk set 1 --state done
 
 If an agent needs a decision, it asks with `trk ask`, or stops with `trk stuck`. You answer with `trk answer`, and the next claim gets the answer.
 
+## End a milestone
+
+That every issue is done does not say that the goal is reached. This is the way from the last findings to the acceptance:
+
+1. **Say early what proves it.** The description of the milestone is the place: `trk milestone M1 --description "Proof: 12 refunds of the trial run in EUR and USD"`.
+2. **Sort what comes up.** Whoever finds something writes an issue: into the milestone if the goal needs it, `trk new "USD rounds wrong" --milestone M1 --state todo`, and otherwise without one. It is an idea then, and nobody starts it.
+3. **Look at what is left.** `trk milestone M1` lists what is open. What the goal does not need goes on elsewhere, in one change: `trk set 7 9 --milestone M2`.
+4. **Prove it.** Tell an agent "prove M1 and propose to close it". It does what the description says, writes an issue for each fault, and at the end `trk milestone M1 --propose "All 12 refunds are right, see docs/trial.md"`.
+5. **Accept it.** `trk mine` says `1 milestone to close`. Read the proof with `trk milestone M1`, and close it with `trk milestone M1 --close` or in [`trk tui`](screen.md). Is something missing? Put an issue into the milestone. The proposal is over then.
+
+Later `trk milestone M1` still says who closed it when, with which proof, and what went to which other milestone.
+
 ## What others see
 
 | Everybody who can read the repository | Only you, on this computer |

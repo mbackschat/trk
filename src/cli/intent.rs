@@ -141,9 +141,9 @@ pub fn edit(number: u64, edit: &Edit, by: &str) -> AttemptKey {
 }
 
 pub fn milestone(number: u64, edit: &MilestoneEdit, by: &str) -> AttemptKey {
-    let (changes, old) = delta!(edit, MilestoneEdit { title, description, closed }, due, before, archived, removed, project);
+    let (changes, old) = delta!(edit, MilestoneEdit { title, description, closed }, due, before, archived, removed, project, propose, evidence);
     // Earlier versions did not know the others, so one of their attempts cannot have meant this.
-    let before = MilestoneEdit { due: None, before: None, archived: None, removed: None, project: None, ..edit.clone() };
+    let before = MilestoneEdit { due: None, before: None, archived: None, removed: None, project: None, propose: None, evidence: None, ..edit.clone() };
     let legacy = (before == *edit).then(|| format!("milestone {number} {old} {by}"));
     AttemptKey::v1(by, json!(["milestone", number, changes]), legacy.as_deref())
 }

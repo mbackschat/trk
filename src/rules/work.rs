@@ -410,8 +410,10 @@ impl<'a> Work<'a> {
         let issue = self.issue(number)?;
         // An open issue in a closed milestone would be left out wherever people look for what is to be done.
         let milestone = issue.milestone.filter(|_| issue.completed.is_none() && issue.canceled.is_none());
-        if let Some(closed) = self.tracker.milestones.iter_mut().find(|m| Some(m.number) == milestone && m.removed.is_none()) {
+        let (name, context) = (self.name(number), self.context);
+        if let Some(closed) = self.tracker.milestones.iter_mut().find(|m| Some(m.number) == milestone && m.removed.is_none() && m.closed.is_some()) {
             (closed.closed, closed.archived) = (None, None);
+            closed.tell(context, "reopened", &format!("{name} is open again"));
         }
         let issue = self.issue(number)?;
         if !issue.batch {

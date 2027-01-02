@@ -198,6 +198,8 @@ pub struct Progress {
     pub all: usize,
     /// What is still open in it, in the order in which it is given out.
     pub open: Vec<Row>,
+    /// Who has asked a person to close it.
+    pub proposed: Option<String>,
 }
 
 /// One state of the tracker as a member sees it. Everything asked of it fits together.
@@ -334,7 +336,8 @@ impl<'a> Desk<'a> {
         let of = |milestone: &Milestone| {
             let (done, count) = rules::milestone_progress(&self.tracker, &all, milestone.number);
             let open = rows.iter().filter(|row| row.issue.milestone == Some(milestone.number)).cloned().collect();
-            Progress { milestone: milestone.clone(), done, all: count, open }
+            let proposed = milestone.proposed(&all).map(|event| event.by.clone());
+            Progress { milestone: milestone.clone(), done, all: count, open, proposed }
         };
         Ok(self.tracker.milestones.iter().filter(|milestone| milestone.is_listed()).map(of).collect())
     }

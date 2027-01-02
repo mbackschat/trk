@@ -313,7 +313,7 @@ A milestone is a goal that several issues reach together. It has a unique number
 
 1. Progress is the number of finished issues and of all that count. Canceled issues, duplicates and batches do not count; the parts of a batch do.
 2. A new sub-issue belongs to the milestone of its parent unless it names another one.
-3. A milestone can be closed when none of its issues is open. No issue can be added to a closed one, and reopening one of its issues opens it again.
+3. A milestone can be closed when none of its issues is open, and only [by a person](#the-end-of-a-milestone). No issue can be added to a closed one, and reopening one of its issues opens it again.
 4. Usually milestones do not change what an agent gets next. Priorities and relations do that. If their order is the schedule, a person turns on `trk settings --milestones-in-order true`: `trk next` then gives urgent work first, after it that of the current [sprint](sprints.md), if there is one, then the work of the first open milestone, by priority and age, and so on. Work without a milestone comes last. If nothing is ready in one milestone, the next one follows. Leave it off if several teams pursue different goals at the same time, or let each take its own with `--milestone`.
 5. `trk milestone --steps` shows the whole schedule: the open milestones in order, below each its open issues in the order in which they are given out, and what they wait for.
 6. `--due 2027-01-15` sets the last day and `--due none` clears it. Lists say how far away it is, by the [day of the tracker](#estimates-and-due-dates). `--before M2` puts a milestone before another one and `--before none` at the end. Without that they are in the order of their creation.
@@ -327,6 +327,23 @@ A milestone is a goal that several issues reach together. It has a unique number
 | `trk milestone M1 --remove --issues M2` | only `--all` | stay | belong to M2, which must be open |
 
 Without `--issues` a milestone with issues is not removed. The refusal says how many there are, how many of them are open, and names the choices. Everything happens in one change, closed issues included. `--restore` brings back an archived or removed milestone, open if it has open issues and otherwise closed. It does not fetch issues that have gone elsewhere, because somebody may have decided about them since. A number never means another milestone again. A title is free after a removal.
+
+### The end of a milestone
+
+That all issues are done does not say that the goal is reached. So a person closes a milestone, opens it again and archives it, and an agent can only propose the end, with what proves it:
+
+```text
+$ trk milestone M1 --propose "The trial run of 12 refunds passed in EUR and USD"
+M1 12/12  Refunds work
+proposed. A person closes it: trk milestone M1 --close
+```
+
+1. The proposal stands in `trk mine` and `trk status --problems` as `1 milestone to close`, and on the [screen](screen.md) with the milestone. It is refused as long as an issue of it is open. What is not finished is carried on first, in one change: `trk set 7 9 --milestone M2`.
+2. The person closes it with `trk milestone M1 --close`, if they like with their own `--evidence "…"`. If something is missing, they put an issue into it. That ends the proposal, and after the work it takes a new one.
+3. `trk milestone M1` keeps all of it: who proposed, closed, opened and archived it, when and with which words, and which issues went to which other milestone. An issue that is opened again opens its milestone, and that is named too. `--json` has the same as `history` and `carried`.
+4. An agent removes a milestone only if it has no issues.
+
+How to get there, from the last findings to the acceptance: [the guide for teams](../guides/team.md#end-a-milestone).
 
 ## An order by hand
 
@@ -433,3 +450,5 @@ Two people can move issues at the same time. Each move is judged by what is stor
 | MI-10 | Removing a milestone with issues needs one choice for all of them and is refused with count and choices otherwise. A repetition after a lost reply undoes no later decision, and a restored one collides with no title. |
 | MI-11 | If a person has turned it on, readiness, claims and steps follow the order of the milestones after urgent work, by the order that is stored when the claim is. Without it nothing changes. An agent cannot turn it on. |
 | MI-12 | One call shows all open milestones in order with their open issues, what each waits for, and how many issues have no milestone. |
+| MI-13 | Only a person closes, opens again and archives a milestone, and removes one that has issues. An agent proposes the end with its evidence, the person finds the proposal, and anything that is open in it afterwards makes it old. |
+| MI-14 | One call shows who proposed, closed and opened a milestone when and with which words, and which of its issues went to which other one, also after another version of trk has changed it. A milestone that never ended adds nothing to a reply. |

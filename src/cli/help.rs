@@ -35,7 +35,7 @@ const SECTIONS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("See", "all state steps markdown json"),
             ("Change", "title rename description description-file lead due milestones project before"),
-            ("End it or bring it back", "close reopen archive restore remove issues"),
+            ("End it or bring it back", "propose close evidence reopen archive restore remove issues"),
         ],
     ),
     (

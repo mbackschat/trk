@@ -120,6 +120,7 @@ pub(super) fn for_a_person(totals: &rules::Totals) -> String {
         of(totals.reviews, "review", "reviews"),
         of(totals.documents, "document", "documents"),
         of(totals.answers, "answer to confirm", "answers to confirm"),
+        of(totals.milestones, "milestone to close", "milestones to close"),
         of(totals.other, "other", "other"),
     ]
     .into_iter()
@@ -134,7 +135,9 @@ pub(super) fn for_a_person(totals: &rules::Totals) -> String {
 
 pub(super) fn to_decide(s: &Session, tracker: &Tracker) -> Result<rules::Totals, Exit> {
     let proposed = decisions::proposed(s, tracker)?;
-    Ok(rules::Totals::of(&rules::to_decide(&s.copy, &s.context, &proposed, |_| true)?))
+    let mut totals = rules::Totals::of(&rules::to_decide(&s.copy, &s.context, &proposed, |_| true)?);
+    totals.milestones = rules::to_close(&s.copy, tracker, |_| true)?.len();
+    Ok(totals)
 }
 
 fn refresh(s: &mut Session, fresh: bool, json: bool) -> Result<String, Exit> {

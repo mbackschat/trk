@@ -74,7 +74,7 @@ pub use decide::{Item as ToDecide, Kind as Waits, Proposed, Totals, to_decide};
 pub use labels::{LabelBasis, LabelGroup, LabelMode, define_labels};
 pub use mentions::mentions;
 pub use merges::Taken;
-pub use milestones::{MilestoneEdit, Removal, create_milestone, edit_milestone, milestone_number, milestone_progress, named};
+pub use milestones::{MilestoneEdit, Removal, carried, create_milestone, edit_milestone, milestone_number, milestone_progress, named, to_close};
 pub use mine::{Concern, Mine, Read, mine, news};
 pub use naming::{Edge, Named, OWN_WORDS, Relates, RelationEdit, RelationName, edit_relation};
 pub use obstacle::{Action, Obstacle, OpenPoints, Possible, Reason, possible};

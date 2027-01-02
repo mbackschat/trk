@@ -86,12 +86,13 @@ pub struct Totals {
     pub reviews: usize,
     pub documents: usize,
     pub answers: usize,
+    pub milestones: usize,
     pub other: usize,
 }
 
 impl Totals {
     pub fn all(&self) -> usize {
-        self.stopped + self.questions + self.reviews + self.documents + self.answers + self.other
+        self.stopped + self.questions + self.reviews + self.documents + self.answers + self.milestones + self.other
     }
 
     pub fn of(items: &[Item]) -> Self {

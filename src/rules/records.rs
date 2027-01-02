@@ -117,11 +117,26 @@ pub struct Milestone {
     /// Closed for good, also with open issues. The record stays, so that its number never means another one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed: Option<Time>,
+    /// Who proposed its end, closed it and opened it again, each with their words in `to` (MI-13). Earlier versions keep it and add nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<Event>,
     #[serde(flatten)]
     pub other: Map<String, Value>,
 }
 
 impl Milestone {
+    pub(super) fn tell(&mut self, context: &super::Context, field: &str, words: &str) {
+        let to = if words.is_empty() { Value::Null } else { Value::from(words) };
+        self.history.push(Event { at: context.now, by: context.by(), field: field.into(), from: Value::Null, to, other: Map::new() });
+    }
+
+    /// Whoever has proposed to close it, with the evidence. Anything that was open in it since then makes it old.
+    pub fn proposed<'a>(&self, issues: impl IntoIterator<Item = &'a Issue>) -> Option<&Event> {
+        let last = self.history.last().filter(|event| self.closed.is_none() && event.field == "proposed")?;
+        let settled = |issue: &Issue| issue.completed.or(issue.canceled).is_some_and(|at| at <= last.at);
+        issues.into_iter().filter(|issue| issue.milestone == Some(self.number)).all(settled).then_some(last)
+    }
+
     /// Whether it is among those that people look at.
     pub fn is_listed(&self) -> bool {
         self.archived.is_none() && self.removed.is_none()
