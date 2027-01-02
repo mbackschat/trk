@@ -836,6 +836,8 @@ impl App {
             }
             Act::MoveLeft => return self.carry(false),
             Act::MoveRight => return self.carry(true),
+            Act::Left if self.view != View::Board => return self.fold_around(),
+            Act::Right if self.view != View::Board => return self.unfold_or_open(),
             Act::Left => return self.across(-1),
             Act::Right => return self.across(1),
             Act::Suspend => return vec![Effect::Suspend],

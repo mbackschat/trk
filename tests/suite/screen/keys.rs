@@ -520,6 +520,8 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("r", &[Answer]),
         ("s", &[Sort]),
         ("<", &[MoveLeft]),
+        ("←", &[Left]),
+        ("→", &[Right]),
         ("Shift-→", &[MoveRight]),
         ("Shift-←", &[MoveLeft]),
         ("p", &[Plan(Of::Priority)]),
@@ -638,7 +640,7 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
         }
     }
     assert!(pages > 20, "only {pages} pages were read");
-    // Messages of the program. The letters a and x and the digits are words and numbers as well, so only the review sees them.
+    // Messages of the program. The letters a and x and the digits are words and numbers as well, so only the review sees them. An arrow also leads from one value to the next.
     for file in
         rust(&root.join("src/tui")).into_iter().chain([root.join("src/tui.rs"), root.join("src/cli/screen.rs")]).filter(|file| !file.ends_with("keys.rs"))
     {
@@ -652,7 +654,7 @@ fn ui_21_documents_and_messages_name_the_keys_of_the_table() {
                     let key = word.trim_matches(['.', ',', ':', '(', ')']);
                     // Directly after a value it is a unit, as in "5 s".
                     let is_unit = n > 0 && words[n - 1].ends_with('}');
-                    if known(key).is_some() && !is_unit && !["a", "x", "0", "1", "2", "3", "4", "/"].contains(&key) {
+                    if known(key).is_some() && !is_unit && !["a", "x", "0", "1", "2", "3", "4", "/", "→"].contains(&key) {
                         wrong.push(format!("{file}:{}: {key} is written by hand, take it from the table", at + 1));
                     }
                 }

@@ -205,6 +205,27 @@ fn ui_48_the_parts_of_an_issue_are_folded_to_one_row() {
     assert!(board.seen().contains("PAY-4  Below it"));
     board.click("▾ ◌ PAY-3");
     assert!(board.seen().contains("└ ▸ ◌ PAY-3  Group · 1 folded"), "{}", board.seen());
+    // The arrows fold what is around the chosen row, from the inside to the outside, and open it again. The last line says so (TRK-347).
+    board.press(keys![Right]);
+    assert!(board.seen().contains("└ ▾ ◌ PAY-3  Group"), "{}", board.seen());
+    board.press(keys![Down]);
+    assert!(board.seen().contains(&format!("{} these parts", label(Act::Left))), "{}", board.seen());
+    board.press(keys![Left]);
+    assert!(chosen(&board.seen(), "PAY-3") && board.seen().contains("▸ ◌ PAY-3  Group · 1 folded"), "{}", board.seen());
+    board.press(keys![Left]);
+    assert!(
+        chosen(&board.seen(), "PAY-1")
+            && board.seen().contains("PAY-1  Parent · 3 folded")
+            && board.seen().contains(&format!("{} the section", label(Act::Left)))
+    );
+    board.press(keys![Left]);
+    assert!(board.app.is_folded(&trk::work::By::State("todo".into())) && !board.seen().contains(&label(Act::Left)), "{}", board.seen());
+    board.press(keys![Left]);
+    assert!(board.seen().contains("this is folded already"), "{}", board.seen());
+    board.press(keys![Right]);
+    assert!(chosen(&board.seen(), "PAY-1") && board.seen().contains("PAY-1  Parent · 3 folded"), "{}", board.seen());
+    board.press(keys![Right]);
+    assert!(board.seen().contains("▾ ◌ PAY-1  Parent") && board.app.opened.is_empty(), "{}", board.seen());
     // A part without parts folds its section, as before.
     board.choose(2);
     board.press(keys![Fold]);

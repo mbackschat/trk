@@ -106,7 +106,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Accept a decision of the project | In the first tab `a` on the row that says `decide`, or `8` and the document. `a` accepts it, `b` rejects it, and `s` has other words. The change is in the file, so commit it. |
 | Read or find a document | `8`, and `/` with words from its text. It opens where they stand. `E` opens the file in your editor. |
 | See only the work of one team | `f`, `label`, `Enter`, and then the label. It holds in every tab until `Esc`, and the highlighted line says so. A view that is kept in the project: `/` and `--view payments`. |
-| See how far each milestone, label or person is | `3` `g`, then what to list the work by. `Z` folds all sections to one line each, `z` only the one you are in, and `Enter` opens it. |
+| See how far each milestone, label or person is | `3` `g`, then what to list the work by. `Z` folds all sections to one line each, `←` only what you are in, a parent or the section, and `→` opens it again. |
 | Say what agents do next | `6`, then `K` and `J` move an issue up and down. Between priorities it is `p`. |
 | Move work on a board | `7`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
 | Give chosen issues to an agent | `y` and `Enter` copy `trk next 3 8`. Paste it into the session. The same menu has their numbers and links. |

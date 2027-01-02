@@ -114,6 +114,19 @@ pub type Fold = (View, By, bool);
 /// A parent whose parts are folded: on which tab, and whether among what was searched.
 pub type Family = (View, bool, u64);
 
+/// What is open around the chosen row, the nearest first.
+pub(super) enum Around {
+    Parts {
+        of: u64,
+    },
+    /// How many rows above the chosen one it stands.
+    Parent {
+        of: u64,
+        above: usize,
+    },
+    Section(By),
+}
+
 /// A row that is in sight, and how it stands among its family.
 pub struct Kin<'a> {
     pub row: &'a Row,
@@ -289,6 +302,50 @@ impl App {
                 self.message = Some(Said::no("there are no issues here to fold".into()));
                 Vec::new()
             }
+        }
+    }
+
+    /// What the left arrow folds: the nearest thing around the chosen row that is open.
+    pub(super) fn around(&self) -> Option<Around> {
+        if self.view == View::Board {
+            return None;
+        }
+        if let Some(number) = self.parent_here().filter(|number| !self.families.contains(&self.family_of(*number))) {
+            return Some(Around::Parts { of: number });
+        }
+        let (place, by) = self.section_here()?;
+        if let Some(Item::Issue(number)) = self.subject() {
+            let sections = self.sections();
+            let family = self.family(&sections.get(place)?.1);
+            let at = family.iter().position(|kin| kin.row.issue.number == number)?;
+            if let Some(up) = (0..at).rev().find(|up| family[*up].folded.is_some() && family[*up].depth < family[at].depth) {
+                return Some(Around::Parent { of: family[up].row.issue.number, above: at - up });
+            }
+        }
+        by.filter(|by| !self.is_folded(by)).map(Around::Section)
+    }
+
+    pub(super) fn fold_around(&mut self) -> Vec<Effect> {
+        match self.around() {
+            Some(Around::Parts { of }) => self.fold_family(of),
+            Some(Around::Parent { of, above }) => {
+                let row = self.row().saturating_sub(above);
+                self.chosen[self.view as usize] = self.items().get(row).copied();
+                self.fold_family(of)
+            }
+            Some(Around::Section(by)) => self.fold(&by),
+            None => Vec::new(),
+        }
+    }
+
+    /// The way back from the left arrow. Where nothing is folded it opens the page, which the same arrow closes.
+    pub(super) fn unfold_or_open(&mut self) -> Vec<Effect> {
+        if let Some(number) = self.parent_here().filter(|number| self.families.contains(&self.family_of(*number))) {
+            return self.fold_family(number);
+        }
+        match self.section_here().and_then(|(_, by)| by).filter(|by| self.is_folded(by)) {
+            Some(by) => self.fold(&by),
+            None => self.press(Act::Open),
         }
     }
 

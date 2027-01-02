@@ -121,7 +121,8 @@ fn ui_43_tables_code_and_finished_parts_are_told_apart() {
     };
     assert_eq!((page("Finished part"), page("Open part")), (true, false), "{text}");
     // Only what somebody else waits for is news, not that a parent needs its parts.
-    assert!(text.contains("blocks 1") && text.matches("blocks ").count() == 1, "{text}");
+    let wide = lines(&drawn(&mut board, (170, 40), false)).join("\n");
+    assert!(wide.contains("blocks 1") && wide.matches("blocks ").count() == 1, "{wide}");
     // Too many columns for a narrow page still have all their words.
     let narrow = lines(&drawn(&mut board, (40, 30), false)).join("\n");
     assert!(!narrow.contains("…\n…"), "{narrow}");

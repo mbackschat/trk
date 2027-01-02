@@ -294,7 +294,9 @@ pub const KEYS: &[Binding] = &[
     // After the key that closes it, because a small window has room for three.
     key!(&[Place::New], Act::NewLine, "Alt-Enter", "new line", true, (KeyCode::Enter, KeyModifiers::ALT), (KeyCode::Char('j'), CONTROL)),
     key!(&[Place::Note], Act::Close, "Enter", "close", false, (KeyCode::Enter, NONE)),
-    key!(&[Place::List], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE), (KeyCode::Right, NONE)),
+    key!(&[Place::List], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE)),
+    key!(&[Place::List], Act::Left, "←", "fold", true, (KeyCode::Left, NONE)),
+    key!(&[Place::List], Act::Right, "→", "unfold, or open", false, (KeyCode::Right, NONE)),
     key!(&[Place::Board], Act::Open, "Enter", "open", true, (KeyCode::Enter, NONE)),
     key!(&[Place::Board], Act::Left, "←", "the column before", true, (KeyCode::Left, NONE)),
     key!(&[Place::Board], Act::Right, "→", "the next column", true, (KeyCode::Right, NONE)),

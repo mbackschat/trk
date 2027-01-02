@@ -97,6 +97,10 @@ impl App {
             }
             Act::Down | Act::PageDown | Act::Last => "this is the end",
             Act::Up | Act::PageUp | Act::First => "this is the beginning",
+            Act::Left if self.view != View::Board => match self.subject() {
+                Some(Item::Folded(_)) => "this is folded already",
+                _ => "there is nothing here to fold",
+            },
             Act::Left => "this is the first column",
             Act::Right => "this is the last column",
             _ => match self.subject() {

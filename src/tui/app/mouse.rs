@@ -128,7 +128,7 @@ impl App {
     }
 
     /// As if the key for it was pressed here, with everything that belongs to that.
-    fn press(&mut self, act: Act) -> Vec<Effect> {
+    pub(super) fn press(&mut self, act: Act) -> Vec<Effect> {
         match keys::event(self.place(), act) {
             Some(key) => self.update(super::Message::Key(key)),
             None => Vec::new(),

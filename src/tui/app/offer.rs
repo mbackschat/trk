@@ -1,5 +1,5 @@
 //! What can be done here now: the keys in the last lines, and the list of all keys, from which each can be run (UI-45).
-use super::{App, Effect, Item, Message, said::Said, said::Tone};
+use super::{App, Effect, Item, Message, said::Said, said::Tone, sections::Around};
 use crate::{
     rules::{Action, Reason},
     tui::{
@@ -43,6 +43,7 @@ impl App {
             Act::Only => on_milestone,
             Act::NextLink => !self.links().is_empty(),
             Act::Open if !self.opened.is_empty() => !self.links().is_empty(),
+            Act::Left if self.view != View::Board => self.around().is_some(),
             Act::Open | Act::Left | Act::Right => !self.items().is_empty(),
             Act::MoveRight => !rows.is_empty(),
             Act::NewMilestone => self.view == View::Milestones,
@@ -57,6 +58,12 @@ impl App {
         let on_milestone = matches!(self.subject(), Some(Item::Milestone(_)));
         match (binding.act, &self.dialog) {
             (Act::Open, None) if matches!(self.subject(), Some(Item::Folded(_))) => "open the section",
+            (Act::Left, None) if self.view != View::Board => match self.around() {
+                Some(Around::Parts { .. }) => "fold its parts",
+                Some(Around::Parent { .. }) => "fold these parts",
+                Some(Around::Section(_)) => "fold the section",
+                None => binding.words,
+            },
             (Act::Sort, None) if on_milestone => "close it",
             (Act::SendBack, None) if self.decides_document() => "reject it",
             (Act::Accept, None) if !self.recorded().is_empty() => "confirm it",
