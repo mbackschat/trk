@@ -3,7 +3,12 @@ use super::{Documents, Paper, Sections};
 use crate::{
     rules::{self, Issue, SCHEDULED, Time, Tracker},
     tracker::Collected,
-    tui::{complete, keys::View},
+    tui::{
+        complete,
+        draw::Theme,
+        keys::View,
+        settings::{File, groups},
+    },
     work::{By, Figures, Page, Progress, Row, Section},
 };
 use std::{
@@ -40,6 +45,8 @@ pub struct Shown {
     pub issues: Vec<Known>,
     /// Texts that were not finished, by what they are for.
     pub drafts: BTreeMap<String, String>,
+    /// The files with settings that hold here.
+    pub files: Vec<File>,
     /// The program that opens a whole issue.
     pub editor: String,
     /// What was searched, and all issues that fit, also closed ones if they were asked for.
@@ -103,7 +110,7 @@ impl Shown {
             View::Backlog => backlog,
             View::Sprint => sprints,
             View::Milestones => return None,
-            View::Figures | View::Documents => &NO_ROWS,
+            View::Figures | View::Documents | View::Settings => &NO_ROWS,
         })
     }
 
@@ -116,7 +123,7 @@ impl Shown {
             View::Order => &self.order,
             View::Backlog => &self.backlog,
             View::Sprint => &self.sprints,
-            View::Figures | View::Documents => &NO_ROWS,
+            View::Figures | View::Documents | View::Settings => &NO_ROWS,
             View::Milestones => return None,
         })
     }
@@ -131,6 +138,10 @@ impl Shown {
         if view == View::Documents {
             let all = self.documents.as_ref().map_or(0, |documents| documents.all.len());
             return (self.shelves.iter().map(|(_, papers)| papers.len()).sum(), all);
+        }
+        if view == View::Settings {
+            let count = |words: &[String]| groups(&self.facts(Theme::default()), &self.files, words).iter().map(|group| group.settings.len()).sum();
+            return (count(if self.searched { &self.words } else { &[] }), count(&[]));
         }
         let counts = |section: &&Section| section.by != By::Closed && (view != View::Work || self.is_planned(&section.by));
         let rows = |page: &Page| page.sections.iter().filter(counts).map(|section| section.rows.len()).sum();

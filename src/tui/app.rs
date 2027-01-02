@@ -10,6 +10,7 @@ use super::{
     Theme,
     decide::{self, Dialog, Order, What},
     keys::{self, Act, Place, View, sign},
+    settings::Whose,
     worker::{Delivery, Evidence},
 };
 use crate::{
@@ -114,6 +115,8 @@ pub enum Message {
     TextKept,
     /// Something that was typed could not be kept.
     NotKept(String),
+    /// What the file of the person says after it was edited.
+    Theme(Theme),
     /// What there is to say about the colors that were chosen, or nothing.
     Colors(Result<(), String>),
     Loaded(Result<Box<Shown>, String>),
@@ -141,6 +144,8 @@ pub enum Effect {
     /// The documents of the checkout.
     Documents,
     EditDocument(String),
+    /// The same with a file of the settings.
+    EditSettings(Whose),
     /// The projects of this computer.
     Projects,
     /// Whether this one can be opened.
@@ -221,6 +226,8 @@ pub enum Item {
     Folded(usize),
     /// By its place among all that were ever seen, which stays the same.
     Document(usize),
+    /// By its place among all of them, whatever a search shows.
+    Setting(usize),
 }
 
 /// One opened page over the list. Esc goes back to the one below.
@@ -263,6 +270,8 @@ pub struct App {
     pub over: Option<usize>,
     pub message: Option<Said>,
     pub theme: Theme,
+    /// Whether NO_COLOR is set, which wins over what was chosen.
+    pub plain: bool,
     /// Tells its decisions from those of another screen in the same clone.
     pub screen: String,
     pub dialog: Option<Dialog>,
@@ -389,6 +398,7 @@ impl Default for App {
             over: None,
             message: None,
             theme: Theme::default(),
+            plain: false,
             screen: String::new(),
             dialog: None,
             asked_about: Vec::new(),
@@ -562,6 +572,10 @@ impl App {
             Message::TextKept => {
                 self.keeping = self.keeping.saturating_sub(1);
                 self.leave()
+            }
+            Message::Theme(theme) => {
+                self.theme = theme;
+                Vec::new()
             }
             Message::Colors(result) => {
                 if let Err(why) = result {
@@ -830,9 +844,9 @@ impl App {
             Act::Release => return self.release(),
             Act::Mouse => return self.switch_mouse(),
             Act::Projects => return self.choose_project(),
-            Act::Settings => return self.settings(),
-            Act::Fields if self.view == View::Documents => {
-                self.message = Some(Said::no(format!("those are fields of issues. Documents are found by their words: {}", sign(Act::Filter))));
+            Act::Fields if matches!(self.view, View::Documents | View::Settings) => {
+                let what = if self.view == View::Settings { "Settings" } else { "Documents" };
+                self.message = Some(Said::no(format!("those are fields of issues. {what} are found by their words: {}", sign(Act::Filter))));
             }
             Act::Fields => {
                 self.opened.clear();
@@ -886,6 +900,10 @@ impl App {
                 effects.extend(self.needs_documents());
                 return effects;
             }
+            Act::Edit | Act::Editor | Act::Open if matches!(self.subject(), Some(Item::Setting(_))) => {
+                let Some(Item::Setting(place)) = self.subject() else { return Vec::new() };
+                return self.change_setting(place);
+            }
             Act::Edit => return self.begin_correction(),
             Act::Ask => {
                 if let Some(row) = self.single() {
@@ -896,7 +914,7 @@ impl App {
             Act::Editor => match self.subject() {
                 Some(Item::Issue(number)) => return vec![Effect::Edit(number)],
                 Some(Item::Milestone(_)) => self.message = Some(Said::no(format!("{} edits a milestone", sign(Act::Edit)))),
-                Some(Item::Earlier | Item::Figure(_) | Item::Folded(_) | Item::Document(_)) | None => {}
+                Some(Item::Earlier | Item::Figure(_) | Item::Folded(_) | Item::Document(_) | Item::Setting(_)) | None => {}
             },
             Act::Open if matches!(self.subject(), Some(Item::Folded(_))) => return self.fold_here(),
             Act::Open if self.subject() == Some(Item::Earlier) => return self.narrow("--state closed".into()),

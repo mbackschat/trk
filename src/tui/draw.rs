@@ -7,6 +7,7 @@ mod figures;
 mod help;
 mod lists;
 mod look;
+mod settings;
 
 use super::{
     app::{App, Field, Item, Shown, Spot, Tone},
@@ -67,11 +68,12 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     }
     let counts = app.view == View::Figures && app.opened.is_empty();
     let papers = app.view == View::Documents && app.opened.is_empty();
-    let menus = if has_bar && !counts && !papers { fields(app, theme, area.width.into()) } else { Vec::new() };
+    let sets = app.view == View::Settings && app.opened.is_empty();
+    let menus = if has_bar && !counts && !papers && !sets { fields(app, theme, area.width.into()) } else { Vec::new() };
     let [head, search, bar, upper, body, lower, foot] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(searching.len().min(usize::from(area.height) / 3) as u16),
-        Constraint::Length(u16::from(!menus.is_empty() || has_bar && (counts || papers))),
+        Constraint::Length(u16::from(!menus.is_empty() || has_bar && (counts || papers || sets))),
         Constraint::Length(1),
         Constraint::Min(1),
         Constraint::Length(1),
@@ -107,6 +109,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     }
     if let Some(shown) = app.shown.as_ref().filter(|_| papers) {
         frame.render_widget(Paragraph::new(Line::from(documents::counted(shown, theme))), bar);
+    }
+    if sets {
+        let words =
+            format!(" Each row says what holds now. {} changes it, and what is for everybody is stored only after one more question", keys::sign(Act::Open));
+        frame.render_widget(Paragraph::new(page::fit(&words, bar.width.into())).style(theme.quiet()), bar);
     }
     let mut x = bar.x;
     for (field, spans) in &menus {
@@ -145,7 +152,10 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         let (left, right) = behind(frame, app, theme, middle, boxed, false);
         // What it is about stays as it is. A new issue is about nothing that stands there.
         let evidence = right.filter(|_| !whole && app.part().is_none());
-        dim(frame, &[foot, evidence.unwrap_or_default()]);
+        // Colors are tried on everything.
+        if app.previewed().is_none() {
+            dim(frame, &[foot, evidence.unwrap_or_default()]);
+        }
         let place = evidence.and(left).map_or(middle, |left| Rect { width: left.width, ..middle });
         popover(frame, app, theme, place, Stands::Middle, floats);
     } else if whole {
@@ -351,7 +361,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     let (left, right) = if boxed && app.view != View::Figures {
         let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Min(1)]).areas(area);
         (Some(left), Some(right))
-    } else if opened.is_some() {
+    } else if opened.is_some() || app.previewed().is_some() {
         (None, Some(area))
     } else {
         (Some(area), None)
@@ -517,7 +527,15 @@ fn search(app: &App, theme: Theme, width: usize, has_bar: bool) -> Vec<Line<'sta
     if app.filter.is_empty() {
         let (key, menu) = (keys::sign(Act::Filter), keys::sign(Act::Fields));
         let what = if app.view == View::Figures && app.opened.is_empty() { "the time" } else { "what to show" };
-        let words = if width < NARROW { format!("{key} types, {menu} chooses") } else { format!("press {key} to type, {menu} to choose {what}") };
+        // Those have no fields to choose by.
+        let only_words = matches!(app.view, View::Documents | View::Settings);
+        let words = if only_words {
+            format!("press {key} to type")
+        } else if width < NARROW {
+            format!("{key} types, {menu} chooses")
+        } else {
+            format!("press {key} to type, {menu} to choose {what}")
+        };
         let sorted = app.shown.as_ref().filter(|_| !has_bar).and_then(|shown| Field::Sort.now(shown, &app.query())).filter(|sort| !sort.is_empty());
         let sorted = sorted.map(|sort| format!(" · {}", page::clean(&sort))).unwrap_or_default();
         // Where no menu says it. It is no search, so it is not highlighted.
@@ -560,12 +578,14 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
         match view {
             // They count all issues, also those that a search hides.
             View::Figures => None,
+            // Options of a search are about issues.
+            View::Settings if shown.words.is_empty() => None,
             // Until they have been read, nobody knows.
             _ if shown.searched => (view != View::Documents || shown.documents.is_some()).then(|| shown.count(view).0),
             View::Documents => None,
             View::You | View::Agents | View::Work | View::Backlog => Some(shown.count(view).0),
             View::Milestones => Some(shown.schedule().count()),
-            View::Order | View::Board | View::Sprint => None,
+            View::Order | View::Board | View::Sprint | View::Settings => None,
         }
     };
     // From all that is worth knowing to the least that says where one is.
@@ -578,6 +598,7 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
         Form { title: 0, count: Count::You, longest: Some(4), air: 1 },
         Form { title: 0, count: Count::You, longest: Some(4), air: 0 },
         Form { title: 0, count: Count::You, longest: Some(3), air: 0 },
+        Form { title: 0, count: Count::You, longest: Some(2), air: 0 },
     ];
     // What tells where a search has found something is worth more than whole names.
     let searched = app.shown.as_ref().is_some_and(|shown| shown.searched);
@@ -596,9 +617,9 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
         for view in app.tabs() {
             let (from, here) = (wide(&spans), view == app.view);
             let whole = if form.title == 3 || view != View::You { name(view) } else { "You" };
-            // One that is that short stays whole, and so does the chosen one. Of the others three letters are enough.
+            // One that is that short stays whole, and so does the chosen one. Of the others three letters are enough, or two.
             let name: String = match form.longest {
-                Some(longest) if !here && whole.len() > longest => whole.chars().take(3).collect(),
+                Some(longest) if !here && view != View::You && whole.len() > longest => whole.chars().take(longest.min(3)).collect(),
                 _ => whole.into(),
             };
             let counts = form.count == Count::All || view == View::You;
@@ -655,7 +676,12 @@ fn strip(app: &App, theme: Theme, width: usize, waiting: Option<usize>) -> Tabs 
     };
     let here = tabs.iter().position(|view| *view == app.view).unwrap_or_default();
     let (mut from, mut to) = (here, here + 1);
-    let fits = |from: usize, to: usize| tabs[from..to].iter().map(|view| Span::raw(words(*view)).width()).sum::<usize>() + 3 <= width;
+    // The last one has a place of its own at the end, because no number leads to it.
+    let end = format!(" {}{}", keys::sign(Act::View(View::Settings)), if width < 30 { "" } else { "Set" });
+    let fits = |from: usize, to: usize| {
+        let more = if to < tabs.len() { end.len() } else { 0 };
+        tabs[from..to].iter().map(|view| Span::raw(words(*view)).width()).sum::<usize>() + 3 + more <= width
+    };
     loop {
         if from > 0 && fits(from - 1, to) {
             from -= 1;
@@ -674,6 +700,10 @@ fn strip(app: &App, theme: Theme, width: usize, waiting: Option<usize>) -> Tabs 
         spans.push(if at == here { Span::styled(format!("[{}]", words.trim()), theme.tab()) } else { Span::raw(words) });
     }
     spans.push(Span::styled(if to < tabs.len() { "›" } else { " " }, theme.title()));
+    if to < tabs.len() && usize::from(x) + 1 + end.len() <= width {
+        places.push((View::Settings, x + 1, end.len() as u16));
+        spans.push(Span::styled(end, theme.heading()));
+    }
     spans.extend((app.fetching || app.shown.is_none()).then(|| Span::styled("…", theme.quiet())));
     (Line::from(spans), places)
 }
@@ -690,6 +720,7 @@ fn name(view: View) -> &'static str {
         View::Documents => "Docs",
         View::Figures => "Stats",
         View::Sprint => "Sprint",
+        View::Settings => "Settings",
     }
 }
 
@@ -926,6 +957,7 @@ fn subject(app: &App, shown: &Shown, theme: Theme, link: Option<usize>, width: u
         Some(Item::Figure(place)) => figures_behind(shown, app.period, place)
             .map_or_else(Page::default, |(title, issues)| page::several(shown, "Figure", &title, &issues, theme, link, width)),
         Some(Item::Document(place)) => shown.document(place).map_or_else(Page::default, |one| documents::page(shown, one, theme, link, width)),
+        Some(Item::Setting(place)) => settings::page(app, shown, place, theme, width),
         Some(Item::Folded(_)) if app.view == View::Documents => documents::folded(app, shown, theme, width),
         Some(item @ Item::Folded(_)) => {
             let Some((by, issues)) = app.within(item) else { return Page::default() };

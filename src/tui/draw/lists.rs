@@ -159,7 +159,8 @@ fn edges(left: &str, right: &str, width: usize) -> String {
 pub(super) fn nothing(app: &App, shown: &Shown) -> String {
     if shown.searched {
         // The board shows the same issues as two others.
-        let others = app.tabs().filter(|view| *view != View::Board).map(|view| (view, shown.count(view).0));
+        let finds = |view: &View| *view != View::Board && (*view != View::Settings || !shown.words.is_empty());
+        let others = app.tabs().filter(finds).map(|view| (view, shown.count(view).0));
         let others: Vec<_> =
             others.filter(|(_, count)| *count > 0).map(|(view, count)| format!("{} {} ({count})", keys::sign(Act::View(view)), name(view))).collect();
         return match (shown.filter == app.query(), others.is_empty()) {
@@ -207,7 +208,7 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
         View::Order => {
             let words = format!(
                 "Agents take the highest priority first, and within it the oldest. {up} and {down} move an issue, and agents follow that once the settings say so: {}",
-                keys::sign(Act::Settings)
+                keys::sign(Act::View(View::Settings))
             );
             lines.extend(page::wrap(vec![Span::styled(words, theme.quiet())], width));
         }
@@ -338,6 +339,9 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
     };
     if app.view == View::Documents {
         return super::documents::rows(app, shown, theme, width, heads);
+    }
+    if app.view == View::Settings {
+        return super::settings::rows(app, shown, theme, width);
     }
     let Some(page) = app.page() else {
         let all = shown.schedule().flat_map(|(_, rows)| rows).chain(shown.loose()).map(|row| (row, &By::Nothing));

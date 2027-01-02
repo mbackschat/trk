@@ -61,7 +61,7 @@ fn ui_50_what_is_not_planned_is_ranked_planned_and_dropped_in_its_own_tab() {
     assert!(screen.ends().success());
 }
 
-/// UI-52: Ten tabs have room in every window, and each of them can still be told from the others.
+/// UI-52: Eleven tabs have room in every window, and each of them can still be told from the others.
 #[test]
 fn ui_52_every_tab_is_in_sight_at_60_columns() {
     use ratatui::{Terminal, backend::TestBackend};
@@ -81,7 +81,7 @@ fn ui_52_every_tab_is_in_sight_at_60_columns() {
             assert!(plain.contains(&format!("[{}", whole.replace(' ', ""))), "{width}: {line}");
             for other in app.tabs() {
                 let sign = sign(Act::View(other));
-                let short: String = tab(other).trim_start_matches(sign).trim().chars().take(3).collect();
+                let short: String = tab(other).trim_start_matches(sign).trim().chars().take(if width == 60 { 2 } else { 3 }).collect();
                 assert!(plain.contains(&format!("{sign}{short}")), "{sign} {short} at {width}: {line}");
             }
         }

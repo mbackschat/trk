@@ -3,6 +3,7 @@ use super::{
     Theme,
     app::{Documents, Elsewhere, MINUTE, Message, Shown, Undoable},
     decide::Order,
+    settings::Whose,
 };
 use crate::{
     rules::Unmerged,
@@ -41,6 +42,10 @@ pub trait Source {
     fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String>;
     /// Keeps a text that is not finished, or forgets it if it is empty.
     fn keep(&mut self, place: &str, text: &str) -> Result<(), String>;
+    /// Opens a file with settings in the editor, also one that is not there yet.
+    fn edit_settings(&mut self, whose: Whose) -> Result<String, String>;
+    /// The colors as they are in the file of this person now.
+    fn theme(&mut self) -> Result<Theme, String>;
     /// Keeps the colors that this person has chosen, for all projects.
     fn colors(&mut self, theme: Theme) -> Result<(), String>;
     /// Issues that may be about the same as this title.
@@ -82,8 +87,14 @@ pub enum Call {
 }
 
 pub enum Ask {
-    Load { anew: bool, filter: String },
-    Keep { place: String, text: String },
+    Load {
+        anew: bool,
+        filter: String,
+    },
+    Keep {
+        place: String,
+        text: String,
+    },
     Colors(Theme),
     Alike(String),
     Undoable(Vec<u64>),
@@ -91,9 +102,17 @@ pub enum Ask {
     Edit(u64),
     Documents,
     EditDocument(String),
+    EditSettings(Whose),
+    /// What the file of the person says about colors now.
+    Theme,
     Projects,
     Try(Elsewhere),
-    Decide { screen: String, instead_of: Vec<u64>, decided: Vec<Decided>, texts: Vec<String> },
+    Decide {
+        screen: String,
+        instead_of: Vec<u64>,
+        decided: Vec<Decided>,
+        texts: Vec<String>,
+    },
 }
 
 pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Message>) {
@@ -140,6 +159,11 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
                     Err(why) => Message::NotKept(why),
                 },
                 Ask::Colors(theme) => Message::Colors(source.colors(theme)),
+                Ask::EditSettings(whose) => Message::Edited(source.edit_settings(whose)),
+                Ask::Theme => match source.theme() {
+                    Ok(theme) => Message::Theme(theme),
+                    Err(why) => Message::Edited(Err(why)),
+                },
                 Ask::Alike(title) => {
                     let found = source.alike(&title);
                     Message::Alike(title, found)

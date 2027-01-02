@@ -92,6 +92,12 @@ fn ui_31_a_filter_is_chosen_without_knowing_an_option() {
     }
 }
 
+/// The first line says that something fits in this tab, in whatever form it has room for.
+fn finds_one(text: &str, view: View) -> bool {
+    let (line, name) = (text.replace(' ', ""), tab(view).replace(' ', ""));
+    [&name[..4], &name].iter().any(|name| line.contains(&format!("{name}1")))
+}
+
 /// UI-30: The owner pressed Enter on a row, was in another tab in another mode, and the list was gone (TRK-295, 2027-01-01).
 #[test]
 fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
@@ -134,7 +140,7 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
             );
             assert!(!text.contains(&format!("{} 0", tab(View::Figures))), "they count all issues: {text}");
             // From 80 columns on the numbers are there, and names are cut for them.
-            let has_one = |view| [&tab(view)[..5], &tab(view)].iter().any(|name| text.contains(&format!("{name} 1")));
+            let has_one = |view| finds_one(&text, view);
             assert!(size.0 < 80 || has_one(View::Work) && has_one(View::Order), "{text}");
         }
         // An order is that of all.
@@ -411,9 +417,7 @@ fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
         let text = screen.shows("Search: --pri");
         assert!(!text.contains("unexpected") && !text.contains("error"), "{text}");
         screen.press(keys!["ority high"]);
-        screen.until("also in Backlog", |text| {
-            order(text) == [1] && text.contains("1 of 3") && (size.0 != 80 || text.contains(&format!("{} 1", &tab(View::Backlog)[..5])))
-        });
+        screen.until("also in Backlog", |text| order(text) == [1] && text.contains("1 of 3") && (size.0 != 80 || finds_one(text, View::Backlog)));
         // Whoever stops typing is where they were.
         screen.press(keys![Close]);
         let text = screen.until("all again", |text| order(text) == [1, 2, 3] && text.contains("Search: press /"));

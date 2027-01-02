@@ -7,10 +7,13 @@ use super::{
     settings,
 };
 use crate::{
-    project,
+    project::{self, Reach},
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Shared, Standing},
-    tui::{self, Act, Delivery, Documents, Elsewhere, Evidence, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab},
+    tui::{
+        self, Act, Delivery, Documents, Elsewhere, Evidence, File, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab,
+        Whose, without_color,
+    },
     work::{Commit, Desk, Detail, Split},
 };
 use serde_json::{Value, json};
@@ -26,7 +29,7 @@ pub struct Screen {
     /// No bell when something new waits for you
     #[arg(long)]
     silent: bool,
-    /// Begin with this tab: you, agents, work, backlog, milestones, order, board, docs, stats, sprint. Otherwise it is the last one
+    /// Begin with this tab: you, agents, work, backlog, milestones, order, board, docs, stats, sprint, settings. Otherwise it is the last one
     #[arg(long, value_name = "TAB")]
     tab: Option<String>,
     /// Only says why it cannot be opened
@@ -143,16 +146,13 @@ pub fn run(screen: Screen) -> Result<String, Exit> {
     })
 }
 
-/// https://no-color.org: any value but an empty one.
-fn without_color() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
-}
-
 /// The colors for whoever reads this at a terminal.
 pub fn colors() -> Result<Theme, Exit> {
-    if without_color() {
-        return Ok(Theme::None);
-    }
+    if without_color() { Ok(Theme::None) } else { kept_colors() }
+}
+
+/// What the person has chosen, whatever this terminal wants.
+fn kept_colors() -> Result<Theme, Exit> {
     let Some(name) = project::colors()? else { return Ok(Theme::default()) };
     let all = || Theme::ALL.map(Theme::name).join(", ");
     Theme::named(&name).ok_or_else(|| format!("\"{name}\" is no choice for colors in your settings. Use one of: {}", all()).into())
@@ -379,6 +379,7 @@ impl Commands {
                 collected,
                 drafts,
                 editor: editor_name(),
+                files: settings_files(),
             })
         })
     }
@@ -391,10 +392,52 @@ fn editor_name() -> String {
     NAME.get_or_init(|| first().unwrap_or_default()).clone()
 }
 
+fn whose_is(reach: Option<Reach>) -> Whose {
+    match reach {
+        None => Whose::Person,
+        Some(Reach::Everybody) => Whose::Everybody,
+        Some(Reach::Clone) => Whose::Clone,
+        Some(Reach::WorkingCopy) => Whose::Checkout,
+    }
+}
+
+/// Without the folder of the person, which everybody knows.
+fn path_for_people(path: &std::path::Path) -> String {
+    let home = std::env::home_dir().filter(|home| !home.as_os_str().is_empty());
+    home.and_then(|home| Some(format!("~/{}", path.strip_prefix(home).ok()?.display()))).unwrap_or_else(|| path.display().to_string())
+}
+
+/// What lies in the checkout is named from there.
+fn settings_files() -> Vec<File> {
+    let file = |(reach, path): (Option<Reach>, std::path::PathBuf)| File {
+        whose: whose_is(reach),
+        path: reach.map_or_else(|| path_for_people(&path), |reach| reach.file().to_owned()),
+        is_there: path.exists(),
+    };
+    // One of a clone is only worth a row if somebody has made it.
+    project::files().into_iter().map(file).filter(|file| file.is_there || file.whose != Whose::Clone).collect()
+}
+
 impl Source for Commands {
     fn colors(&mut self, theme: Theme) -> Result<(), String> {
-        project::choose_colors(theme.name())?;
-        if without_color() { Err("NO_COLOR is set here and wins at the next start".into()) } else { Ok(()) }
+        project::choose_colors(theme.name())
+    }
+
+    fn theme(&mut self) -> Result<Theme, String> {
+        kept_colors().map_err(|exit| exit.reason)
+    }
+
+    fn edit_settings(&mut self, whose: Whose) -> Result<String, String> {
+        let (_, path) = project::files().into_iter().find(|(reach, _)| whose_is(*reach) == whose).ok_or("there is no such file here any more")?;
+        let shown = path_for_people(&path);
+        let before = std::fs::read_to_string(&path).ok();
+        if before.is_none() {
+            // Not every editor makes the folder of a new file.
+            std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|error| format!("{shown}: {error}"))?;
+        }
+        edit::launch(&project::editor(), &path)?;
+        let now = std::fs::read_to_string(&path).ok();
+        Ok(if now == before { format!("{shown} not changed") } else { format!("{shown} changed") })
     }
 
     fn changed(&mut self) -> bool {

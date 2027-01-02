@@ -8,7 +8,7 @@ fn ui_07_the_screen_opens_shows_the_work_and_leaves_the_terminal_as_it_was() {
     // The smallest size, and without colors.
     let mut screen = terminal::Terminal::start(&anna, (60, 15), &[("NO_COLOR", "1")]);
     let text = screen.shows("review  PAY-1  Export for the tax office");
-    assert!(text.contains("PAY-2 waits for it") && text.contains(&format!("[{} You 1]", sign(Act::View(View::You)))), "{text}");
+    assert!(text.contains("PAY-2 waits for it") && text.contains(&format!("[{}You 1]", sign(Act::View(View::You)))), "{text}");
     screen.press(keys![View(Work)]);
     let text = screen.shows("waits for PAY-1");
     assert!(text.contains("Blink  [5m and turn"), "{text}");
@@ -193,8 +193,8 @@ fn ui_08_tab_goes_round_the_views() {
     let mut app = trk::tui::App::default();
     use trk::tui::View::*;
     for (key, views) in [
-        (keys![NextView], [Agents, Work, Backlog, Milestones, Order, Board, Documents, Figures, You]),
-        (keys![PreviousView], [Figures, Documents, Board, Order, Milestones, Backlog, Work, Agents, You]),
+        (keys![NextView], [Agents, Work, Backlog, Milestones, Order, Board, Documents, Figures, Settings, You]),
+        (keys![PreviousView], [Settings, Figures, Documents, Board, Order, Milestones, Backlog, Work, Agents, You]),
     ] {
         for view in views {
             deciding::press(&mut app, key.clone());
@@ -552,7 +552,7 @@ const PROMISED: &[(&str, &[trk::tui::Act])] = {
         ("c", &[Commands]),
         ("R", &[Refresh]),
         ("P", &[Projects]),
-        (",", &[Settings]),
+        (",", &[View(Settings)]),
         ("M", &[Mouse]),
         ("Ctrl-D", &[PageDown]),
         ("Ctrl-U", &[PageUp]),

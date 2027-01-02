@@ -96,7 +96,7 @@ pub(super) mod terminal {
             };
             let mut command = desk.command(arguments);
             command.stdin(inside.try_clone().unwrap()).stdout(inside.try_clone().unwrap()).stderr(inside.try_clone().unwrap());
-            command.env("TERM", "xterm-256color").env_remove("NO_COLOR");
+            command.env("TERM", "xterm-256color").env_remove("NO_COLOR").env_remove("TERM_PROGRAM");
             for (name, value) in more {
                 // An empty one means that it is not set.
                 if value.is_empty() {
@@ -305,6 +305,9 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
     let shown = trk::tui::Shown {
         now,
         editor: "nano".into(),
+        files: [(trk::tui::Whose::Person, "~/.config/trk/config.toml"), (trk::tui::Whose::Everybody, ".trk/config.toml")]
+            .map(|(whose, path)| trk::tui::File { whose, path: path.into(), is_there: true })
+            .into(),
         decisions: desk.decisions(&[]).unwrap(),
         claims: desk.claims(Time(0)).unwrap(),
         next: desk.next(),

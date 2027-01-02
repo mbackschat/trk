@@ -66,7 +66,7 @@ pub const PERSONAL: [&str; 3] = ["member", "tokens", "colors"];
 impl Project {
     /// Finds the working copy around a folder. Without a configuration it has no trackers.
     pub fn find(from: &Path) -> Result<Self> {
-        let root = from.ancestors().find(|p| p.join(".trk").is_dir() || p.join(".git").exists()).unwrap_or(from).to_owned();
+        let root = top(from).to_owned();
         let shared = read(&root.join(".trk").join(SHARED))?;
         let local = read(&root.join(".trk").join(LOCAL))?;
         let mut trackers: BTreeMap<String, Entry> = BTreeMap::new();
@@ -319,6 +319,11 @@ impl Project {
     }
 }
 
+/// The top folder of the working copy.
+fn top(from: &Path) -> &Path {
+    from.ancestors().find(|p| p.join(".trk").is_dir() || p.join(".git").exists()).unwrap_or(from)
+}
+
 /// The configuration of a clone. Every worktree reads the same one, and Git never shows it.
 fn of_clone(root: &Path) -> Option<PathBuf> {
     Some(storage::common_folder(root)?.join("trk").join(SHARED))
@@ -403,6 +408,14 @@ pub fn data_folder() -> PathBuf {
 
 fn user_file() -> PathBuf {
     user_folder("XDG_CONFIG_HOME", ".config").join("config.toml")
+}
+
+/// The files with settings that hold here, also those that are not there yet, each with who reads it. None is the person.
+pub fn files() -> Vec<(Option<Reach>, PathBuf)> {
+    let root = env::current_dir().map(|folder| top(&folder).to_owned()).unwrap_or_default();
+    let of_clone = of_clone(&root).map(|path| (Some(Reach::Clone), path));
+    let own = [(Some(Reach::Everybody), root.join(Reach::Everybody.file())), (Some(Reach::WorkingCopy), root.join(Reach::WorkingCopy.file()))];
+    std::iter::once((None, user_file())).chain(own).chain(of_clone).collect()
 }
 
 /// The token for an address. It is looked up by the address, so that a changed project configuration cannot send it elsewhere.

@@ -2,7 +2,7 @@
 
 `trk tui` is for the person who gives work to agents. It shows what waits for you, who works on what and what comes next, and it sends several decisions in one push. Everything here is also a command, so nobody has to use it. All details are in the [specification](../specs/screen.md).
 
-New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `9`, `0` or `Tab` go to a tab, `?` shows all keys, finds one by what it does, and runs it with `Enter`, and `q` leaves. Or use the mouse: whatever you see can be clicked.
+New to it? [Practice](#practice) first, ten minutes in a tracker of its own. For real work, start it in the checkout in which your agents work. It needs no setup. `1` to `9`, `0`, `,` or `Tab` go to a tab, `?` shows all keys, finds one by what it does, and runs it with `Enter`, and `q` leaves. Or use the mouse: whatever you see can be clicked.
 
 ## Practice
 
@@ -111,8 +111,8 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Move work on a board | `7`. The arrows go through it. `Shift-→` or `>` moves a card to the next column, `Shift-←` or `<` back, and several that are selected go together. Work that was handed over is accepted or sent back this way, with the same questions as in the list. |
 | Give chosen issues to an agent | `y` and `Enter` copy `trk next 3 8`. Paste it into the session. The same menu has their numbers and links. |
 | Go to another project | `P`, or click the name of the project in the first line, and choose it. What you have begun here is still there when you come back. |
-| Rename a state, add a label or change a rule of the project | `,` lists everything that holds for the whole project, with what it says now. Letters search it, and before anything is stored you read what it changes. To merge two labels, use [`trk label`](../specs/labels.md). |
-| Read it better on my background | `,`, then the last row: the colors of the terminal, fixed ones for a dark or a light background, or none. Only for you, in all projects. |
+| Rename a state, add a label or change a rule of the project | `,` opens the settings, each with what it says now and, beside it, what it decides. `/` searches them, and before anything is stored for everybody you read what it changes. To merge two labels, use [`trk label`](../specs/labels.md). |
+| Read it better on my background | `,`, then `Enter` on the first row: the colors of the terminal, fixed ones for a dark or a light background, or none. You see each while you go through them. Only for you, in all projects. |
 | Repeat something in a script | `c` shows your decisions as commands |
 
 ## When something is refused

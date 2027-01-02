@@ -47,6 +47,7 @@ impl App {
             Act::Open | Act::Left | Act::Right => !self.items().is_empty(),
             Act::MoveRight => !rows.is_empty(),
             Act::NewMilestone => self.view == View::Milestones,
+            Act::New => self.view != View::Settings,
             Act::Fields => self.view == View::Figures && self.opened.is_empty(),
             Act::TakeBack => !self.collected().is_empty() || !self.stored.is_empty(),
             _ => true,
@@ -58,6 +59,7 @@ impl App {
         let on_milestone = matches!(self.subject(), Some(Item::Milestone(_)));
         match (binding.act, &self.dialog) {
             (Act::Open, None) if matches!(self.subject(), Some(Item::Folded(_))) => "open the section",
+            (Act::Open | Act::Edit | Act::Editor, None) if matches!(self.subject(), Some(Item::Setting(_))) => "change it",
             (Act::Left, None) if self.view != View::Board => match self.around() {
                 Some(Around::Parts { .. }) => "fold its parts",
                 Some(Around::Parent { .. }) => "fold these parts",

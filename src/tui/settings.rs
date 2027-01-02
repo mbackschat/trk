@@ -6,10 +6,12 @@ use super::{
 };
 use crate::rules::{self, Actor, Category, CommonEdit, Issue, LabelEdit, LabelMode, SCALES, Settings, StateEdit, Tracker, state};
 
+mod rows;
+pub use rows::{File, Group, Setting, Whose, groups};
+
 /// One of the lists. Each knows the one before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum At {
-    All,
     States,
     State(String),
     /// What a new state is for.
@@ -104,6 +106,8 @@ pub enum Go {
     Ask(Ask),
     /// Only for this person, so nobody has to be asked.
     Colors(Theme),
+    /// One of the files, in the editor.
+    Edit(Whose),
     /// The change, what it is in one sentence, and what else there is to know about it before.
     Sure(Change, String, String),
 }
@@ -117,6 +121,9 @@ pub struct Facts<'a> {
     /// The colors they have chosen.
     pub colors: Theme,
 }
+
+/// Behind the value that holds.
+pub const NOW: &str = "  as it is now";
 
 const RULES: [Rule; 8] = [Rule::Finish, Rule::Parents, Rule::Children, Rule::Exceptions, Rule::Told, Rule::Milestones, Rule::Priorities, Rule::Estimates];
 const SCALED: [Rule; 2] = [Rule::Larger, Rule::Zero];
@@ -152,11 +159,10 @@ fn with(name: &str, more: impl IntoIterator<Item = Option<String>>) -> String {
 }
 
 impl At {
-    /// Where Esc leads. None if that closes the settings.
+    /// Where Esc leads. None if that is the tab.
     pub fn back(&self) -> Option<Self> {
         Some(match self {
-            Self::All => return None,
-            Self::States | Self::Labels | Self::Points | Self::Members | Self::Rule(_) | Self::Colors => Self::All,
+            Self::States | Self::Labels | Self::Points | Self::Members | Self::Rule(_) | Self::Colors => return None,
             Self::State(_) | Self::Kinds => Self::States,
             Self::Label(_) | Self::Group(_) => Self::Labels,
             Self::Into(label) => Self::Label(label.clone()),
@@ -167,7 +173,6 @@ impl At {
 
     pub fn title(&self, tracker: &Tracker) -> String {
         match self {
-            Self::All => format!("Settings of {}", tracker.key),
             Self::States => "States, in the order of the lists".into(),
             Self::State(key) => format!("The state {}", tracker.state_name(key)),
             Self::Kinds => "What is the new state for?".into(),
@@ -200,9 +205,8 @@ impl At {
     pub fn choices(&self, facts: &Facts) -> Vec<Choice> {
         let tracker = facts.tracker;
         match self {
-            Self::All => all(tracker).into_iter().chain([open(format!("Colors, only for you: {}", colors(facts.colors)), Self::Colors)]).collect(),
             Self::Colors => {
-                let line = |one: Theme| go(format!("{}{}", colors(one), if one == facts.colors { "  as it is now" } else { "" }), Go::Colors(one));
+                let line = |one: Theme| go(format!("{}{}", colors(one), if one == facts.colors { NOW } else { "" }), Go::Colors(one));
                 Theme::ALL.into_iter().map(line).collect()
             }
             Self::States => {
@@ -269,20 +273,6 @@ fn colors(theme: Theme) -> &'static str {
         Theme::Light => "for a light background",
         Theme::None => "none",
     }
-}
-
-fn all(tracker: &Tracker) -> Vec<Choice> {
-    let count = |count: usize| if count == 0 { "none".to_owned() } else { count.to_string() };
-    let scaled = SCALED.iter().filter(|_| !matches!(tracker.planning.scale(), "numbers" | "off"));
-    let rule = |rule: &Rule| open(format!("{}: {}", rule.name(), rule.now(tracker)), At::Rule(*rule));
-    let lists = [
-        open(format!("States: {}", tracker.usable_states().count()), At::States),
-        open(format!("Labels: {}", count(tracker.labels.len())), At::Labels),
-        open(format!("Points that every issue has to meet: {}", count(tracker.common_points().count())), At::Points),
-        open(format!("Members: {}", tracker.members.len()), At::Members),
-    ];
-    let zone = ask(format!("A day ends in the time zone: {}", zone(tracker)), Ask::Zone);
-    lists.into_iter().chain(RULES.iter().chain(scaled).map(rule)).chain([zone]).collect()
 }
 
 fn zone(tracker: &Tracker) -> &str {
@@ -533,7 +523,7 @@ impl Rule {
         let now = self.now(tracker);
         let line = |(words, is_now, change): (String, bool, Change)| {
             let said = format!("{}: {words}", self.name());
-            sure(if is_now { format!("{words}  as it is now") } else { words }, change, said, format!("Until now: {now}"))
+            sure(if is_now { format!("{words}{NOW}") } else { words }, change, said, format!("Until now: {now}"))
         };
         self.values(tracker).into_iter().map(line).collect()
     }

@@ -239,6 +239,7 @@ pub(super) fn title(app: &App, theme: Theme) -> Vec<Span<'static>> {
         View::Figures => "Stats",
         View::Order => "What agents take next",
         View::Sprint => "By sprint",
+        View::Settings => "Settings",
     };
     let section = Some(app.by).filter(|section| app.view == View::Work && *section != Sections::State);
     let by = section.map(|section| format!(" by {}", section.name().to_lowercase())).unwrap_or_default();

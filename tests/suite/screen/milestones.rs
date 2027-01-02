@@ -122,7 +122,7 @@ fn ui_55_a_proposed_end_is_seen_at_once_and_closed_with_its_evidence_in_sight() 
     claude.ok(&["milestone", "M1", "--propose", "All twelve passed"]);
     let mut screen = opened(&anna, (130, 30));
     screen.until("a row of its own", |text| {
-        text.contains("[1 For you 1]")
+        text.contains(&format!("[{} 1]", tab(View::You)))
             && text.contains("> close   M1  Alpha")
             && text.contains("anna (claude): All twelve passed")
             && text.contains("1 waits for you")
@@ -140,7 +140,9 @@ fn ui_55_a_proposed_end_is_seen_at_once_and_closed_with_its_evidence_in_sight() 
     screen.press(keys![View(You), Clear]);
     screen.until("the row after the search", |text| text.contains("> close   M1"));
     screen.press(keys![Sort, Enter]);
-    screen.until("the next one", |text| text.contains("M1 Alpha is closed") && text.contains("[1 For you 0]") && text.contains("nothing waits for you"));
+    screen.until("the next one", |text| {
+        text.contains("M1 Alpha is closed") && text.contains(&format!("[{} 0]", tab(View::You))) && text.contains("nothing waits for you")
+    });
     assert!(anna.ok(&["milestone", "M1"]).contains(" by anna\n"));
     screen.press(keys![Quit]);
 }

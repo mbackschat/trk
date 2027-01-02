@@ -54,7 +54,7 @@ fn ui_49_it_begins_with_the_issue_the_tab_or_the_search_that_is_asked_for() {
     // What cannot be shown is said in the terminal, and no screen opens. A word with a number is a word.
     for (words, why) in [
         (&["99"][..], "PAY-99"),
-        (&["--tab", "nothing"], "The tabs are you, agents, work, backlog, milestones, order, board, docs, stats, sprint"),
+        (&["--tab", "nothing"], "The tabs are you, agents, work, backlog, milestones, order, board, docs, stats, sprint, settings"),
         (&["--tab", "sprint"], "sprint"),
         (&["--priority", "loud"], "loud"),
     ] {

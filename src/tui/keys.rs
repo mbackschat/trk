@@ -15,11 +15,23 @@ pub enum View {
     Documents,
     Figures,
     Sprint,
+    Settings,
 }
 
 impl View {
-    pub const TABS: [Self; 10] =
-        [Self::You, Self::Agents, Self::Work, Self::Backlog, Self::Milestones, Self::Order, Self::Board, Self::Documents, Self::Figures, Self::Sprint];
+    pub const TABS: [Self; 11] = [
+        Self::You,
+        Self::Agents,
+        Self::Work,
+        Self::Backlog,
+        Self::Milestones,
+        Self::Order,
+        Self::Board,
+        Self::Documents,
+        Self::Figures,
+        Self::Sprint,
+        Self::Settings,
+    ];
 
     /// Whether people put its issues in order.
     pub fn is_ranked(self) -> bool {
@@ -131,8 +143,6 @@ pub enum Act {
     Refresh,
     /// The list of the other projects.
     Projects,
-    /// What holds for the whole project.
-    Settings,
     Help,
     /// The mouse for this screen or for the terminal.
     Mouse,
@@ -357,6 +367,7 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::View(View::Documents), "8", "decisions and documents, to read and decide them", false, (KeyCode::Char('8'), NONE)),
     key!(PAGES, Act::View(View::Figures), "9", "how the project develops, in figures", false, (KeyCode::Char('9'), NONE)),
     key!(PAGES, Act::View(View::Sprint), "0", "the sprints, if there are any", false, (KeyCode::Char('0'), NONE)),
+    key!(PAGES, Act::View(View::Settings), ",", "the settings: yours, those for everybody, and the files", false, (KeyCode::Char(','), NONE)),
     // Not in the footer, because the line above it names it.
     key!(PAGES, Act::Filter, "/", "search", false, (KeyCode::Char('/'), NONE), (KeyCode::Char('/'), KeyModifiers::SHIFT)),
     key!(PAGES, Act::Fields, "f", "choose what to show", true, (KeyCode::Char('f'), NONE)),
@@ -368,7 +379,6 @@ pub const KEYS: &[Binding] = &[
     key!(PAGES, Act::Editor, "E", "edit the whole issue", false, (KeyCode::Char('E'), KeyModifiers::SHIFT), (KeyCode::Char('E'), NONE)),
     key!(PAGES, Act::Refresh, "R", "refresh", false, (KeyCode::Char('R'), KeyModifiers::SHIFT), (KeyCode::Char('R'), NONE)),
     key!(PAGES, Act::Projects, "P", "open another project of this computer", false, (KeyCode::Char('P'), KeyModifiers::SHIFT), (KeyCode::Char('P'), NONE)),
-    key!(PAGES, Act::Settings, ",", "settings: states, labels, points, members and rules", false, (KeyCode::Char(','), NONE)),
     key!(PAGES, Act::Mouse, "M", "the mouse selects text, or works here again", false, (KeyCode::Char('M'), KeyModifiers::SHIFT), (KeyCode::Char('M'), NONE)),
     key!(PAGES, Act::Help, "?", "all keys", true, (KeyCode::Char('?'), NONE), (KeyCode::Char('?'), KeyModifiers::SHIFT)),
     key!(ALL, Act::Suspend, "Ctrl-Z", "pause, fg brings it back", false, (KeyCode::Char('z'), CONTROL)),
@@ -381,16 +391,7 @@ impl Act {
     pub fn asks(self) -> bool {
         matches!(
             self,
-            Self::Answer
-                | Self::SendBack
-                | Self::Sort
-                | Self::Plan(_)
-                | Self::Document
-                | Self::New
-                | Self::NewMilestone
-                | Self::Filter
-                | Self::Fields
-                | Self::Settings
+            Self::Answer | Self::SendBack | Self::Sort | Self::Plan(_) | Self::Document | Self::New | Self::NewMilestone | Self::Filter | Self::Fields
         )
     }
 }

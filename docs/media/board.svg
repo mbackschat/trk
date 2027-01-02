@@ -3,25 +3,27 @@
 <circle cx="20" cy="18" r="5.5" fill="#ff5f57"/><circle cx="38" cy="18" r="5.5" fill="#febc2e"/><circle cx="56" cy="18" r="5.5" fill="#28c840"/>
 <text x="526" y="23" fill="#8b949e" text-anchor="middle">trk tui</text>
 <text x="22.4" y="54.0" fill="#7d8590" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">trk · PAY</text>
-<text x="131.6" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">1</text>
-<text x="148.4" y="54.0" fill="#7d8590" textLength="58.8" lengthAdjust="spacingAndGlyphs">For you</text>
-<text x="215.6" y="54.0" fill="#8a6f25" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
-<text x="249.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">2</text>
-<text x="266.0" y="54.0" fill="#7d8590" textLength="67.2" lengthAdjust="spacingAndGlyphs">Agents 2</text>
-<text x="358.4" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">3</text>
-<text x="375.2" y="54.0" fill="#7d8590" textLength="50.4" lengthAdjust="spacingAndGlyphs">Work 7</text>
-<text x="450.8" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
-<text x="467.6" y="54.0" fill="#7d8590" textLength="75.6" lengthAdjust="spacingAndGlyphs">Backlog 1</text>
-<text x="568.4" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">5</text>
-<text x="585.2" y="54.0" fill="#7d8590" textLength="100.8" lengthAdjust="spacingAndGlyphs">Milestones 1</text>
-<text x="711.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">6</text>
-<text x="728.0" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Order</text>
-<rect x="786.8" y="40.0" width="75.6" height="19" fill="#2f7f86"/>
-<text x="786.8" y="54.0" fill="#0d1117" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">[7 Board]</text>
-<text x="879.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">8</text>
-<text x="896.0" y="54.0" fill="#7d8590" textLength="33.6" lengthAdjust="spacingAndGlyphs">Docs</text>
-<text x="954.8" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">9</text>
-<text x="971.6" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Stats</text>
+<text x="123.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">1</text>
+<text x="140.0" y="54.0" fill="#7d8590" textLength="25.2" lengthAdjust="spacingAndGlyphs">You</text>
+<text x="173.6" y="54.0" fill="#8a6f25" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
+<text x="198.8" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">2</text>
+<text x="215.6" y="54.0" fill="#7d8590" textLength="67.2" lengthAdjust="spacingAndGlyphs">Agents 2</text>
+<text x="299.6" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">3</text>
+<text x="316.4" y="54.0" fill="#7d8590" textLength="50.4" lengthAdjust="spacingAndGlyphs">Work 7</text>
+<text x="383.6" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">4</text>
+<text x="400.4" y="54.0" fill="#7d8590" textLength="75.6" lengthAdjust="spacingAndGlyphs">Backlog 1</text>
+<text x="492.8" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">5</text>
+<text x="509.6" y="54.0" fill="#7d8590" textLength="100.8" lengthAdjust="spacingAndGlyphs">Milestones 1</text>
+<text x="627.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">6</text>
+<text x="644.0" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Order</text>
+<rect x="694.4" y="40.0" width="75.6" height="19" fill="#2f7f86"/>
+<text x="694.4" y="54.0" fill="#0d1117" font-weight="bold" textLength="75.6" lengthAdjust="spacingAndGlyphs">[7 Board]</text>
+<text x="778.4" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">8</text>
+<text x="795.2" y="54.0" fill="#7d8590" textLength="33.6" lengthAdjust="spacingAndGlyphs">Docs</text>
+<text x="845.6" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">9</text>
+<text x="862.4" y="54.0" fill="#7d8590" textLength="42.0" lengthAdjust="spacingAndGlyphs">Stats</text>
+<text x="921.2" y="54.0" fill="#2f7f86" font-weight="bold" textLength="8.4" lengthAdjust="spacingAndGlyphs">,</text>
+<text x="938.0" y="54.0" fill="#7d8590" textLength="67.2" lengthAdjust="spacingAndGlyphs">Settings</text>
 <text x="22.4" y="73.0" fill="#e6edf3" font-weight="bold" textLength="58.8" lengthAdjust="spacingAndGlyphs">Search:</text>
 <text x="89.6" y="73.0" fill="#7d8590" textLength="344.4" lengthAdjust="spacingAndGlyphs">press / to type, f to choose what to show</text>
 <text x="22.4" y="92.0" fill="#7d8590" textLength="50.4" lengthAdjust="spacingAndGlyphs">State:</text>

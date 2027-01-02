@@ -10,6 +10,7 @@ mod decide;
 mod draw;
 mod figures;
 mod keys;
+mod lines;
 pub(crate) mod page;
 mod row;
 pub(crate) mod settings;
@@ -33,7 +34,9 @@ pub use decide::{Dialog, Order, Pick, What};
 pub use draw::{Stage, Theme, draw, pie};
 pub use figures::{Area, Entry, areas};
 pub use keys::{Act, KEYS, PLACES, Place, Plan, View, act, at, event, sign};
+use lines::Lines;
 use ratatui::{Terminal, backend::CrosstermBackend};
+pub use settings::{File, Whose};
 use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP},
     flag, low_level,
@@ -55,13 +58,13 @@ pub use worker::{Ask, Call, Delivery, Evidence, Source, work};
 const PAUSE: Duration = Duration::from_millis(100);
 
 /// With whether it is told about the mouse, and the title of its window.
-struct Screen(Terminal<CrosstermBackend<Stdout>>, bool, String);
+struct Screen(Terminal<CrosstermBackend<Lines<Stdout>>>, bool, String);
 
 impl Screen {
     /// `after` the screen of another project, which has left the terminal half.
     fn open(mouse: bool, after: bool) -> io::Result<Self> {
         enter(mouse, after)?;
-        Ok(Self(Terminal::new(CrosstermBackend::new(stdout()))?, mouse, String::new()))
+        Ok(Self(Terminal::new(CrosstermBackend::new(Lines::new(stdout())))?, mouse, String::new()))
     }
 
     fn named(&mut self, title: String) -> io::Result<()> {
@@ -79,7 +82,7 @@ impl Screen {
         // A new one draws everything again. Its own way to do that asks the terminal for the place of the cursor, and not each one answers.
         enter(self.1, false)?;
         self.2.clear();
-        self.0 = Terminal::new(CrosstermBackend::new(stdout()))?;
+        self.0 = Terminal::new(CrosstermBackend::new(Lines::new(stdout())))?;
         Ok(result)
     }
 }
@@ -233,6 +236,11 @@ struct Threads {
     remember: Box<dyn Fn(&Stand)>,
 }
 
+/// https://no-color.org: any value but an empty one.
+pub fn without_color() -> bool {
+    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+}
+
 fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threads: &Threads, [ended, paused]: [&AtomicBool; 2]) -> Result<Left, String> {
     const GONE: &str = "reading the tracker has ended unexpectedly";
     let failed = |error: io::Error| format!("the terminal cannot be used: {error}");
@@ -240,7 +248,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
     let call = |what: Call| threads.call.send(what).map_err(|_| GONE.to_owned());
     let mut app = App::of(uuid::Uuid::new_v4().to_string());
     app.without_mouse = !screen.1;
-    app.theme = theme;
+    (app.theme, app.plain) = (theme, without_color());
     app.begin(start);
     let mut stood = app.stand();
     // What this computer knows is there at once. What others have changed follows.
@@ -254,7 +262,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
             screen
                 .0
                 .draw(|frame| {
-                    let theme = app.theme;
+                    let theme = app.theme();
                     draw(frame, &mut app, theme)
                 })
                 .map_err(failed)?;
@@ -347,12 +355,17 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
                 Effect::Documents => send(Ask::Documents)?,
                 Effect::Projects => send(Ask::Projects)?,
                 Effect::Try(to) => send(Ask::Try(to))?,
-                Effect::Edit(_) | Effect::EditDocument(_) => {
+                Effect::Edit(_) | Effect::EditDocument(_) | Effect::EditSettings(_) => {
+                    let has_colors = matches!(effect, Effect::EditSettings(_));
                     send(match effect {
                         Effect::EditDocument(path) => Ask::EditDocument(path),
                         Effect::Edit(number) => Ask::Edit(number),
-                        _ => unreachable!("one of the two"),
+                        Effect::EditSettings(whose) => Ask::EditSettings(whose),
+                        _ => unreachable!("one of the three"),
                     })?;
+                    if has_colors {
+                        send(Ask::Theme)?;
+                    }
                     // Until its answer comes, the terminal and its keys belong to the editor.
                     let until_edited = || {
                         while let Ok(message) = threads.told.recv() {

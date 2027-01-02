@@ -36,6 +36,9 @@ impl App {
                 let areas = figures::areas(shown, self.period);
                 areas.iter().flat_map(|area| &area.entries).filter_map(|entry| entry.item).collect()
             }
+            (Some(shown), View::Settings) => {
+                shown.settings(self.theme).into_iter().flat_map(|group| group.settings).map(|one| Item::Setting(one.place)).collect()
+            }
             (Some(shown), View::Milestones) => rows.chain(shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number))).collect(),
             (Some(shown), View::You) => rows.chain(shown.ending().map(|(progress, _)| Item::Milestone(progress.milestone.number))).collect(),
             (Some(shown), view) => rows.chain(shown.earlier(view).map(|_| Item::Earlier)).collect(),
@@ -120,7 +123,7 @@ impl App {
             }
             Some(item @ Item::Folded(_)) => self.within(item).map(|(_, issues)| issues).unwrap_or_default(),
             Some(Item::Document(place)) => self.shown.as_ref().and_then(|shown| Some(shown.named_in(shown.document(place)?))).unwrap_or_default(),
-            Some(Item::Earlier) | None => Vec::new(),
+            Some(Item::Earlier | Item::Setting(_)) | None => Vec::new(),
         }
     }
 
