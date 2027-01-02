@@ -2,7 +2,9 @@
 use super::{
     Exit, bulk, commits, decisions,
     edit::{self, Edit},
-    elsewhere, issues, markdown_files, milestones, questions,
+    elsewhere, issues, markdown_files, milestones,
+    program::Program,
+    questions,
     session::{Session, here, issue_number},
     settings,
 };
@@ -11,8 +13,8 @@ use crate::{
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Shared, Standing},
     tui::{
-        self, Act, Delivery, Documents, Elsewhere, Evidence, File, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab,
-        Whose, without_color,
+        self, Act, Delivery, Documents, Elsewhere, Evidence, Fetched, File, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable,
+        View as Tab, Whose, without_color,
     },
     work::{Commit, Desk, Detail, Split},
 };
@@ -178,7 +180,8 @@ fn shows(screen: Screen) -> Result<String, Exit> {
     let theme = colors()?;
     // Whoever selects text more often than they click.
     let without_mouse = std::env::var("TRK_MOUSE").is_ok_and(|value| matches!(value.to_lowercase().as_str(), "off" | "0" | "no" | "false"));
-    let left = tui::run(Commands::default, (theme, screen.silent, !without_mouse), start, move |stand| remember(&folder, stand))?;
+    let program = Program::own();
+    let left = tui::run(move || Commands { open: None, program }, (theme, screen.silent, !without_mouse), start, move |stand| remember(&folder, stand))?;
     if let Some(next) = &left.next {
         let failed = elsewhere::become_it(next, screen.silent, &farewell(&key, &left));
         tui::leave();
@@ -203,9 +206,9 @@ fn shows(screen: Screen) -> Result<String, Exit> {
 
 /// Keeps the tracker open, because opening it asks Git for the name of the person. It opens it anew after a fetch and an edit, so a changed
 /// configuration or a moved tracker is noticed.
-#[derive(Default)]
 struct Commands {
     open: Option<Open>,
+    program: Program,
 }
 
 struct Open {
@@ -476,9 +479,15 @@ impl Source for Commands {
         markdown_files::open(path).map_err(|exit| exit.reason)
     }
 
-    fn fetch() -> Result<String, String> {
-        let remark = Session::open().and_then(|mut s| s.refresh(Duration::ZERO)).map_err(|exit| exit.reason)?;
-        Ok(remark.trim().trim_matches(['(', ')']).to_owned())
+    fn fetch() -> Result<Fetched, String> {
+        let fetched = Session::open().and_then(|mut s| Ok((s.refresh(Duration::ZERO)?, s.is_cut_off)));
+        let (remark, is_cut_off) = fetched.map_err(|exit| exit.reason)?;
+        let remark = remark.trim().trim_matches(['(', ')']).to_owned();
+        Ok(if is_cut_off { Fetched::CutOff(remark) } else { Fetched::Now(remark) })
+    }
+
+    fn is_replaced(&self) -> bool {
+        self.program.is_replaced()
     }
 
     fn decide(&mut self, screen: &str, instead_of: &[u64], decided: &[Decided], texts: &[String]) -> Result<Vec<Collected>, String> {

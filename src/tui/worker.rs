@@ -55,11 +55,20 @@ pub trait Source {
     /// Stores something at once, in the thread that uses the network, and returns what the command says.
     fn run(order: &Order) -> Result<String, String>;
     /// Gets what others have stored, in a thread of its own, and returns what a person should know about it.
-    fn fetch() -> Result<String, String>;
+    fn fetch() -> Result<Fetched, String>;
+    /// Whether another program lies now where this one was started from. Asked once a minute.
+    fn is_replaced(&self) -> bool;
     /// Sends the decisions of this screen, or all without one, in the same thread. None if there was nothing to do or another screen is at it.
     fn send(screen: Option<&str>) -> Result<Option<Delivery>, String>;
     /// What the commits of this clone say about issues, by a few Git processes for all of them.
     fn commits() -> Evidence;
+}
+
+/// What a fetch has come to, with what there is to say about it.
+pub enum Fetched {
+    Now(String),
+    /// The tracker was not reached, so what this computer knows can be old.
+    CutOff(String),
 }
 
 /// What the commits of this clone say about issues.
@@ -117,12 +126,21 @@ pub enum Ask {
 
 pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Message>) {
     let (mut shown, mut loaded, mut looked) = (String::new(), Instant::now(), Instant::now());
+    // Said once. After that the next start is the only way to the new one.
+    let mut compared = Some(Instant::now());
     loop {
         let mut ask = match asked.recv_timeout(LOOK.saturating_sub(looked.elapsed())) {
             Ok(ask) => ask,
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {
                 looked = Instant::now();
+                if compared.is_some_and(|at| at.elapsed() >= MINUTE) {
+                    let is_replaced = source.is_replaced();
+                    compared = (!is_replaced).then(Instant::now);
+                    if is_replaced && told.send(Message::Replaced).is_err() {
+                        return;
+                    }
+                }
                 // Once a minute anyway, because the screen says how long ago something was.
                 if !source.changed() && loaded.elapsed() < MINUTE {
                     continue;
@@ -191,7 +209,11 @@ pub fn work(mut source: impl Source, asked: &Receiver<Ask>, told: &Sender<Messag
 pub fn call<S: Source>(asked: &Receiver<Call>, told: &Sender<Message>) {
     while let Ok(call) = asked.recv() {
         let answer = match call {
-            Call::Fetch => Message::Fetched(S::fetch()),
+            Call::Fetch => match S::fetch() {
+                Ok(Fetched::CutOff(why)) => Message::CutOff(why),
+                Ok(Fetched::Now(remark)) => Message::Fetched(Ok(remark)),
+                Err(why) => Message::Fetched(Err(why)),
+            },
             Call::Send(screen) => Message::Sent(S::send(screen.as_deref())),
             Call::Run(order) => {
                 let result = S::run(&order);

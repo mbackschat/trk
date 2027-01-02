@@ -102,6 +102,8 @@ pub struct Session {
     /// What belongs to this repository alone.
     pub own: PathBuf,
     shared: Shared,
+    /// The last refresh did not reach the tracker and has left the copy as it was.
+    pub is_cut_off: bool,
 }
 
 impl Session {
@@ -126,7 +128,7 @@ impl Session {
         if shared.moved {
             copy.outdate()?;
         }
-        let mut s = Self { copy, pending, name: name.into(), project, entry, backend, context, folder: shared.folder.clone(), own, shared };
+        let mut s = Self { copy, pending, name: name.into(), project, entry, backend, context, folder: shared.folder.clone(), own, shared, is_cut_off: false };
         if let Some(copied) = s.shared.unchecked() {
             s.sort_out(&copied)?;
         }
@@ -221,9 +223,11 @@ impl Session {
         // A move closes the old place first. A copy that has seen this says nothing about the new one, however recent it is.
         let age = if self.tracker().is_ok_and(|tracker| tracker.moved_to.is_some()) { Duration::ZERO } else { age };
         let age = if self.copy.age()?.is_some_and(|old| self.shared.is_overtaken(old)) { Duration::ZERO } else { age };
+        self.is_cut_off = false;
         match self.copy.refresh(&*self.backend, age) {
             Ok(()) => Ok(self.remark()),
             Err(Error::Unreachable(reason)) if self.copy.revision()?.is_some() => {
+                self.is_cut_off = true;
                 Ok(format!("(data is {} old, tracker not reachable: {reason})\n", self.age()?))
             }
             Err(error) => Err(error.into()),

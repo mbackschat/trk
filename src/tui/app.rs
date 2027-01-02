@@ -21,6 +21,7 @@ use crate::{
 pub use bar::{Bar, Scrolls};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
 pub use documents::{Document, Documents, Paper, stage as stage_of_status};
+use notices::Topic;
 use ratatui::layout::{Position, Rect};
 pub use shown::{Known, Shown};
 use std::{
@@ -37,6 +38,7 @@ mod filter;
 mod form;
 mod milestones;
 mod mouse;
+mod notices;
 mod offer;
 mod order;
 mod plan;
@@ -129,6 +131,10 @@ pub enum Message {
     Tried(Box<Elsewhere>, Result<(), String>),
     Documents(Result<Documents, String>),
     Fetched(Result<String, String>),
+    /// The tracker was not reached, in words. What is shown can be old.
+    CutOff(String),
+    /// The program has been installed anew since it was started.
+    Replaced,
     /// Fetching has stopped until the next key.
     Unused,
 }
@@ -373,6 +379,9 @@ pub struct App {
     pointer: Option<Position>,
     held: Option<mouse::Held>,
     pulled: Option<bar::Pulled>,
+    pub notices: notices::Notices,
+    /// The last fetch has not reached the tracker.
+    is_cut_off: bool,
     /// The first line that is seen of a box, and which one that was. Its chosen line is always in sight.
     pub box_top: (String, usize),
     /// The chosen row has come from the mouse and stands where it is.
@@ -467,6 +476,8 @@ impl Default for App {
             pointer: None,
             held: None,
             pulled: None,
+            notices: Default::default(),
+            is_cut_off: false,
             box_top: Default::default(),
             by_mouse: false,
             period: 1,
@@ -632,12 +643,17 @@ impl App {
                     }
                 }
                 let is_first = self.shown.is_none();
-                self.shown = Some(shown);
+                let known = self.shown.replace(shown);
                 self.arrange();
                 if let Some(Opened { item: Item::Issue(number), .. }) = self.opened.first().filter(|_| is_first) {
                     self.unfold_for(*number);
                 }
+                let called = self.news.len();
                 self.notice();
+                if let Some(known) = known {
+                    let called = self.news[called..].to_vec();
+                    self.notice_changes(&known, &called);
+                }
                 self.restore();
                 // A selected issue that is not there any more must not give its key to the row that happens to be chosen.
                 let listed = self.selectable();
@@ -709,23 +725,44 @@ impl App {
                 self.documents_read(read);
                 Vec::new()
             }
+            Message::Replaced => {
+                self.notices.say(Topic::Program, "another trk is installed now. Start the screen again to use it");
+                Vec::new()
+            }
+            Message::CutOff(why) => {
+                // Whoever has asked is told all of it. Otherwise it is said once, and not again each minute.
+                if std::mem::take(&mut self.refreshed) {
+                    self.message = Some(Said::told(why));
+                } else if !self.is_cut_off {
+                    self.notices.say(Topic::Connection, &format!("the tracker is not reached, so this can be old. {} says why", sign(Act::Refresh)));
+                }
+                self.is_cut_off = true;
+                self.after_fetch()
+            }
             Message::Fetched(result) => {
-                self.fetching = false;
-                // What others did before the screen was opened is on it now.
-                if !std::mem::replace(&mut self.fetched, true) {
-                    self.waited = None;
+                if result.is_ok() && std::mem::take(&mut self.is_cut_off) {
+                    self.notices.say(Topic::Connection, "the tracker is reached again");
                 }
                 let done = std::mem::take(&mut self.refreshed).then(|| Said::done("fetched, this is the newest state".into()));
                 self.message = Some(result.map_or_else(Said::failed, Said::told)).filter(|said| !said.is_empty()).or(self.message.take()).or(done);
-                let mut effects = self.leave();
-                effects.push(self.load(true));
-                effects
+                self.after_fetch()
             }
             Message::Unused => {
                 self.unused = true;
                 Vec::new()
             }
         }
+    }
+
+    fn after_fetch(&mut self) -> Vec<Effect> {
+        self.fetching = false;
+        // What others did before the screen was opened is on it now.
+        if !std::mem::replace(&mut self.fetched, true) {
+            self.waited = None;
+        }
+        let mut effects = self.leave();
+        effects.push(self.load(true));
+        effects
     }
 
     fn key(&mut self, key: KeyEvent) -> Vec<Effect> {

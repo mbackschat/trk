@@ -79,7 +79,7 @@ Once a week, look at **`9` Stats** too: is more created than finished, when is t
 
 ![The tab Stats of trk tui. A curve for the finished issues rises towards the one for the created issues. Around it stand bars for each week, state and priority, two milestones with a forecast, the oldest work and a calendar of the activity.](../media/stats.svg)
 
-Leave it open beside your agents. What they do in this checkout appears within a second, and the terminal rings when something new waits for you. What others do on their computers is fetched at most once a minute, and no longer after five minutes without a key. `R` fetches at once. After you have installed a newer trk, leave the screen and start it again, because an open one stays the version that it was.
+Leave it open beside your agents. What they do in this checkout appears within a second, and the lowest line of the frame says for five seconds what it was, such as `claude: PAY-5 begun`. The terminal rings when something new waits for you. What others do on their computers is fetched at most once a minute, and no longer after five minutes without a key. `R` fetches at once. After you have installed a newer trk, leave the screen and start it again, because an open one stays the version that it was. It reminds you of that within about a minute.
 
 ## Plan
 

@@ -53,7 +53,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-pub use worker::{Ask, Call, Delivery, Evidence, Source, work};
+pub use worker::{Ask, Call, Delivery, Evidence, Fetched, Source, work};
 
 /// How long a signal or an answer can wait for its effect. A key ends the pause at once.
 const PAUSE: Duration = Duration::from_millis(100);
@@ -316,6 +316,7 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threa
         let left = app.left;
         effects.extend(app.tick(Instant::now()));
         changed |= app.left != left;
+        changed |= app.notice_ends(Instant::now());
         if app.calls(Instant::now()) {
             changed = true;
             // The bell. What it does is decided by the terminal: a sound, a mark on the tab or a jumping icon. No text leaves the program.

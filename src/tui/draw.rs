@@ -7,6 +7,7 @@ mod figures;
 mod help;
 mod lists;
 mod look;
+mod notice;
 mod scrollbar;
 mod settings;
 
@@ -196,10 +197,14 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     let above = lines.len().saturating_sub(foot.height.into()) as u16;
     tell(app, foot, spots);
     // A box over everything has the sign there that it goes on.
+    let mut free = if boxed && !matches!(app.view, View::Board | View::Figures) { area.width / 2 } else { area.width }.saturating_sub(2);
     if let Some(words) = outgoing(app, theme, area.width.into()).filter(|_| !whole) {
         let width = words.width() as u16;
-        frame.render_widget(Paragraph::new(words), Rect { x: area.right().saturating_sub(width + 2), width, ..lower });
+        let from = area.right().saturating_sub(width + 2);
+        free = free.min(from - area.x);
+        frame.render_widget(Paragraph::new(words), Rect { x: from, width, ..lower });
     }
+    notice::notice(frame, app, theme, Rect { x: area.x + 2, width: free.saturating_sub(2), ..lower }, asks);
     let foot = Rect { y: foot.y - above, height: foot.height + above, ..foot };
     frame.render_widget(Clear, foot);
     frame.render_widget(Paragraph::new(lines), foot);

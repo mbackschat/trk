@@ -11,6 +11,7 @@ mod keys;
 mod look;
 mod milestones;
 mod mouse;
+mod notices;
 mod planning;
 pub(super) mod pressing;
 mod projects;
