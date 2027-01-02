@@ -187,7 +187,9 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
     };
     let rows = json!([{"id": 3, "priority": "high"}]);
     for command in ["set-many", "create-many"] {
-        let refusal = refused(command, json!({"request": "k", "issues": rows}));
+        // Only where nothing else can be meant is it understood. A new one never has the number of another.
+        let mixed = if command == "set-many" { json!([{"id": 3, "ref": "a", "title": "Tax"}]) } else { rows.clone() };
+        let refusal = refused(command, json!({"request": "k", "issues": mixed}));
         assert!(refusal.len() <= 200 && refusal.contains(r#""edits":[{"id":17"#) && !refusal.contains("unknown field"), "{} {refusal}", refusal.len());
         let refusal = refused(command, json!({"request": "k", "issues": [{"id": 3, "summary": "Done"}]}));
         assert!(refusal.len() <= 200 && refusal.contains("trk finish-many"), "{} {refusal}", refusal.len());
@@ -201,6 +203,13 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
     // As the refusal says.
     std::fs::write(desk.folder.join("right.json"), json!({"request": "k", "edits": rows}).to_string()).unwrap();
     desk.ok(&["set-many", "right.json"]);
+    // The same under the name that the other commands have for it, which was guessed four times (TRK-281). It is the same request.
+    std::fs::write(desk.folder.join("guessed.json"), json!({"request": "k", "issues": rows}).to_string()).unwrap();
+    assert!(desk.ok(&["set-many", "guessed.json"]).contains("already changed"));
+    let both = json!({"request": "both", "issues": [{"ref": "a", "title": "Tax"}, {"id": 3, "blocked_by": ["@a"]}]});
+    std::fs::write(desk.folder.join("guessed.json"), both.to_string()).unwrap();
+    let reply = desk.ok(&["set-many", "guessed.json"]);
+    assert!(reply.contains("PAY-3 changed") && desk.ok(&["show", "3", "--json", "blocked_by"]).contains('4'), "{reply}");
 
     let plan = json!([{"ref": "a", "titel": "Tax"}, {"ref": "b", "title": "Print", "colour": "x"}]);
     let refusal = refused("create-many", json!({"request": "n", "issues": plan}));
@@ -209,6 +218,9 @@ fn be_10_a_row_for_another_command_names_that_command_and_an_unknown_field_the_v
     let refusal = refused("set-many", json!({"request": "n", "edits": [{"id": 3, "titel": "Tax", "colour": "x"}, {"id": 2, "size": 3}]}));
     assert!(refusal.contains(r#"unknown field "colour""#) && refusal.matches("Valid fields: id, title").count() == 1, "the names once: {refusal}");
     assert!(refused("finish-many", json!({"issues": [{"id": 3, "sumary": "Tax"}]})).contains("`summary`"));
+    desk.ok(&["next", "2"]);
+    std::fs::write(desk.folder.join("list.json"), json!([{"id": 2, "summary": "Has headers, tested"}]).to_string()).unwrap();
+    assert!(desk.ok(&["finish-many", "list.json"]).contains("PAY-2"));
 }
 
 #[test]

@@ -67,7 +67,9 @@ impl Finished {
 impl Handovers {
     pub fn read(text: &str) -> std::result::Result<Self, String> {
         let example = r#"{"issues":[{"id":17,"summary":"what changed and how you checked it","met":[1,2]}]}"#;
-        let read = serde_json::from_str::<crate::rules::input::Object<Self>>(text)
+        // Nothing else is in the request, so the list alone says the same.
+        let list = text.trim_start().starts_with('[').then(|| format!(r#"{{"issues":{text}}}"#));
+        let read = serde_json::from_str::<crate::rules::input::Object<Self>>(list.as_deref().unwrap_or(text))
             .map_err(|e| {
                 // The form alone would turn a change of the priority into a handover.
                 let edits = serde_json::from_str::<Value>(text).is_ok_and(|body| body.get("edits").is_some());
@@ -97,7 +99,11 @@ pub struct Changed {
 
 impl Edits {
     pub fn read(text: &str) -> std::result::Result<Self, String> {
-        let edits = serde_json::from_str::<crate::rules::input::Object<Self>>(text).map_err(|e| format!("{NO_CHANGE}. {e}"))?.0;
+        let mut edits = serde_json::from_str::<crate::rules::input::Object<Self>>(text).map_err(|e| format!("{NO_CHANGE}. {e}"))?.0;
+        // The other two commands call their rows issues, and one that exists can only be edited. As the same request, whichever name it has.
+        let (known, new): (Vec<Row>, Vec<Row>) = std::mem::take(&mut edits.issues).into_iter().partition(|row| row.has("id") && !row.has("ref"));
+        edits.issues = new;
+        edits.edits.splice(0..0, known);
         existing(&edits.issues, NO_CHANGE, "belongs under \"edits\"")?;
         if edits.edits.iter().any(|row| row.has("summary")) {
             return Err(handovers(NO_CHANGE));

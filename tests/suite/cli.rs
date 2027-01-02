@@ -880,6 +880,7 @@ fn cl_83_open_and_closed_choose_all_states_of_that_kind() {
     lists(&["ls", "--state", "closed"], &["Finished", "Dropped"], &["Ready", "Some day", "Nearly"]);
     lists(&["ls", "--state", "open,done"], &["Ready", "Finished"], &["Dropped"]);
     lists(&["ls", "--all", "--not", "state=closed"], &["Ready", "Some day"], &["Finished", "Dropped"]);
+    lists(&["ls", "--state", "all"], &["Ready", "Some day", "Finished", "Dropped"], &[]);
     claude.fails(1, &["ls", "--state", "opened"], &["Canceled, Duplicate, open, closed"]);
     // No issue can be put into either.
     anna.fails(1, &["set", "1", "--state", "closed"], &["unknown state \"closed\""]);

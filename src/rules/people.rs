@@ -521,6 +521,10 @@ pub fn states_named(tracker: &Tracker, wanted: &str) -> std::result::Result<BTre
     if let Some(state) = tracker.find_state(wanted) {
         return Ok(BTreeSet::from([state.key.clone()]));
     }
+    // What `trk ls --all` means. It was guessed here, and a refusal costs a call.
+    if wanted.trim().eq_ignore_ascii_case("all") {
+        return Ok(tracker.states.iter().map(|state| state.key.clone()).collect());
+    }
     let both = ["open".to_owned(), "closed".to_owned()];
     let word = find("state", wanted, tracker.usable_states().map(|state| &state.name).chain(&both))?;
     Ok(tracker.states.iter().filter(|state| state.category.closed() == (word == both[1])).map(|state| state.key.clone()).collect())
