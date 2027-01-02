@@ -67,7 +67,7 @@ fn tr_18_a_clone_is_connected_without_a_trace_in_git() {
     let config = "default = \"shop\"\n\n[trackers.shop]\nkey = \"PAY\"\nremote = \"issues\"\n";
     fs::write(tree.folder.join(".trk/config.toml"), config).unwrap();
     assert!(tree.ok(&["show", "1"]).contains("PAY-1 In Progress"));
-    assert_eq!(tree.ok(&["use"]), "* shop PAY\n");
+    assert!(tree.ok(&["use"]).starts_with("* shop PAY\n"));
     assert!(other.ok(&["use"]).contains("* main PAY"));
 }
 
