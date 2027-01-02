@@ -177,3 +177,28 @@ On 2026-12-31 six sessions (Sonnet, effort `xhigh`, Claude Code 2.1.358) worked 
 | Cost | 2.49 USD | 2.53 USD |
 
 In sessions this short the instructions alone are enough, and the line costs nothing that can be measured. The case it was made for is another one: in a session of many hours six requests went unrecorded although the same rules were there. A trial of that length was not made, so its benefit is **Open**. Since 2027-01-01 it is off unless a person switches it on: nobody sees it, and a benefit that is not proven is no reason to change how somebody's agent works. The line was given by a hook with the same words, not by the mod itself, which [CT-08](../../integrations/claude-code/README.md#checks) covers.
+
+## One issue with a subagent and one without
+
+On 2027-01-01 a session of Claude Code did two small issues in the same checkout (TRK-268): local time for people (TRK-262) with one MEDIUM subagent, and the practice tracker (TRK-266) alone. They are two issues of different kinds and no proof, only our first figures from real work.
+
+| | TRK-262, subagent | TRK-262, session | TRK-266, session alone |
+| --- | --- | --- | --- |
+| New input | 268k | 76k | 40k |
+| Cached input | 9.1M | 3.0M | 1.6M |
+| Output | 87k | 26k | 18k |
+| Requests to the model | 49 | 18 | 7 |
+| Tool calls | 65 | 19 | 7 |
+| Changed lines | 254 added, 44 removed | none | 131 added, 23 removed |
+| Time | 21 minutes | 9 more, 30 in all | 11 minutes |
+| Pushes of the tracker | none | 2: claim, handover | 3: to Todo, claim, handover |
+| Corrections | none after the handback | | one, after the check for the [architecture](../architecture.md) |
+
+The session did not only work on TRK-262 in its half hour. It also prepared corrections for other issues and answered the owner, so its share is too high.
+
+What we learned:
+
+- **The subagent was careful and not cheap.** Compared with TRK-266 it used five to seven times the tokens for twice the lines. In return it found two places with times that the brief had missed, and its work needed no correction. For a small issue whose files the session knows already, doing it directly is shorter.
+- **The brief is the work.** It named the decisions, the callers and the traps. The session had to read the code for that, which is most of what it would have read to make the change.
+- **The review paid off most.** A HIGH agent that got the commits and no opinion found two of four issues incomplete, and after the first correction again. Its cases became [one test over all options of all commands](../specs/cli.md#checks).
+- **Nobody else can use the checkout meanwhile.** The session wrote its other changes as scripts outside of it and applied them afterwards, because a build or a check would have mixed both. Nothing enforces that, only the instructions do.

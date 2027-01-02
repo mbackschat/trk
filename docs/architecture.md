@@ -22,6 +22,24 @@ For every design and review, use the [agent cost checks](specs/budgets.md#design
 
 Prototype figures come from one busy Apple silicon Mac and are approximate.
 
+## Questions for each change
+
+Faults that had passed all tests taught us to ask these. A test answers each that applies.
+
+| If the change | Ask |
+| --- | --- |
+| stores something | What if somebody else writes between any two steps? Is a record that could not be read again refused before it is stored, by the same function that reads it? Is success said only after it is stored? |
+| adds a command that writes | What does a repetition do, and one with other content? Does `trk move --preview` still work afterwards? |
+| touches files or the folder of Git | What if it was copied, restored, merged or interrupted? People do that without `trk`. |
+| compares by a number, a name or an address | What if another thing has the same one? |
+| runs by itself | What could make it repeat or undo itself? |
+| works across repositories | Does it hold in each of them, from the claim to the review, and not only in the first? |
+| prints a command | Does a test send it exactly as printed? |
+| changes a refusal or the name of a field | Which tests and documents still have the old words? |
+| is seen on the screen | What if an answer arrives after another box was opened, or what was shown has changed since? How does it look with our own tracker, in four sizes? |
+
+A test that fails now and then is a finding until its cause is known. Before something is recommended, ask whether anybody needs it at all, and try the case of the person who asked.
+
 ## Structure
 
 ```text

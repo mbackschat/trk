@@ -15,7 +15,7 @@ Find the current issue in [`trk`](#issues), then read what the table names for i
 | Anything that people see on the screen | The [design rules](docs/specs/screen.md#how-the-screen-is-designed), before the first design decision. Then go the way of the person in a [real terminal](docs/agent-tests.md#somebody-who-does-not-know-the-screen) before handing it over. |
 | A new or changed issue capability | [Goals](docs/PRODUCT.md), and the rows of [issue capabilities](docs/research/issue-capabilities.md) |
 | A proposal | [Proposal workflow](docs/proposals/README.md#from-discussion-to-retirement) |
-| Friction with our own tools | The [feedback log](docs/feedback.md). Add it there, and give it an issue if it costs others the same |
+| Friction with our own tools | The [feedback log](docs/feedback.md). It holds only what is undecided: an entry becomes an issue, a rule or is dropped |
 
 Our own specifications govern this project, not the behavior of other tools. Postponed scope is in `trk ls --state backlog --label postponed`, with reopening conditions. Hooks and scripts for both clients exist once: `.claude/hooks` links to `scripts/`, and `.codex/hooks.json` calls the same files.
 
@@ -59,6 +59,8 @@ Keep checks light: a test uses `sqlite`, or `server` if several people take part
 
 Keep temporary data small. Throwaway builds go into `target/scratch`, which `scripts/check.sh` deletes, never into the session's scratchpad. Finish with the script after using Cargo directly, run Cargo commands one after another, and delete downloads and prototypes once their result is recorded. New integration tests are modules of `tests/suite`.
 
+Before a change is done, go through the [questions for each change](docs/architecture.md#questions-for-each-change).
+
 Use red/green TDD: define the observable invariant and its oracle, show the focused guard failing, then implement. Keep ordinary tests offline, with synthetic data, a controllable clock and a fake agent. Tests with real agents cost tokens: run them only on request, with MEDIUM agents, as described in [tests with real agents](docs/agent-tests.md). Git tests use throwaway local repositories, never a real remote. Never send local credentials or issue content to an external service.
 
 Issue rules live only in the `rules` module; commands must not repeat them. Nothing outside the git backend may depend on how data is stored.
@@ -92,7 +94,7 @@ For this project also:
 
 Use one paragraph per physical line and regular Markdown links. Keep indexes as compact tables. Documents say what is true; what is left to do belongs in `trk`.
 
-Use what we build. After the gate has passed, install the new `trk` and do the next issue with the new capability instead of the old way. Record what got in the way and what it cost in the [feedback log](docs/feedback.md), and make each finding a fix or an issue. Before version 1.0, maintain the [current format](docs/specs/format.md) and a direct migration from its immediate predecessor. Archive the superseded contract in [formats](docs/specs/formats/README.md) on a version change.
+Use what we build. After the gate has passed, install the new `trk` and do the next issue with the new capability instead of the old way. Record what got in the way and what it cost in the [feedback log](docs/feedback.md), unless it is fixed or an issue at once, and empty the log at each milestone. Before version 1.0, maintain the [current format](docs/specs/format.md) and a direct migration from its immediate predecessor. Archive the superseded contract in [formats](docs/specs/formats/README.md) on a version change.
 
 Follow the [proposal workflow](docs/proposals/README.md#from-discussion-to-retirement). On owner approval, link one ordinary delivery issue back to its decision and use independent sub-issues for the parts. Check both directions with `python3 -B scripts/check_proposals.py` after planning and before and after retirement. Preserve the revision, decision, delivery issue, checks and permanent documentation.
 
