@@ -49,19 +49,27 @@ pub struct Show {
 }
 
 pub(super) fn json_issue(s: &mut Session, issue: &Issue, fields: &str, attempt: Option<Attempt>) -> Result<String, Exit> {
-    let mut shown = Vec::new();
-    let family = family::wanted(fields).then(|| family::Family::read(s)).transpose()?;
-    let text = projected(&s.tracker()?, issue, fields, family.as_ref(), &mut shown);
-    s.present(&text, shown, attempt)
+    json_claim(s, issue, fields, attempt, Vec::new())
 }
 
-fn projected(tracker: &Tracker, issue: &Issue, fields: &str, family: Option<&family::Family>, evidence: &mut Vec<(u64, Shown)>) -> String {
+/// The same for a claim, with what the session holds beside it, if there is something.
+pub(super) fn json_claim(s: &mut Session, issue: &Issue, fields: &str, attempt: Option<Attempt>, others: Vec<String>) -> Result<String, Exit> {
+    let mut shown = Vec::new();
+    let family = family::wanted(fields).then(|| family::Family::read(s)).transpose()?;
+    let mut row = projected(&s.tracker()?, issue, fields, family.as_ref(), &mut shown);
+    if !others.is_empty() {
+        row["holds"] = others.into();
+    }
+    s.present(&row.to_string(), shown, attempt)
+}
+
+fn projected(tracker: &Tracker, issue: &Issue, fields: &str, family: Option<&family::Family>, evidence: &mut Vec<(u64, Shown)>) -> serde_json::Value {
     remember_projection(issue, fields, evidence);
     let mut row = show::json(tracker, issue, fields);
     for field in fields.split(',').map(str::trim).filter(|field| family::FIELDS.contains(field)) {
         row[field] = family.map_or(serde_json::Value::Null, |family| family.value(tracker, issue, field));
     }
-    row.to_string()
+    row
 }
 
 pub fn remember_projection(issue: &Issue, fields: &str, evidence: &mut Vec<(u64, Shown)>) {
@@ -226,7 +234,7 @@ fn show_selected(s: &mut Session, args: &Show, numbers: &[u64]) -> Result<String
                     if index > 0 {
                         out.push(',');
                     }
-                    out.push_str(&projected(&tracker, &issue, fields, family.as_ref(), &mut shown));
+                    out.push_str(&projected(&tracker, &issue, fields, family.as_ref(), &mut shown).to_string());
                 } else if args.versions {
                     out.push_str(show::versions(&tracker.name(number), &issue).trim_end());
                     out.push('\n');

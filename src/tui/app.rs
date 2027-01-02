@@ -360,6 +360,8 @@ pub struct App {
     pub height: usize,
     pub length: usize,
     pub width: usize,
+    /// A list has its page beside it, and not over it.
+    pub two_panes: bool,
     /// What the last drawing has put where. Drawing only reads the state, and this is the one thing that it finds out.
     spots: RefCell<Vec<(Rect, Spot)>>,
     /// The first visible line of each list, so that it stands still as long as the chosen row is in sight.
@@ -451,6 +453,7 @@ impl Default for App {
             height: 1,
             length: 0,
             width: 0,
+            two_panes: false,
             spots: RefCell::default(),
             tops: RefCell::default(),
             pointer: None,

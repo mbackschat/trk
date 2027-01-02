@@ -34,6 +34,12 @@ fn ui_58_the_settings_are_a_tab_that_says_for_whom_each_holds() {
     board.click(".trk/config.toml: ");
     let effects = board.press(keys![Open]);
     assert!(matches!(effects.as_slice(), [trk::tui::Effect::EditSettings(trk::tui::Whose::Everybody)]), "{effects:?}");
+    // In a small window the sample comes first, above the box with the choices.
+    let mut screen = opened(&anna, (80, 24));
+    screen.press(keys![View(Settings)]);
+    screen.until("the rows", |text| text.contains("> Colors: "));
+    screen.press(keys![Open, Down]);
+    screen.until("the sample", |text| text.contains("> for a dark background") && text.contains("one that waits for a person"));
     // Where the page has no room, the chosen row explains itself, and the first line still has a way here.
     let mut screen = opened(&anna, (60, 15));
     screen.press(keys![View(Settings)]);

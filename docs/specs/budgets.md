@@ -148,6 +148,7 @@ The first comparison was another one: [the same tasks with Backlog.md](../resear
 | BU-85 | The lines for agents, read in every session, have at most 1,540 bytes, and a queue and a second tracker add at most 300. |
 | BU-86 | The end of a milestone takes an agent one call and one publication, with at most 120 reply bytes beside the title, and the person one. Nobody reads the issues of the milestone to find out what was carried where. |
 | BU-87 | A session that adds points to an issue whose points it knows, with `trk set` or `trk set-many`, hands it over with one call and no second look. |
+| BU-88 | What a session still holds costs at most 80 bytes in the reply to `trk next`, and nothing if it holds nothing else. An agent that has lost its memory needs no list to find its work again. |
 | BU-79 | Work of the current sprint reaches an agent with the ordinary claim. How a sprint stands takes one call and at most 1,200 bytes with ten open issues shown. Its end takes no call and no publication. |
 | BU-78 | A recurring issue takes one call to set up. `trk repeat` tells the next date in at most 200 bytes for each, however many issues it has made. A claim costs no more publications and no more processes unless an issue is due. |
 | BU-77 | Moving an issue takes one call with at most 100 reply bytes, which name its neighbors, so nobody reads the list again. Bringing twelve issues into a new order takes one call and one publication. |

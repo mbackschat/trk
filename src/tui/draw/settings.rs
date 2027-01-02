@@ -23,7 +23,7 @@ pub(super) fn rows(app: &App, shown: &Shown, theme: Theme, width: usize) -> Rows
         return quiet(&nothing(app, shown)).into_iter().map(|line| (None, line)).collect();
     }
     // Without a page beside it, the chosen one says here what it is for.
-    let alone = width == app.width;
+    let alone = !app.two_panes;
     let (chosen, mut row, mut lines) = (app.row(), 0, Rows::new());
     for group in groups {
         if !lines.is_empty() && !alone {
@@ -55,6 +55,11 @@ pub(super) fn page(app: &App, shown: &Shown, place: usize, theme: Theme, width: 
     let mut page = Page { title: vec![Span::styled("Setting", theme.heading())], name: one.name.clone(), ..Page::default() };
     page.say(&one.name, theme.title(), width);
     page.say(&group, theme.quiet(), width);
+    // Over the whole width the box with the choices covers the end of the page, and what is tried has to be in sight.
+    if app.previewed().is_some() && !app.two_panes {
+        sample(&mut page, app, theme, width);
+        return page;
+    }
     page.lines.push(Line::default());
     page.say(one.about, Style::new(), width);
     let facts = shown.facts(app.theme);

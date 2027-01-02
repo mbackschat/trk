@@ -2,7 +2,7 @@
 use super::{
     handover::handover_request,
     listing::Selection,
-    showing::{Reading, describe_issue, json_issue},
+    showing::{Reading, describe_issue, json_claim},
 };
 use crate::{
     cli::{Exit, commits, intent, session::Session, show},
@@ -151,16 +151,24 @@ pub fn next(id: Option<&str>, take_over: bool, chosen: &Chosen, json: Option<&st
                 if !std::mem::replace(&mut looked, true) && again(&mut s)? {
                     continue;
                 }
-                let reason = nothing(&s, queue.as_ref(), scope)?;
-                return Ok(if json.is_some() { serde_json::json!({ "nothing_ready": reason.trim_end() }).to_string() } else { reason });
+                let (reason, others) = (nothing(&s, queue.as_ref(), scope)?, if id.is_none() { others(&s, 0)? } else { Vec::new() });
+                if json.is_none() {
+                    return Ok(format!("{}{}", reason.trim_end(), still_held(&others).map(|line| format!("\n{line}")).unwrap_or_default()));
+                }
+                let mut reply = serde_json::json!({ "nothing_ready": reason.trim_end() });
+                if !others.is_empty() {
+                    reply["holds"] = others.into();
+                }
+                return Ok(reply.to_string());
             }
         };
         let mut held = Held { run: attempt.id.clone(), issue: claimed.issue.number, session: project::session(), seen: BTreeMap::new() };
         s.pending.hold(&held)?;
         forget_ended(&mut s, &held.run)?;
+        let others = if id.is_none() { others(&s, claimed.issue.number)? } else { Vec::new() };
         if let Some(fields) = json {
             // A selected field cannot stand for a full read of the claim, its parts or its comments.
-            return json_issue(&mut s, &claimed.issue, fields, Some(attempt));
+            return json_claim(&mut s, &claimed.issue, fields, Some(attempt), others);
         }
         let mut shown = Vec::new();
         let (mut out, comments) = claim_reply(&s, &claimed, &mut shown)?;
@@ -168,12 +176,26 @@ pub fn next(id: Option<&str>, take_over: bool, chosen: &Chosen, json: Option<&st
         if let Some(started) = replaced {
             out += &format!("taken over from the session that claimed it at {}\n", show::moment(started));
         }
+        out += &still_held(&others).map(|line| line + "\n").unwrap_or_default();
         if s.deliver(&out, &shown)? {
             s.seen(&mut held, comments)?;
             attempt.done();
         }
         return Ok(String::new());
     }
+}
+
+/// What this agent session has claimed beside this issue and not handed over. Without a session it could be that of another agent.
+fn others(s: &Session, number: u64) -> Result<Vec<String>, Exit> {
+    let Some(session) = project::session() else { return Ok(Vec::new()) };
+    Ok(s.holds(Some(&session))?.into_iter().filter(|held| held.issue != number).map(|held| s.issue_name(held.issue)).collect())
+}
+
+/// An agent that has lost its memory takes the next issue and would leave the first one claimed until somebody notices (TRK-351).
+fn still_held(others: &[String]) -> Option<String> {
+    let first = others.first()?;
+    let more = if others.len() > 1 { format!(" and {} more: trk ls --session", others.len() - 1) } else { format!(": trk show {first}") };
+    Some(format!("you still hold {first}{more}"))
 }
 
 /// Creates what comes again and is due. Whatever fails is said beside the reply, which can be JSON, and holds up no claim.

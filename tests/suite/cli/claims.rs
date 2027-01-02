@@ -702,3 +702,28 @@ fn cl_82_a_lost_reply_neither_creates_nor_claims_twice() {
     // Once it has arrived, the same words are a new wish.
     assert!(desk.ok(&words).starts_with("PAY-2 In Progress"));
 }
+
+/// CL-84, BU-88: a session that had forgotten its issue got a second one and heard nothing of the first (2027-01-02).
+#[test]
+fn cl_84_bu_88_a_session_that_claims_again_is_told_what_it_still_holds() {
+    let (_world, anna) = World::new("sqlite");
+    for title in ["Round", "Export", "Print"] {
+        anna.ok(&["new", title, "--state", "todo"]);
+    }
+    assert!(!session(&anna, "A", &["next"]).1.contains("still hold"));
+    // Another session holds nothing else, and whoever names an issue knows what they do.
+    assert!(!session(&anna, "B", &["next"]).1.contains("still hold"));
+    let (_, second) = session(&anna, "A", &["next"]);
+    let line = second.lines().last().unwrap();
+    assert_eq!(line, "you still hold PAY-1: trk show PAY-1");
+    assert!(line.len() <= 80);
+    let (_, none) = session(&anna, "A", &["next"]);
+    assert!(none.starts_with("nothing is ready") && none.ends_with("\nyou still hold PAY-1 and 1 more: trk ls --session\n"), "{none}");
+    anna.ok(&["new", "Late", "--state", "todo"]);
+    let (_, claimed) = session(&anna, "A", &["next", "--json", "number"]);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&claimed).unwrap(), serde_json::json!({ "number": 4, "holds": ["PAY-1", "PAY-3"] }));
+    let (_, none) = session(&anna, "A", &["next", "--json", "number"]);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&none).unwrap()["holds"], serde_json::json!(["PAY-1", "PAY-3", "PAY-4"]));
+    anna.ok(&["new", "Named", "--state", "todo"]);
+    assert!(!session(&anna, "A", &["next", "5"]).1.contains("still hold"));
+}

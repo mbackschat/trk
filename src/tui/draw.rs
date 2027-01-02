@@ -130,6 +130,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
     }
     frame.render_widget(Paragraph::new(menus.iter().flat_map(|(_, spans)| spans.clone()).chain(section.clone()).collect::<Line>()), bar);
     (app.height, app.width) = (body.height.into(), usize::from(area.width).saturating_sub(if boxed { 4 } else { 0 }));
+    app.two_panes = boxed;
     if !boxed {
         frame.render_widget(Paragraph::new("─".repeat(area.width.into())).style(theme.quiet()), lower);
     }
@@ -677,7 +678,7 @@ fn strip(app: &App, theme: Theme, width: usize, waiting: Option<usize>) -> Tabs 
     let here = tabs.iter().position(|view| *view == app.view).unwrap_or_default();
     let (mut from, mut to) = (here, here + 1);
     // The last one has a place of its own at the end, because no number leads to it.
-    let end = format!(" {}{}", keys::sign(Act::View(View::Settings)), if width < 30 { "" } else { "Set" });
+    let end = format!(" {}Set", keys::sign(Act::View(View::Settings)));
     let fits = |from: usize, to: usize| {
         let more = if to < tabs.len() { end.len() } else { 0 };
         tabs[from..to].iter().map(|view| Span::raw(words(*view)).width()).sum::<usize>() + 3 + more <= width
