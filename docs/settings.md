@@ -20,7 +20,7 @@ Every setting of `trk`, with what holds without it. An unknown key is refused wi
 | `trackers.NAME.path` | in your data folder | sqlite: the [file](specs/sqlite-backend.md#files) |
 | `trackers.NAME.queue` | the whole tracker | The view with the [work of this repository](specs/selection.md#a-queue-for-each-repository). Alone in `local.toml`, it is that of one person. |
 | `views.NAME` | none | Options for `trk ls` and `trk next` [under a name](specs/finding.md#views) |
-| `issue_files` | true | Whether open issues lie [as files](specs/cli.md#issues-as-files) in `.trk/issues/` |
+| `issue_files` | true | Whether issues lie [as files](specs/cli.md#issues-as-files) in `.trk/issues/`: `true`, `false` or `"open"` for the open ones alone |
 | `closing_words` | true | Whether `Closes PAY-17` in a commit [proposes a command](specs/commits.md) |
 
 The [rules for incoming work](specs/triage.md) have a file of their own, `.trk/triage.toml`.

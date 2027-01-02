@@ -400,7 +400,11 @@ fn cl_25_issues_as_files_follow_the_tracker() {
         let text = fs::read_to_string(folder.join("PAY-1-größe-too-small.md")).unwrap();
         assert!(text.contains("Read me") && text.contains("state: backlog"), "{text}");
         anna.ok(&["set", "1", "--title", "Renamed", "--state", "done"]);
-        assert_eq!((files(&folder), files(&folder.join("closed"))), (vec!["PAY-2-second.md".to_owned()], vec!["PAY-1-renamed.md".to_owned()]), "{kind}");
+        assert_eq!(
+            (files(&folder), files(&folder.join("closed/0000-0099"))),
+            (vec!["PAY-2-second.md".to_owned()], vec!["PAY-1-renamed.md".to_owned()]),
+            "{kind}"
+        );
         // What somebody else does arrives with the next look.
         let ben = world.joins(&anna, "ben", "");
         ben.ok(&["comment", "2", "From Ben"]);
@@ -454,7 +458,11 @@ fn cl_25_issues_as_files_follow_the_tracker() {
             if entry.path().is_dir() { fs::remove_dir_all(entry.path()).unwrap() } else { fs::remove_file(entry.path()).unwrap() }
         }
         anna.ok(&["ls"]);
-        assert_eq!((files(&folder), files(&folder.join("closed"))), (vec!["PAY-2-strasse.md".to_owned()], vec!["PAY-1-renamed.md".to_owned()]), "{kind}");
+        assert_eq!(
+            (files(&folder), files(&folder.join("closed/0000-0099"))),
+            (vec!["PAY-2-strasse.md".to_owned()], vec!["PAY-1-renamed.md".to_owned()]),
+            "{kind}"
+        );
         // Interrupted before it could note whose folder it is.
         fs::remove_file(folder.join(".tracker")).unwrap();
         anna.ok(&["set", "2", "--title", "Again"]);
@@ -479,6 +487,34 @@ fn cl_25_issues_as_files_follow_the_tracker() {
         fs::write(&local, &before).unwrap();
         anna.ok(&["ls"]);
         assert!(folder.join("PAY-2-again.md").exists(), "{kind}");
+        // As they lay until TRK-342: they move by themselves, and what somebody has changed or put there stays.
+        let (old, new) = (folder.join("closed/PAY-1-renamed.md"), folder.join("closed/0000-0099/PAY-1-renamed.md"));
+        let list = folder.join(".files");
+        let move_back = || {
+            fs::rename(&new, &old).unwrap();
+            fs::write(&list, fs::read_to_string(&list).unwrap().replace("closed/0000-0099/", "closed/")).unwrap();
+        };
+        move_back();
+        fs::write(folder.join("closed/mine.md"), "mine").unwrap();
+        anna.ok(&["ls"]);
+        assert!(new.exists() && !old.exists() && folder.join("closed/mine.md").exists(), "{kind}");
+        move_back();
+        fs::set_permissions(&old, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(&old, "my words").unwrap();
+        anna.ok(&["ls"]);
+        assert!(new.exists() && fs::read_to_string(folder.join("closed/PAY-1-renamed.changed.md")).unwrap() == "my words", "{kind}");
+        for file in ["mine.md", "PAY-1-renamed.changed.md"] {
+            fs::remove_file(folder.join("closed").join(file)).unwrap();
+        }
+        // Only the open ones, if somebody wants it so, and a closed one that is open again leaves no empty folder.
+        fs::write(&local, format!("issue_files = \"open\"\n{before}")).unwrap();
+        anna.ok(&["ls"]);
+        assert!(!new.parent().unwrap().exists() && files(&folder) == ["PAY-2-again.md"], "{kind}");
+        fs::write(&local, &before).unwrap();
+        anna.ok(&["ls"]);
+        assert!(new.exists(), "{kind}");
+        anna.ok(&["set", "1", "--state", "backlog"]);
+        assert!(!new.parent().unwrap().exists() && files(&folder).len() == 2, "{kind}");
         fs::write(&local, format!("issue_files = false\n{before}")).unwrap();
         anna.ok(&["ls"]);
         assert!(!folder.exists(), "{kind}");

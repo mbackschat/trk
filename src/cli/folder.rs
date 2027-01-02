@@ -14,6 +14,8 @@ use std::{
 };
 
 const FOLDER: &str = ".trk/issues";
+/// Closed issues become ever more, and nobody likes to open a folder with thousands of files. So this one has others with up to 100 issues each,
+/// by number as in the Git storage, and whoever knows the number knows the folder.
 const CLOSED: &str = "closed";
 const MILESTONES: &str = "milestones.md";
 /// Says whose issues these are. After `trk use` they are replaced.
@@ -44,6 +46,7 @@ fn update(project: &Project) -> io::Result<()> {
     if project.option("issue_files") == Some(Value::Bool(false)) {
         return clear(&folder);
     }
+    let only_open = project.option("issue_files").is_some_and(|choice| choice.as_str() == Some("open"));
     let Some(entry) = project.usual().and_then(|name| project.trackers.get(&name)) else { return Ok(()) };
     let (key, copies) = (entry.key.clone(), project.copy_folder(entry));
     if !Copy::exists(&copies) {
@@ -61,17 +64,21 @@ fn update(project: &Project) -> io::Result<()> {
     let mut before = String::new();
     owner.read_to_string(&mut before)?;
     let mut files = Files::open(&folder)?;
+    let owned = if only_open { format!("{key} open") } else { key.clone() };
+    // Until 2027-01-02 all closed ones lay directly in their folder.
+    let flat = format!("{CLOSED}/{key}-");
+    let is_other = before != owned || files.known.range(flat.clone()..).next().is_some_and(|(name, _)| name.starts_with(&flat));
     // The second is always there, so somebody has emptied the folder.
-    if before != key || !folder.join(MILESTONES).exists() {
-        if before != key {
+    if is_other || !folder.join(MILESTONES).exists() {
+        if is_other {
             files.remove_all()?;
         }
         copy.mark_all().map_err(failed)?;
         owner.set_len(0)?;
         owner.rewind()?;
-        owner.write_all(key.as_bytes())?;
+        owner.write_all(owned.as_bytes())?;
     }
-    copy.follow(|path, record| write(&mut files, &key, path, record)).map_err(failed)?;
+    copy.follow(|path, record| write(&mut files, (&key, only_open), path, record)).map_err(failed)?;
     files.shorten_list()
 }
 
@@ -132,7 +139,7 @@ impl Files {
     /// The names of an issue's files. There can be an old one from before a change of its title or state.
     fn of(&self, key: &str, number: &str) -> Vec<String> {
         let mut found = Vec::new();
-        for start in [String::new(), format!("{CLOSED}/")].iter().flat_map(|place| ["-", "."].map(|end| format!("{place}{key}-{number}{end}"))) {
+        for start in [String::new(), closed(number)].iter().flat_map(|place| ["-", "."].map(|end| format!("{place}{key}-{number}{end}"))) {
             found.extend(self.known.range(start.clone()..).map(|(name, _)| name).take_while(|name| name.starts_with(&start)).cloned());
         }
         found
@@ -144,6 +151,10 @@ impl Files {
             fs::remove_file(file)?;
         } else if fs::symlink_metadata(&file).is_ok() {
             set_aside(&file)?;
+        }
+        // A folder without issues goes as well. One with anything in it stays.
+        if let Some((folder, _)) = name.rsplit_once('/').filter(|(folder, _)| *folder != CLOSED) {
+            let _ = fs::remove_dir(self.folder.join(folder));
         }
         // The file system may take a later name for the same.
         self.note(GONE, name)?;
@@ -171,6 +182,9 @@ impl Files {
         let same = fs::read(&file).is_ok_and(|content| content == text.as_bytes());
         if !ours && !same && fs::symlink_metadata(&file).is_ok() {
             set_aside(&file)?;
+        }
+        if let Some(parent) = file.parent() {
+            fs::create_dir_all(parent)?;
         }
         let draft = self.folder.join(DRAFT);
         // One that an interrupted command has left is read-only.
@@ -206,19 +220,25 @@ fn set_aside(file: &Path) -> io::Result<()> {
     fs::rename(file, free)
 }
 
-fn write(files: &mut Files, key: &str, path: &str, record: Option<&Value>) -> io::Result<()> {
+/// Where a closed issue lies, with the stroke behind it.
+fn closed(number: &str) -> String {
+    let from = number.parse::<u64>().unwrap_or_default() / 100 * 100;
+    format!("{CLOSED}/{from:04}-{:04}/", from + 99)
+}
+
+fn write(files: &mut Files, (key, only_open): (&str, bool), path: &str, record: Option<&Value>) -> io::Result<()> {
     let Some(number) = path.strip_prefix("issues/") else {
         return match record.filter(|_| path == "tracker") {
             Some(tracker) => files.put(MILESTONES, &milestones(tracker)),
             None => Ok(()),
         };
     };
-    let new = record.map(|record| {
+    let is_closed = |record: &Value| !(record["completed"].is_null() && record["canceled"].is_null());
+    let new = record.filter(|record| !(only_open && is_closed(record))).map(|record| {
         let text = document::write(record).map_or_else(|| record.as_str().map_or_else(|| record.to_string(), str::to_owned), |(text, _)| text);
-        let closed = !(record["completed"].is_null() && record["canceled"].is_null());
         let title = short(record["title"].as_str().unwrap_or_default());
         let name = format!("{key}-{number}{}{title}.md", if title.is_empty() { "" } else { "-" });
-        (if closed { format!("{CLOSED}/{name}") } else { name }, text)
+        (if is_closed(record) { closed(number) + &name } else { name }, text)
     });
     // Before the new one is written, because the file system may take both names for the same. If this breaks off, it is done again.
     for old in files.of(key, number).iter().filter(|old| new.as_ref().is_none_or(|(new, _)| new != *old)) {

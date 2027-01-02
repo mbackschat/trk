@@ -156,7 +156,7 @@ One ID retains the full issue and `--json` object. With multiple IDs, text defau
 
 ### Issue links
 
-`trk ls --count` counts every match by state, whatever `--limit` says: `55: 54 Todo, 1 In Progress (5 more in Backlog: --state backlog)`. `--state open` chooses all that are not closed, with Backlog, and `--state closed` the others. A state of the project with such a name keeps its own meaning.
+`trk ls --count` counts every match by state, whatever `--limit` says: `55: 54 Todo, 1 In Progress (5 more in Backlog: --state backlog)`. `--state open` chooses all that are not closed, with Backlog, and `--state closed` the others. `--state all` is the same as `--all`. A state of the project with such a name keeps its own meaning.
 
 `--sort FIELD` orders by [manual](issues.md#an-order-by-hand), number, title, state, priority, created, updated, closed, assignee or milestone, and `:desc` reverses it. Issues without a value come last both ways, and equal ones follow their numbers. Without it the order stays: workflow state, then the most recently closed, priority and age. `--ready` and `--waiting` keep their own order.
 
@@ -304,14 +304,14 @@ Texts of issues come from anybody and must not change the document around them: 
 
 ## Issues as files
 
-Commands that open the local copy bring `.trk/issues/` up to date with the local copy, after it has replied: open issues as `PAY-17-refund-receipts-show-the-currency.md`, closed ones in `closed/`, and `milestones.md`. They look like the [files of the git backend](git-backend.md#an-issue-as-a-file), whichever backend is used.
+Commands that open the local copy bring `.trk/issues/` up to date with the local copy, after it has replied: open issues as `PAY-17-refund-receipts-show-the-currency.md`, closed ones in `closed/`, in folders of 100 such as `closed/0200-0299/`, and `milestones.md`. They look like the [files of the git backend](git-backend.md#an-issue-as-a-file), whichever backend is used.
 
 - They are for reading and searching. They are read-only, `trk` never reads them, and deleting the folder loses nothing: the next command writes it again. Issues change through `trk edit`.
 - Your own files in that folder are left alone. If you change one of ours, `trk` keeps your version as `….changed.md` before it writes a new one.
 - They show the tracker that `trk use` has chosen, also while a single command uses another one through `TRK_TRACKER`.
 - They are as old as the local copy. Any command that syncs brings them up to date.
 - Git ignores the folder, and so do the search tools of agents, which would otherwise find every issue twice.
-- `issue_files = false` in `.trk/local.toml` or `.trk/config.toml` switches them off and removes them. Linked git worktrees have none, the main one has them.
+- `issue_files = false` in `.trk/local.toml` or `.trk/config.toml` switches them off and removes them, and `issue_files = "open"` leaves out the closed ones. Linked git worktrees have none, the main one has them.
 
 ## Success, failure and repeating
 
@@ -378,7 +378,7 @@ A rule covers only `trk` alone. With a pipe, as in `trk show 1 | head`, the whol
 | CL-22 | One command changes several issues, either all or none. |
 | CL-23 | A "done when" point can be marked as met or not met, and removed. |
 | CL-24 | Criterion numbers follow the last delivered order. Refuse an unseen first order, addition, lost correction or removed point. A batch announcement counts on delivery. Keep terminal members’ observations separate. A correction shows saved plan and criterion marks and omits provisional marks. A concurrent change during note publication and an unrelated plan error cannot redirect a retry. Replacing an interrupted reply with a partial read cannot confirm omitted requirements. |
-| CL-25 | The files in `.trk/issues` follow the tracker with every backend, and nothing about them can make a command fail. |
+| CL-25 | The files in `.trk/issues` follow the tracker with every backend, and nothing about them can make a command fail. No folder of closed issues has more than 100, and files from an earlier version move there by themselves without losing what somebody has changed. |
 | CL-26 | After a lost reply, issue or batch creation recovers by the stored ID even after compaction. Only submitted or actually shown text and numbered criteria count as read. The same applies to a milestone edit. |
 | CL-27 | A changed or removed description blocks handover on a single issue or batch, even on a retry after contention. A corrective reply conveys every change. An omitted or undelivered description stays unseen. Ordinary comments leave the successful path intact. Check a deletion after an interrupted reply and a later partial read. After interrupted delivery, a corrective handover or numbered note can supply the missing description and list in one refusal. A plain progress note needs no prior receipt. |
 | CL-28 | Select one or multiple priorities, including none, before limiting results and counting hidden Backlog matches. Preserve order and readiness. Refuse an empty or invalid value without widening the query. |
