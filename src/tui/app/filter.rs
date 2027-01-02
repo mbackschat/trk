@@ -140,8 +140,9 @@ impl App {
     /// First what to choose by, each with what holds now.
     pub(super) fn fields(&mut self) -> Vec<Effect> {
         let Some(shown) = &self.shown else { return Vec::new() };
+        let query = self.query();
         let line = |field: Field| {
-            let now: Vec<String> = complete::values(&self.filter, field.options()).iter().map(|value| field.words(shown, value)).collect();
+            let now: Vec<String> = complete::values(&query, field.options()).iter().map(|value| field.words(shown, value)).collect();
             Choice { words: format!("{:<11}{}", field.name(), now.join(", ")).trim_end().to_owned(), means: Means::Field(field) }
         };
         let choices = Field::ALL.into_iter().filter(|field| !field.known(shown).is_empty()).map(line).collect();
@@ -161,7 +162,7 @@ impl App {
     /// Then the values, to tick if several are possible.
     pub(super) fn values(&mut self, field: Field) -> Vec<Effect> {
         let Some(shown) = &self.shown else { return Vec::new() };
-        let now = complete::values(&self.filter, field.options());
+        let now = complete::values(&self.query(), field.options());
         let mut known = field.known(shown);
         // What was typed stays to choose from, although nobody knows it here.
         known.extend(now.iter().filter(|value| !known.iter().any(|one| same(one, value))).cloned().collect::<Vec<_>>());
@@ -199,6 +200,9 @@ impl App {
 
     /// Replaces what the search says about this, and leaves the rest as it was written.
     pub(super) fn show_only(&mut self, field: Field, values: &[String]) -> Vec<Effect> {
+        if field == Field::Sort {
+            self.sort = values.first().cloned();
+        }
         let filter = complete::with(&self.filter, field.options(), values);
         self.narrow(filter)
     }

@@ -248,6 +248,8 @@ pub struct App {
     pub selected: BTreeSet<u64>,
     /// The present search, as words or options of `trk ls`. It narrows all tabs until Esc.
     pub filter: String,
+    /// What the lists are sorted by, as `--sort` takes it. It stays when a search ends.
+    pub sort: Option<String>,
     /// What was searched and chosen before somebody began to type, for when they stop.
     before: (String, [Option<(Item, usize)>; View::TABS.len()]),
     /// What is chosen for the new issue that is being written.
@@ -347,6 +349,7 @@ impl Default for App {
             restored: false,
             selected: BTreeSet::new(),
             filter: String::new(),
+            sort: None,
             before: Default::default(),
             draft: decide::Draft::default(),
             unsaved: None,
@@ -527,14 +530,19 @@ impl App {
                     if let Some(old) = self.shown.as_mut().filter(|_| shown.wrong.take().is_some()) {
                         (shown.filter, shown.fits, shown.rank) = (old.filter.clone(), old.fits.clone(), std::mem::take(&mut old.rank));
                     }
-                } else if let Some(why) = shown.wrong.clone().filter(|_| shown.filter == self.filter) {
-                    let input = Input::new(std::mem::take(&mut self.filter));
+                } else if let Some(why) = shown.wrong.clone().filter(|_| shown.filter == self.query()) {
+                    let input = Input::new(self.query());
+                    (self.filter, self.sort) = (String::new(), None);
                     if self.dialog.is_none() {
                         self.dialog = Some(Dialog::Write { what: What::Filter, input, wrong: Some(why) });
                     }
                 }
+                let is_first = self.shown.is_none();
                 self.shown = Some(shown);
                 self.arrange();
+                if let Some(Opened { item: Item::Issue(number), .. }) = self.opened.first().filter(|_| is_first) {
+                    self.unfold_for(*number);
+                }
                 self.notice();
                 self.restore();
                 // A selected issue that is not there any more must not give its key to the row that happens to be chosen.
@@ -657,7 +665,7 @@ impl App {
     }
 
     fn load(&self, anew: bool) -> Effect {
-        Effect::Load { anew, filter: self.filter.clone() }
+        Effect::Load { anew, filter: self.query() }
     }
 
     fn act(&mut self, act: Act) -> Vec<Effect> {
@@ -831,10 +839,12 @@ impl App {
 
     /// Shows in every tab only what these words and options of `trk ls` choose.
     fn narrow(&mut self, filter: String) -> Vec<Effect> {
+        self.sets(&filter);
+        let query = self.query();
         if let Some(shown) = &mut self.shown {
-            shown.sift(&filter);
+            shown.sift(&query);
         }
-        (self.filter, self.dialog) = (filter, None);
+        self.dialog = None;
         self.opened.clear();
         vec![self.load(false)]
     }

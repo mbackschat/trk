@@ -95,7 +95,8 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | Give a milestone to what has none | `4`, `Space` on each issue below `No milestone`, then `m`. `Space` goes on to the next row by itself. |
 | See how urgent and how far everything is | `3`. An exclamation mark, an arrow up and an arrow down beside the number are urgent, high and low. On the right stand labels, progress, the date and what an issue waits for, as far as your window has room. `next up` is what an agent gets next. |
 | Look at what is done | `3` and `End`. The last 7 days are at the end of the list, and `Enter` on the row below them lists everything that was closed. Or `/` and `--state closed`. |
-| See what is due first, or what is new | `f`, `sort`, `Enter`, and then the order. It holds in every tab except 5 until `Esc`. |
+| See what is due first, or what is new | `f`, `sort`, `Enter`, and then the order. It holds in every tab except 5, also tomorrow, until you choose the first line of that list. |
+| Begin at a certain place | `trk tui 42` opens that issue, `trk tui M2` that milestone, and `trk tui --label api` shows only that work. `--tab board` chooses the tab. Without these it begins as you have left it: with the same tab, sorting and sections, and without a search. |
 | Plan in peace | `H` holds everything until `S` |
 | Give five issues the same priority, milestone, label or owner | `3`, `Space` on each of them, then `p`, `m`, `l` or `o`. Letters search in every list. You can search in between: what is selected stays selected. |
 | Say what has to be done first | `w`, and choose it. A loop is refused at once. |

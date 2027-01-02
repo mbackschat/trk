@@ -44,7 +44,7 @@ pub(super) fn board(frame: &mut Frame, app: &App, shown: &Shown, theme: Theme, w
         return;
     }
     // Where there is room, a state without issues shows that there are none, and a card can be dragged there.
-    let empty = if shown.found.is_some() { Vec::new() } else { empty(shown, &columns, usize::from(area.width / column).saturating_sub(columns.len())) };
+    let empty = if shown.searched { Vec::new() } else { empty(shown, &columns, usize::from(area.width / column).saturating_sub(columns.len())) };
     for one in &empty {
         let place = columns.iter().position(|other| rank(shown, &other.by) > rank(shown, &one.by)).unwrap_or(columns.len());
         columns.insert(place, one);
@@ -157,8 +157,8 @@ fn edges(left: &str, right: &str, width: usize) -> String {
 
 /// Why a list is empty, and what leads out of it.
 fn nothing(app: &App, shown: &Shown) -> String {
-    if shown.found.is_some() {
-        return match (shown.filter == app.filter, shown.count(View::Work).0) {
+    if shown.searched {
+        return match (shown.filter == app.query(), shown.count(View::Work).0) {
             (false, _) => String::new(),
             (true, 0) => "nothing fits the search. Add --all to it for closed issues".into(),
             (true, _) => {
@@ -185,7 +185,7 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
     let mut lines = Vec::new();
     let (up, down) = (keys::sign(Act::Raise), keys::sign(Act::Lower));
     match app.view {
-        View::Order if !shown.rank.is_empty() && shown.found.is_some() => {
+        View::Order if !shown.rank.is_empty() && shown.searched => {
             lines.push(Line::styled(page::fit("Here it stays the order in which agents take the work", width), theme.quiet()));
         }
         View::Order if shown.tracker.planning.placed => {
@@ -371,7 +371,7 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             lines.push(first(one, &By::Nothing, &columns, 2));
             below(&mut lines, one);
         }
-        if shown.found.is_some() {
+        if shown.searched {
             if shown.count(View::Milestones).0 == 0 {
                 lines.extend(page::wrap(vec![Span::styled(nothing(app, shown), theme.quiet())], width).into_iter().map(|line| (None, line)));
             }

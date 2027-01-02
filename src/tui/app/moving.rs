@@ -78,7 +78,7 @@ impl App {
         let name = shown.tracker.name(number);
         let hidden = self.rows().is_empty()
             || shown.list(View::Work).is_some_and(|page| !page.sections.iter().any(|section| section.rows.iter().any(|row| row.issue.number == number)));
-        self.message = Some(Said::done(if hidden && shown.found.is_some() {
+        self.message = Some(Said::done(if hidden && shown.searched {
             format!("{name} is stored, and your search does not show it. {} shows all", sign(Act::Clear))
         } else {
             format!("{name} is stored and chosen in {}", sign(Act::View(View::Work)))
@@ -124,6 +124,11 @@ impl App {
     }
 
     /// Asks for what the page needs and the lists do not have.
+    /// The first row of it in the present tab.
+    pub(in crate::tui) fn choose(&mut self, item: Item) {
+        self.chosen[self.view as usize] = Some((item, 0));
+    }
+
     pub(super) fn look(&self) -> Vec<Effect> {
         match self.subject() {
             Some(Item::Issue(number)) => vec![Effect::Issue(number)],

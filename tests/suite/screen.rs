@@ -11,6 +11,7 @@ pub(super) mod pressing;
 mod reading;
 mod rows;
 mod sections;
+mod starting;
 mod stored;
 mod typing;
 
@@ -72,8 +73,9 @@ pub(super) mod terminal {
     }
 
     impl Terminal {
+        /// At the first tab, wherever the screen before was left.
         pub fn start(desk: &Desk, size: (u16, u16), more: &[(&str, &str)]) -> Self {
-            Self::with(desk, &["tui"], size, more)
+            Self::with(desk, &["tui", "--tab", "you"], size, more)
         }
 
         pub fn with(desk: &Desk, arguments: &[&str], (columns, rows): (u16, u16), more: &[(&str, &str)]) -> Self {
@@ -305,6 +307,7 @@ pub(super) fn loaded(desk: &Desk, now: Time, collected: Vec<Collected>) -> trk::
         order: desk.issues(Issue::is_open, Split::Priority).unwrap(),
         sprints: desk.issues(Issue::is_open, Split::Sprint).unwrap(),
         fits: Page { sections: Vec::new() },
+        searched: false,
         found: None,
         by: trk::tui::Sections::default(),
         sectioned: None,

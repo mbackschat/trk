@@ -3,38 +3,130 @@ use super::{
     Exit, bulk, commits, decisions,
     edit::{self, Edit},
     issues, milestones, questions,
-    session::{Session, here},
+    session::{Session, here, issue_number},
 };
 use crate::{
     project,
     rules::{self, Decision, Issue, Overlay, Time, View, progress},
     tracker::{Collected, Decided, Decisions, Shared, Standing},
-    tui::{self, Delivery, Evidence, Known, Order, Sections, Shown, Source, Theme, Undoable},
+    tui::{self, Act, Delivery, Evidence, Item, Known, Order, Sections, Shown, Source, Stand, Start, Theme, Undoable, View as Tab},
     work::{Commit, Desk, Detail, Split},
 };
-use std::{collections::BTreeSet, time::Duration};
+use serde_json::{Value, json};
+use std::{collections::BTreeSet, fs, path::Path, time::Duration};
 
 /// After this long without news, whoever works on something is shown as quiet, as in `trk status --problems`.
 const QUIET: &str = "7d";
 /// What was closed after that is still in sight.
 const RECENT: &str = "7d";
 
-pub fn run(silent: bool) -> Result<String, Exit> {
+#[derive(clap::Args)]
+pub struct Screen {
+    /// No bell when something new waits for you
+    #[arg(long)]
+    silent: bool,
+    /// Begin with this tab: you, agents, work, milestones, order, board, stats, sprint. Otherwise it is the last one
+    #[arg(long, value_name = "TAB")]
+    tab: Option<String>,
+    /// An issue or milestone to open, or what to show: words and options of trk ls
+    #[arg(value_name = "ID OR SEARCH", allow_hyphen_values = true, trailing_var_arg = true)]
+    words: Vec<String>,
+}
+
+fn word(tab: Tab) -> String {
+    if tab == Tab::Figures { "stats".into() } else { format!("{tab:?}").to_lowercase() }
+}
+
+impl Screen {
+    /// After an ID or a search, clap reads no option any more, because those of `trk ls` may follow.
+    fn sorted_out(mut self) -> Result<Self, Exit> {
+        let mut rest = std::mem::take(&mut self.words).into_iter();
+        while let Some(one) = rest.next() {
+            match one.split_once('=') {
+                Some(("--tab", tab)) => self.tab = Some(tab.to_owned()),
+                _ if one == "--tab" => self.tab = Some(rest.next().ok_or_else(|| Exit::usage("--tab needs the name of a tab, such as board"))?),
+                _ if one == "--silent" => self.silent = true,
+                _ => self.words.push(one),
+            }
+        }
+        Ok(self)
+    }
+
+    /// Whatever cannot be shown is said before the screen opens.
+    fn start(&self, s: &mut Session, mut stand: Stand) -> Result<Start, Exit> {
+        let tracker = s.tracker()?;
+        let searched = |sort: &String| issues::listed(s, &tracker, &tui::with("", &["--sort"], std::slice::from_ref(sort))).is_ok();
+        // An older or newer version may know others.
+        stand.sort = stand.sort.filter(searched);
+        let mut start = Start { stand, ..Start::default() };
+        if let [one] = self.words.as_slice() {
+            let milestone = tracker.milestones.iter().find(|milestone| milestone.name().eq_ignore_ascii_case(one));
+            if let Some(milestone) = milestone {
+                (start.stand.view, start.open) = (Tab::Milestones, Some(Item::Milestone(milestone.number)));
+            } else if issue_number(one, &tracker.key).is_some_and(|(key, _)| key.eq_ignore_ascii_case(&tracker.key)) {
+                let number = s.number(one)?;
+                (start.stand.view, start.open) = (Tab::Work, Some(Item::Issue(s.issue(number)?.number)));
+            }
+        }
+        if start.open.is_none() {
+            start.filter = tui::joined(&self.words);
+            issues::listed(s, &tracker, &start.filter)?;
+        }
+        if let Some(wanted) = &self.tab {
+            let meant = |tab: &Tab| word(*tab).eq_ignore_ascii_case(wanted) || tui::sign(Act::View(*tab)) == wanted;
+            start.stand.view = Tab::TABS.into_iter().find(meant).ok_or_else(|| {
+                let names = Tab::TABS.map(word).join(", ");
+                Exit::usage(format!("there is no tab \"{wanted}\". The tabs are {names}"))
+            })?;
+        }
+        if start.stand.view == Tab::Sprint && tracker.sprints().is_empty() {
+            if self.tab.is_some() {
+                return Err(tracker.find_sprint("current", s.context.now).map_or_else(Exit::from, |_| Exit::usage("there are no sprints")));
+            }
+            start.stand.view = Tab::You;
+        }
+        Ok(start)
+    }
+}
+
+/// How somebody has left the screen of this tracker on this computer. Nothing depends on it, so what cannot be read or written is left alone.
+const LEFT: &str = "screen.json";
+
+fn remembered(folder: &Path) -> Stand {
+    let kept = fs::read_to_string(folder.join(LEFT)).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok()).unwrap_or_default();
+    let (tab, by) = (kept["tab"].as_str(), kept["by"].as_str());
+    Stand {
+        view: Tab::TABS.into_iter().find(|view| tab == Some(word(*view).as_str())).unwrap_or(Tab::You),
+        by: Sections::ALL.into_iter().find(|one| by == Some(one.name())).unwrap_or_default(),
+        sort: kept["sort"].as_str().map(str::to_owned),
+    }
+}
+
+fn remember(folder: &Path, stand: &Stand) {
+    let text = json!({ "tab": word(stand.view), "by": stand.by.name(), "sort": stand.sort }).to_string();
+    // Two screens of one project can do this at the same time.
+    let draft = folder.join(format!("{LEFT}.{}", std::process::id()));
+    let _ = fs::write(&draft, text).and_then(|()| fs::rename(&draft, folder.join(LEFT)));
+}
+
+pub fn run(screen: Screen) -> Result<String, Exit> {
     if project::agent().is_some() {
         return Err(Exit::usage(
             "trk tui is a screen for people. For you: trk next claims work, trk mine shows yours, trk ls finds issues, trk status --problems says what waits for a person",
         ));
     }
     // What is wrong with the project is said before the screen opens.
+    let screen = screen.sorted_out()?;
     let mut s = Session::open()?;
     s.refresh(Duration::MAX)?;
-    s.tracker()?;
+    let folder = s.folder.clone();
+    let start = screen.start(&mut s, remembered(&folder))?;
     drop(s);
     // https://no-color.org: any value but an empty one.
     let color = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
     // Whoever selects text more often than they click.
     let without_mouse = std::env::var("TRK_MOUSE").is_ok_and(|value| matches!(value.to_lowercase().as_str(), "off" | "0" | "no" | "false"));
-    let left = tui::run(Commands::default, Theme { color }, silent, !without_mouse)?;
+    let left = tui::run(Commands::default, (Theme { color }, screen.silent, !without_mouse), start, move |stand| remember(&folder, stand))?;
     let stored = match left.stored.as_slice() {
         [] => String::new(),
         [one] => format!("Stored before this closed: {one}\n"),
@@ -193,6 +285,7 @@ impl Commands {
                 order: desk.issues(is_next, Split::Priority)?,
                 sprints: desk.issues(Issue::is_open, Split::Sprint)?,
                 fits: desk.issues(fits, Split::State)?,
+                searched: false,
                 found: None,
                 by: Sections::default(),
                 sectioned: None,

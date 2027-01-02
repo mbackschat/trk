@@ -134,6 +134,7 @@ fn ui_30_a_tab_always_shows_the_same_list_and_esc_goes_back_to_it() {
                     || text.contains(&format!("nothing here fits the search. Look in {} (1), {} (1), {} (1)", tab(Work), tab(Milestones), tab(Order))),
                 "{text}"
             );
+            assert!(!text.contains(&format!("{} 0", tab(View::Figures))), "they count all issues: {text}");
             assert!(size.0 < 80 || text.contains(&format!("{} 1", tab(View::Work))) && text.contains(&format!("{} 1", tab(View::Order))), "{text}");
         }
         // An order is that of all.
@@ -387,13 +388,14 @@ fn ui_35_the_lists_follow_what_is_typed_and_are_sorted_in_the_same_line() {
         screen.shows("newest first");
         screen.press(keys!["title", Enter]);
         let text = screen.until("sorted", |text| order(text) == [2, 3, 1, 4]);
-        assert!(text.contains("--sort title") && text.contains("4 of 4"), "{text}");
+        assert!(text.contains("by title") && !text.contains("4 of 4"), "{text}");
         screen.press(keys![Fields, "sort", Enter, "due", Enter]);
-        screen.until("by date", |text| order(text) == [2, 1, 3, 4] && text.contains("--sort due"));
+        screen.until("by date", |text| order(text) == [2, 1, 3, 4] && text.contains("due first"));
         // What agents take has an order of its own.
         screen.press(keys![View(Order)]);
-        screen.until("their order", |text| order(text) == [1, 2, 3] && text.contains("the order in which agents"));
-        screen.press(keys![View(Work), Clear]);
+        screen.until("their order", |text| order(text) == [1, 2, 3] && text.contains("Agents take"));
+        // Its first choice is none.
+        screen.press(keys![View(Work), Fields, "sort", Enter, Enter]);
         screen.until("as it was", |text| order(text) == [1, 2, 3, 4] && text.contains("Search: press /"));
         screen.press(keys![Quit]);
         assert!(screen.ends().success());

@@ -12,12 +12,13 @@ mod figures;
 mod keys;
 pub(crate) mod page;
 mod row;
+mod start;
 mod table;
 mod worker;
 
 pub use app::{App, Due, Effect, Item, KeyLine, Known, Left, Message, Opened, Pace, Part, Said, Sections, Shown, Spot, Tone, Undoable};
 use base64::{Engine, prelude::BASE64_STANDARD};
-pub use complete::{SORTS, complete, values, with};
+pub use complete::{SORTS, complete, joined, values, with};
 use crossterm::{
     cursor,
     event::{self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event, KeyEventKind, MouseEventKind},
@@ -34,6 +35,7 @@ use signal_hook::{
     consts::{SIGHUP, SIGINT, SIGTERM, SIGTSTP},
     flag, low_level,
 };
+pub use start::{Stand, Start};
 use std::{
     io::{self, IsTerminal, Stdout, Write, stdout},
     sync::{
@@ -105,8 +107,14 @@ fn leave() {
     let _ = stdout().flush();
 }
 
-/// Returns when the person quits, with what is not certain to be stored. `source` is made in the thread that uses it.
-pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme, silent: bool, mouse: bool) -> Result<Left, String> {
+/// Returns when the person quits, with what is not certain to be stored. `source` is made in the thread that uses it, and `remember` is told at once
+/// how the lists stand, because a window can be closed at any time.
+pub fn run<S: Source>(
+    source: impl FnOnce() -> S + Send + 'static,
+    (theme, silent, mouse): (Theme, bool, bool),
+    start: Start,
+    remember: impl Fn(&Stand) + 'static,
+) -> Result<Left, String> {
     if !io::stdin().is_terminal() || !stdout().is_terminal() {
         return Err("trk tui needs a terminal. For a pipe or a script use trk mine, trk ls or trk status".into());
     }
@@ -146,7 +154,8 @@ pub fn run<S: Source>(source: impl FnOnce() -> S + Send + 'static, theme: Theme,
         thread::spawn(move || evidence.send(Message::Commits(S::commits())));
     });
     let mut screen = Screen::open(mouse).map_err(failed)?;
-    let result = turn(&mut screen, (theme, silent), &Threads { ask, told, call, answers, commits, found }, &ended, &paused);
+    let threads = Threads { ask, told, call, answers, commits, found, remember: Box::new(remember) };
+    let result = turn(&mut screen, (theme, silent), start, &threads, [&ended, &paused]);
     drop(screen);
     // Nothing that is still being read matters any more, and no process stays behind.
     crate::storage::stop_reading();
@@ -201,17 +210,20 @@ struct Threads {
     answers: Receiver<Message>,
     commits: Box<dyn Fn()>,
     found: Receiver<Message>,
+    remember: Box<dyn Fn(&Stand)>,
 }
 
-fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, ended: &AtomicBool, paused: &AtomicBool) -> Result<Left, String> {
+fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), start: Start, threads: &Threads, [ended, paused]: [&AtomicBool; 2]) -> Result<Left, String> {
     const GONE: &str = "reading the tracker has ended unexpectedly";
     let failed = |error: io::Error| format!("the terminal cannot be used: {error}");
     let send = |question: Ask| threads.ask.send(question).map_err(|_| GONE.to_owned());
     let call = |what: Call| threads.call.send(what).map_err(|_| GONE.to_owned());
     let mut app = App::of(uuid::Uuid::new_v4().to_string());
     app.without_mouse = !screen.1;
+    app.begin(start);
+    let mut stood = app.stand();
     // What this computer knows is there at once. What others have changed follows.
-    send(Ask::Load { anew: true, filter: String::new() })?;
+    send(Ask::Load { anew: true, filter: app.query() })?;
     call(Call::Fetch)?;
     let mut pace = Pace::new(Instant::now());
     let (mut changed, mut messages) = (true, Vec::new());
@@ -260,6 +272,10 @@ fn turn(screen: &mut Screen, (theme, silent): (Theme, bool), threads: &Threads, 
         }
         changed |= !messages.is_empty();
         let mut effects: Vec<Effect> = std::mem::take(&mut messages).into_iter().flat_map(|message| app.update(message)).collect();
+        if app.stand() != stood {
+            stood = app.stand();
+            (threads.remember)(&stood);
+        }
         let left = app.left;
         effects.extend(app.tick(Instant::now()));
         changed |= app.left != left;

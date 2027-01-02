@@ -130,6 +130,11 @@ pub fn with(line: &str, options: &[&str], values: &[String]) -> String {
     kept.join(" ")
 }
 
+/// Words of a shell as one line, from which [`words`] gets the same ones.
+pub fn joined(words: &[String]) -> String {
+    words.iter().map(|word| quoted(word)).collect::<Vec<_>>().join(" ")
+}
+
 fn quoted(word: &str) -> String {
     if !word.contains([' ', '\t', '"', '\'']) {
         return word.to_owned();

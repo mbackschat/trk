@@ -196,11 +196,7 @@ enum Do {
     /// What concerns you, in order, and what is new in the issues you follow
     Mine(mine::Mine),
     /// Open a full screen for people: what waits for you, who works on what, the work and the milestones
-    Tui {
-        /// No bell when something new waits for you
-        #[arg(long)]
-        silent: bool,
-    },
+    Tui(screen::Screen),
     /// Keep issues and views in your own list, which nobody else sees
     Follow(mine::Follow),
     /// List or define what this project calls relations between issues
@@ -539,7 +535,7 @@ fn run(command: Do) -> Result<String, Exit> {
         Do::Points(points) => points.run(),
         Do::Relation(relation) => relation.run(),
         Do::Mine(mine) => mine.run(),
-        Do::Tui { silent } => screen::run(silent),
+        Do::Tui(screen) => screen::run(screen),
         Do::Follow(follow) => follow.run(),
         Do::Template(templates) => templates.run(),
         Do::Repeat(repeats) => repeats.run(),

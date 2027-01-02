@@ -145,7 +145,7 @@ impl App {
     /// Shows the list as it will be once everything decided is stored.
     pub(super) fn arrange(&mut self) {
         // While somebody types, the last search that was answered stays in sight.
-        let typing = self.searches();
+        let (typing, query) = (self.searches(), self.query());
         let (within, by, Some(shown)) = (Within::Priority, self.by, &mut self.shown) else { return };
         shown.by = by;
         for section in &mut shown.order.sections {
@@ -161,7 +161,7 @@ impl App {
                 section.rows.insert(at + usize::from(after), row);
             }
         }
-        let filter = if typing { shown.filter.clone() } else { self.filter.clone() };
+        let filter = if typing { shown.filter.clone() } else { query };
         shown.sift(&filter);
     }
 }

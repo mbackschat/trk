@@ -3,7 +3,7 @@ use super::Sections;
 use crate::{
     rules::{self, Issue, SCHEDULED, Time, Tracker},
     tracker::Collected,
-    tui::keys::View,
+    tui::{complete, keys::View},
     work::{By, Figures, Page, Progress, Row, Section},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,7 +40,9 @@ pub struct Shown {
     /// What was searched, and all issues that fit, also closed ones if they were asked for.
     pub filter: String,
     pub fits: Page,
-    /// What each tab shows of that while a search is active. Empty until it has been read.
+    /// Whether something is hidden, which a sorting alone never does.
+    pub searched: bool,
+    /// What each tab shows of that while a search or sorting is active. Empty until it has been read.
     pub found: Option<Box<Found>>,
     /// What the list of the work is sectioned by, and that list if it is not by state.
     pub by: Sections,
@@ -134,8 +136,11 @@ impl Shown {
     /// Keeps in every tab only what fits, or everything without a search.
     pub(super) fn sift(&mut self, filter: &str) {
         let is_read = self.filter == filter;
+        // A sorting alone hides nothing.
+        self.searched = !complete::with(filter, &["--sort"], &[]).is_empty();
+        let searched = self.searched;
         let numbers: BTreeSet<u64> = self.fits.sections.iter().filter(|_| is_read).flat_map(|section| &section.rows).map(|row| row.issue.number).collect();
-        let fitting = |rows: &[Row]| rows.iter().filter(|row| numbers.contains(&row.issue.number)).cloned().collect::<Vec<_>>();
+        let fitting = |rows: &[Row]| rows.iter().filter(|row| !searched || numbers.contains(&row.issue.number)).cloned().collect::<Vec<_>>();
         // Within its section, which says what belongs together.
         let some = |rows: &[Row]| {
             let mut rows = fitting(rows);
@@ -146,13 +151,14 @@ impl Shown {
             let sections = page.sections.iter().map(|section| Section { by: section.by.clone(), rows: some(&section.rows) });
             Page { sections: sections.filter(|section| !section.rows.is_empty()).collect() }
         };
-        self.found = (!filter.is_empty()).then(|| {
+        // By another sorting nothing is put in order until that is known.
+        self.found = (searched || is_read && !filter.is_empty()).then(|| {
             let milestones = self.milestones.iter().map(|progress| Progress { open: some(&progress.open), ..progress.clone() });
             Box::new(Found {
                 decisions: part(&self.decisions),
                 claims: part(&self.claims),
                 // Here also closed issues can be found.
-                work: part(&self.fits),
+                work: part(if searched { &self.fits } else { &self.work }),
                 // That tab is about the order in which agents take the work, so no other one is put over it.
                 order: Page {
                     sections: self
@@ -164,7 +170,7 @@ impl Shown {
                         .collect(),
                 },
                 sprints: part(&self.sprints),
-                milestones: milestones.filter(|progress| !progress.open.is_empty()).collect(),
+                milestones: milestones.filter(|progress| !searched || !progress.open.is_empty()).collect(),
                 loose: some(&self.loose),
             })
         });
@@ -175,7 +181,7 @@ impl Shown {
     pub fn earlier(&self, view: View) -> Option<usize> {
         let in_sight: usize = self.work.sections.iter().filter(|section| section.by == By::Closed).map(|section| section.rows.len()).sum();
         let all = self.issues.iter().filter(|issue| !issue.open).count();
-        (view == View::Work && self.found.is_none()).then(|| all.saturating_sub(in_sight)).filter(|count| *count > 0)
+        (view == View::Work && !self.searched).then(|| all.saturating_sub(in_sight)).filter(|count| *count > 0)
     }
 
     /// Whether the search has asked for closed issues too. They belong to no count of the open ones.
@@ -186,7 +192,7 @@ impl Shown {
 
     /// The last closed one first. A search is about issues and leaves them out.
     pub fn closed_milestones(&self) -> impl Iterator<Item = &Progress> {
-        let all = if self.found.is_some() { &[][..] } else { &self.milestones };
+        let all = if self.searched { &[][..] } else { &self.milestones };
         let mut closed: Vec<_> = all.iter().filter(|progress| progress.milestone.closed.is_some()).collect();
         closed.sort_by_key(|progress| std::cmp::Reverse(progress.milestone.closed));
         closed.into_iter()

@@ -57,13 +57,13 @@ pub fn draw(frame: &mut Frame, app: &mut App, theme: Theme) {
         return;
     }
     let feet = feet(theme, area);
-    let mut searching = search(app, theme, area.width.into());
+    let boxed = area.width >= WIDE;
+    let has_bar = boxed && area.height >= TALL;
+    let mut searching = search(app, theme, area.width.into(), has_bar);
     // There a row is worth more than the hint. A search itself is always shown.
     if area.height < LOW && app.filter.is_empty() && typed(app).is_none() {
         searching.clear();
     }
-    let boxed = area.width >= WIDE;
-    let has_bar = boxed && area.height >= TALL;
     let counts = app.view == View::Figures && app.opened.is_empty();
     let menus = if has_bar && !counts { fields(app, theme, area.width.into()) } else { Vec::new() };
     let [head, search, bar, upper, body, lower, foot] = Layout::vertical([
@@ -327,7 +327,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
     }
     // The project comes first, but not before what somebody has come for.
     let has_room = area.height >= if boxed { 14 } else { 10 };
-    let area = if app.view == View::You && shown.found.is_none() && has_room && (boxed || opened.is_none()) {
+    let area = if app.view == View::You && !shown.searched && has_room && (boxed || opened.is_none()) {
         let [line, rest] = Layout::vertical([Constraint::Length(if boxed { 3 } else { 1 }), Constraint::Min(1)]).areas(area);
         let inside = if boxed { pane(frame, theme, line, vec![Span::styled("Project", theme.heading())], false, true) } else { line };
         let (words, places) = pulse(shown, theme, inside.width.into());
@@ -352,7 +352,7 @@ fn behind(frame: &mut Frame, app: &mut App, theme: Theme, area: Rect, boxed: boo
         // One for the air beside the lines of its frame, which the sign of the chosen row has on the other side.
         let (lines, heads) = list(app, shown, theme, usize::from(left.width).saturating_sub(if boxed { 3 } else { 0 }));
         // What the list leaves free shows what the others do and have done.
-        let glance = if app.view == View::You && shown.found.is_none() { glance(shown, theme, usize::from(left.width).saturating_sub(4)) } else { Vec::new() };
+        let glance = if app.view == View::You && !shown.searched { glance(shown, theme, usize::from(left.width).saturating_sub(4)) } else { Vec::new() };
         let mut free = usize::from(left.height).saturating_sub(lines.len().max(1) + edges);
         let mut heights = Vec::new();
         for (_, rows) in &glance {
@@ -454,10 +454,10 @@ fn fields(app: &App, theme: Theme, width: usize) -> Vec<(Field, Vec<Span<'static
     /// A longer value is read in the search itself.
     const VALUE: usize = 20;
     let Some(shown) = &app.shown else { return Vec::new() };
-    let filter = typed(app).map_or(app.filter.as_str(), Input::value);
+    let filter = typed(app).map_or_else(|| app.query(), |input| input.value().to_owned());
     let mut room = width;
     let one = |field: Field| {
-        let now = field.now(shown, filter)?;
+        let now = field.now(shown, &filter)?;
         let (value, style) = match now.as_str() {
             "" if field == Field::Sort => ("as it is".into(), theme.quiet()),
             "" => ("all".into(), Style::new()),
@@ -481,11 +481,11 @@ fn menu(name: &str, value: String, style: Style, theme: Theme) -> Vec<Span<'stat
 
 /// The search has one place, the line below the tabs: its name and key, what is typed, and what it has found (UI-25). Nobody finds a key that
 /// only the help names. Where it cannot be used it takes no line.
-fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
+fn search(app: &App, theme: Theme, width: usize, has_bar: bool) -> Vec<Line<'static>> {
     let label = Span::styled(" Search: ", theme.title());
     if let (Some(input), Some(Dialog::Write { wrong, .. })) = (typed(app), &app.dialog) {
         // The lists follow, and their number stands at the end, so that it does not move with each letter.
-        let count = app.shown.as_ref().filter(|shown| shown.found.is_some()).map(|shown| format!("  {} ", found(app, shown))).unwrap_or_default();
+        let count = app.shown.as_ref().filter(|shown| shown.searched).map(|shown| format!("  {} ", found(app, shown))).unwrap_or_default();
         let room = width.saturating_sub(label.width() + 1 + Span::raw(count.as_str()).width());
         let typed = field(input, app.replaces, theme, room);
         let used = typed.iter().map(Span::width).sum::<usize>();
@@ -507,10 +507,14 @@ fn search(app: &App, theme: Theme, width: usize) -> Vec<Line<'static>> {
         let (key, menu) = (keys::sign(Act::Filter), keys::sign(Act::Fields));
         let what = if app.view == View::Figures && app.opened.is_empty() { "the time" } else { "what to show" };
         let words = if width < NARROW { format!("{key} types, {menu} chooses") } else { format!("press {key} to type, {menu} to choose {what}") };
-        return vec![Line::from(vec![label, Span::styled(words, theme.quiet())])];
+        let sorted = app.shown.as_ref().filter(|_| !has_bar).and_then(|shown| Field::Sort.now(shown, &app.query())).filter(|sort| !sort.is_empty());
+        let sorted = sorted.map(|sort| format!(" · {}", page::clean(&sort))).unwrap_or_default();
+        // Where no menu says it. It is no search, so it is not highlighted.
+        let room = width.saturating_sub(label.width() + Span::raw(sorted.as_str()).width());
+        return vec![Line::from(vec![label, Span::styled(page::fit(&words, room), theme.quiet()), Span::styled(sorted, theme.heading())])];
     }
     // Over the whole width, because a short list that hides something must not look complete.
-    let found = app.shown.as_ref().filter(|shown| shown.filter == app.filter).map_or_else(|| "searching …".into(), |shown| found(app, shown));
+    let found = app.shown.as_ref().filter(|shown| shown.filter == app.query()).map_or_else(|| "searching …".into(), |shown| found(app, shown));
     let clear = keys::sign(Act::Clear);
     let after = if width < NARROW { format!(" {found} · {clear} ") } else { format!("   {found} · {clear} shows all ") };
     let words = page::fit(&page::clean(&app.filter), width.saturating_sub(label.width() + Span::raw(after.as_str()).width()));
@@ -543,10 +547,12 @@ fn header(app: &App, theme: Theme, width: usize) -> Tabs {
     let count = |view: View| -> Option<usize> {
         let shown = app.shown.as_ref()?;
         match view {
-            _ if shown.found.is_some() => Some(shown.count(view).0),
+            // They count all issues, also those that a search hides.
+            View::Figures => None,
+            _ if shown.searched => Some(shown.count(view).0),
             View::You | View::Agents | View::Work => Some(shown.count(view).0),
             View::Milestones => Some(shown.schedule().count()),
-            View::Order | View::Board | View::Figures | View::Sprint => None,
+            View::Order | View::Board | View::Sprint => None,
         }
     };
     // From all that is worth knowing to the least that says where one is.
