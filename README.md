@@ -49,6 +49,7 @@ The goal is to be the best tracker for this one job. [Linear](https://linear.app
 - **Handover with proof.** Points that are checked off one by one, [common points](docs/specs/issues.md#common-points) for every issue, and a review before anything counts as done.
 - **One issue, several repositories.** An agent claims an issue once and works on it in each repository that it touches, with one handover at the end. Dependencies, lists and commits [go across them](docs/multiple-trackers.md#one-product-in-several-repositories).
 - **Questions that find a person.** `trk ask` keeps the agent working or stops it, and `trk mine` shows what waits for you. What you decide in the conversation is recorded too, and you confirm it with one key. An answer can become a [proposed decision](docs/specs/decisions.md) in your repository.
+- **What an issue has cost.** An [add-on for your agent](#in-your-agent-the-current-issues-and-what-each-one-cost) counts the tokens of each issue and shows the current ones at the prompt. Today for Claude Code, planned for Codex CLI and OpenCode.
 - **Dependency order.** `trk ls --steps` shows what comes first, `trk ls --together` what fits into one session, and `trk impact 17` what a finished issue unlocks.
 - **Changes in bulk.** [Whole plans](docs/specs/creation.md), [different edits](docs/specs/edits.md) and handovers go in one call: all or nothing, and safe to repeat after a lost reply.
 - **Drafts, exports and imports.** [Private drafts](docs/specs/drafts.md), an [export](docs/specs/export.md) for people outside, and [imports](docs/specs/imports.md) from GitHub, Linear, Backlog.md and tables.
@@ -66,7 +67,28 @@ trk ask 1 "Is the ISO code enough?"                                     # asks y
 trk finish 1 "Receipts show the ISO code, tested with EUR" --met 1,2    # hands it over
 ```
 
-In Claude Code, a [strip above the prompt](integrations/claude-code/README.md) shows which issues the session works on. Any other agent works the same way without the strip: [set it up once](#let-your-agent-set-it-up).
+This works the same way in any agent: [set it up once](#let-your-agent-set-it-up).
+
+### In your agent: the current issues, and what each one cost
+
+While you type, a strip at the prompt shows what the session works on and what waits for you:
+
+```text
+trk · PAY-8 waits for you · 2 of 5 done · 1 in progress · M2 3/8 Tax office
+  ! PAY-8 Rounding of half cents
+  ◼ PAY-12 Export for the tax office
+  ◻ PAY-14 Refund in instalments › waits for PAY-12
+  ✔ PAY-3 Receipt lacks the currency
+  ✔ PAY-5 Reminder by letter
+```
+
+The same add-on counts the tokens, also those of subagents, and every handover takes them along. `trk stats` then says what finished work has cost, `trk stats --by label` for each kind of work, and `--by member` or `--by milestone` likewise. Neither the strip nor the count costs the model a token.
+
+| Agent | Current issues | Tokens of each issue | Set up |
+| --- | --- | --- | --- |
+| Claude Code | Above the prompt | Yes | [Two commands](integrations/claude-code/README.md#install) |
+| Codex CLI | Planned, below the prompt | Planned | |
+| OpenCode | Planned, above the prompt | Planned | |
 
 ---
 

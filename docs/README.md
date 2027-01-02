@@ -28,6 +28,7 @@
 | How is it built, and why? | [Architecture](architecture.md) |
 | How do we test with real agents? | [Tests with real agents](agent-tests.md) |
 | What must an agent's sandbox allow? | [Agent sandboxes](research/agent-sandboxes.md), dated research |
+| Could Codex CLI and OpenCode show the current issues and count tokens? | [Research on both](research/codex-opencode.md), dated |
 | What do agents read before they can work, and what helps after an error? | [Agent orientation](research/agent-orientation.md), dated research |
 | How can a team keep a separate Git tracker and still read issues in the checkout? | [Git placement and attachment storage](research/git-placement.md) |
 | How can a project upgrade without losing issues or interrupted commands? | [Upgrade safety and client compatibility](research/upgrade-safety.md) |
