@@ -216,7 +216,14 @@ pub enum Order {
     /// What a document says about how far it is. `was` is what the person has seen.
     Status { path: String, was: String, to: String },
     /// Something for the whole project, and what it is in one sentence.
-    Setting { change: Box<super::settings::Change>, said: String },
+    Setting {
+        change: Box<super::settings::Change>,
+        said: String,
+        /// What it replaces, as the person has seen it.
+        read: Option<String>,
+        /// What was typed for it, for the way back and for a refusal.
+        typed: Option<Box<(super::settings::Ask, String)>>,
+    },
 }
 
 impl Order {

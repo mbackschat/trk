@@ -476,8 +476,8 @@ impl Source for Commands {
             Order::Release { issue, run } => issues::released(&issue.to_string(), Some(run)),
             Order::Ask { issue, text } => questions::asking(&issue.to_string(), text),
             Order::Document { issue, question, path } => decisions::proposing(&issue.to_string(), *question, None, path),
-            Order::Setting { change, said } => {
-                let more = settings::stored(change).map_err(|exit| exit.reason)?;
+            Order::Setting { change, said, read, .. } => {
+                let more = settings::stored(change, read).map_err(|exit| exit.reason)?;
                 return Ok(format!("stored: {said}{more}"));
             }
             Order::Milestone { number, edit } => return milestones::planned(*number, edit).map_err(|exit| exit.reason),

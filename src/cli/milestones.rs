@@ -267,6 +267,7 @@ fn ends(tracker: &Tracker, issues: &[Issue], milestone: &Milestone, day: impl Fn
             "reopened" => "Reopened",
             "archived" => "Archived",
             "removed" => "Removed",
+            "restored" => "Restored",
             _ => continue,
         };
         let words = event.to.as_str().map(|text| format!(": {text}")).unwrap_or_default();

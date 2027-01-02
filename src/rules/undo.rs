@@ -164,6 +164,9 @@ fn take_back(work: &mut Work, number: u64, event: &Event, later: Option<&Event>)
             if milestone.is_some_and(|m| work.tracker.milestone(m).is_none()) {
                 return refuse(format!("the earlier milestone of {name} does not exist any more"));
             }
+            if let Some(earlier) = milestone {
+                super::milestones::takes(&work.tracker, earlier)?;
+            }
             work.issue(number)?.milestone = milestone;
         }
         "project" => {

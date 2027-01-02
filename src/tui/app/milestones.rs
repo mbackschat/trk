@@ -175,6 +175,11 @@ impl App {
             return Vec::new();
         };
         let before = self.filter.clone();
+        // Where nothing is open, only the closed issues are left to be seen.
+        let over = number.is_some_and(|number| shown.milestones.iter().any(|one| one.milestone.number == number && one.open.is_empty()));
+        if over && !self.filter.split_whitespace().any(|word| word == "--all") {
+            self.filter = format!("--all {}", self.filter).trim_end().into();
+        }
         let effects = self.show_only(Field::Milestone, std::slice::from_ref(&name));
         if self.filter == before {
             self.message = Some(Said::no(format!("only {name} is shown already. {} shows all", sign(Act::Clear))));

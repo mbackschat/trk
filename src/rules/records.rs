@@ -134,7 +134,10 @@ impl Milestone {
     pub fn proposed<'a>(&self, issues: impl IntoIterator<Item = &'a Issue>) -> Option<&Event> {
         let last = self.history.last().filter(|event| self.closed.is_none() && event.field == "proposed")?;
         let settled = |issue: &Issue| issue.completed.or(issue.canceled).is_some_and(|at| at <= last.at);
-        issues.into_iter().filter(|issue| issue.milestone == Some(self.number)).all(settled).then_some(last)
+        // What was open in it and has left it since then counts too, or an old proposal would come back by itself.
+        let left = |event: &Event| event.field == "milestone" && event.at > last.at && event.from.as_u64() == Some(self.number);
+        let own = |issue: &&Issue| issue.milestone == Some(self.number) || issue.history.iter().any(left);
+        issues.into_iter().filter(own).all(settled).then_some(last)
     }
 
     /// Whether it is among those that people look at.

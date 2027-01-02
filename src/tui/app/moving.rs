@@ -108,7 +108,8 @@ impl App {
         match self.subject() {
             Some(Item::Milestone(number)) => {
                 let progress = self.shown.iter().flat_map(|shown| &shown.milestones).find(|progress| progress.milestone.number == number);
-                progress.iter().flat_map(|progress| &progress.open).map(|row| row.issue.number).collect()
+                let open = progress.iter().flat_map(|progress| &progress.open).map(|row| row.issue.number);
+                open.chain(self.shown.iter().flat_map(|shown| shown.closed_in(number))).collect()
             }
             Some(Item::Issue(number)) => {
                 let detail = self.detail.iter().find(|detail| detail.row.issue.number == number);

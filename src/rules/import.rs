@@ -100,6 +100,9 @@ pub fn read(text: &str) -> std::result::Result<Import, String> {
     };
     for (n, milestone) in file.milestones.iter().enumerate() {
         known(format!("milestones[{n}]"), &milestone.other)?;
+        if !milestone.history.is_empty() {
+            return Err(format!("milestones[{n}].history says who ended it, and that is only recorded where it happens. Leave it out"));
+        }
         if !milestone.is_listed() {
             return Err(format!("milestones[{n}] cannot be archived or removed here. Do that after the import"));
         }

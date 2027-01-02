@@ -23,14 +23,20 @@ fn ui_54_what_an_agent_has_recorded_for_me_is_confirmed_or_corrected_with_one_ke
     drop(other);
     let anna = claude.person();
     let mut screen = opened(&anna, (100, 30));
-    let text = screen.shows("confirm PAY-1  Which currency? — EUR");
-    assert!(text.contains("you said so to an agent") && text.contains("confirm it ") && text.contains("correct it "), "{text}");
+    screen.until("the first one and its keys", |text| {
+        ["confirm PAY-1  Which currency? — EUR", "you said so to an agent", "confirm it ", "correct it "].iter().all(|part| text.contains(part))
+    });
     // Two at once, and the third with other words.
     screen.press(keys![Mark, Mark, Accept]);
     screen.shows("Q1 confirmed");
-    screen.press(keys![Clear, Last, Answer]);
+    // The opened issue can do what its row can.
+    screen.press(keys![Clear, Last, Open]);
+    screen.until("the same keys", |text| {
+        text.contains("confirmed it yet") && text.contains(&label(Act::Back)) && text.contains("confirm it ") && text.contains("correct it ")
+    });
+    screen.press(keys![Answer]);
     screen.until("the words to correct", |text| text.contains("Your answer to question 1 of PAY-3") && text.contains("A4"));
-    screen.press(keys![" and A5", Enter, SendNow]);
+    screen.press(keys![" and A5", Enter, Back, SendNow]);
     screen.until("all stored", |text| !text.contains("confirm PAY-") && text.contains("stored"));
     screen.press(keys![Quit]);
     let told = |text: &str| (text.to_owned(), "anna (told claude)".to_owned());

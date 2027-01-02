@@ -95,7 +95,7 @@ pub use records::*;
 pub use repair::{Found, Traces, accept_lost, damaged, missing_issues, repair, unreadable, without_original_id};
 pub use repeats::{Again, Every, Repeat, RepeatEdit, Standing, change_repeat, create_due, original, start_repeat};
 pub use selection::{LabelScope, Left, Queue, Resolved as ResolvedLabels};
-pub use settings::{Settings, set_settings};
+pub use settings::{Settings, set_settings, unless_changed};
 pub use sprints::{Amount, Capacity, Sprint, SprintEdit, SprintReport, Sprints, edit_sprints, sprint_days, sprint_report};
 pub use states::{Arrivals, StateEdit, StateInfo, actor_word, begins, category_word, edit_state, stage};
 pub use stats::{Stats, Tokens, stats};

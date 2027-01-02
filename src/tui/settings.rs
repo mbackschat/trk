@@ -70,6 +70,29 @@ pub enum Change {
     Finish(&'static str),
 }
 
+impl Change {
+    /// What it takes the place of, as it is now. None if nothing is lost by it, as with a new name or a choice between a few values.
+    pub fn replaces(&self, tracker: &Tracker) -> Option<String> {
+        let ask = match self {
+            Self::State(key, edit) if edit.rename.is_some() => Ask::StateName(key.clone()),
+            Self::State(key, edit) if edit.description.is_some() => Ask::StateText(key.clone()),
+            Self::State(key, edit) if edit.deciders.is_some() => Ask::Deciders(key.clone()),
+            Self::Label(name, edit) if edit.rename.is_some() => {
+                let key = tracker.group(name).map(|(group, _)| group.clone()).or_else(|| tracker.label(name).ok());
+                return key.map(|key| tracker.label_name(&key).to_owned());
+            }
+            Self::Label(name, edit) if edit.description.is_some() => Ask::LabelText(name.clone()),
+            Self::Points(edit) if !edit.order.is_empty() => {
+                return Some(tracker.common_points().map(|point| format!("P{}", point.number)).collect::<Vec<_>>().join(", "));
+            }
+            Self::Points(CommonEdit { replace, .. }) if !replace.is_empty() => Ask::PointText(replace[0].0),
+            Self::Settings(wanted) if wanted.zone.is_some() => Ask::Zone,
+            _ => return None,
+        };
+        Some(ask.present(tracker))
+    }
+}
+
 /// Where a choice leads.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Go {
@@ -146,7 +169,7 @@ impl At {
             Self::Group(name) => format!("The label group {name}"),
             Self::Points => "What every issue has to meet".into(),
             Self::Point(number) => format!("P{number} {}", point(tracker, *number)),
-            Self::Scopes => "Which issues have to meet the new point?".into(),
+            Self::Scopes => "Which issues get a new point? Its words come next".into(),
             Self::Members => "Members".into(),
             Self::Member(name) => name.clone(),
             Self::Rule(rule) => format!("{} …", rule.name()),
@@ -290,9 +313,9 @@ fn label(tracker: &Tracker, key: &str) -> Vec<Choice> {
         ask("another name", Ask::LabelName(name.into())),
         ask(format!("what it stands for: {}", if info.description.is_empty() { "not said" } else { &info.description }), Ask::LabelText(name.into())),
         if info.accepted_by_person {
-            sure("its issues can be accepted by anyone", by(false), format!("issues with {name} can be accepted by anyone"), "")
+            sure("let anyone accept its issues", by(false), format!("issues with {name} can be accepted by anyone"), "")
         } else {
-            sure("its issues are accepted only by a person", by(true), format!("issues with {name} are accepted only by a person"), "")
+            sure("let only a person accept its issues", by(true), format!("issues with {name} are accepted only by a person"), "")
         },
     ];
     if !tracker.groups().any(|(_, group)| group.labels.contains(key)) {
@@ -458,7 +481,7 @@ impl Rule {
                 two(["can be accepted with a reason", "cannot be accepted"], !families.strict, |on| Settings { exceptions: Some(on), ..Settings::default() })
             }
             Self::Told => {
-                let words = ["counts until corrected", "does not count"];
+                let words = ["counts until corrected", "does not answer a question that stops the work"];
                 two(words, !tracker.answers_at_terminal, |on| Settings { told_answers: Some(on), ..Settings::default() })
             }
             Self::Milestones => two(["yes", "no"], planning.in_order, |on| Settings { in_order: Some(on), ..Settings::default() }),
@@ -509,7 +532,7 @@ impl Ask {
             Self::NewPoint(None) => "What does every issue have to meet?".into(),
             Self::NewPoint(Some(label)) => format!("What does every issue with {label} have to meet?"),
             Self::PointText(number) => format!("What does P{number} say?"),
-            Self::NewMember => "What is the new member called, as in their setting \"member\"?".into(),
+            Self::NewMember => "What is the new member called in trk?".into(),
             Self::Zone => "In which time zone does a day end? For example Europe/Berlin".into(),
         }
     }
@@ -541,6 +564,19 @@ impl Ask {
         }
         if text == self.present(tracker) {
             return Ok(None);
+        }
+        let taken = |what: &str, name: &str| {
+            Err(if name.to_lowercase() == text.to_lowercase() {
+                format!("{name} is a {what} already")
+            } else {
+                format!("{text} already means the {what} {name}")
+            })
+        };
+        match self {
+            Self::NewState(..) if let Some(state) = tracker.find_state(&text) => return taken("state", tracker.state_name(&state.key)),
+            Self::NewLabel if let Ok(key) = tracker.label(&text) => return taken("label", tracker.label_name(&key)),
+            Self::NewMember if let Some(name) = tracker.members.iter().find(|name| name.to_lowercase() == text.to_lowercase()) => return taken("member", name),
+            _ => {}
         }
         let stands = |name: &str| if text.is_empty() { format!("{name} has no explanation any more") } else { format!("{name} stands for: {text}") };
         let (change, said, more) = match self {
@@ -584,7 +620,11 @@ impl Ask {
             Self::NewGroup(key) => {
                 let name = tracker.label_name(key);
                 let change = Change::Labels(Some(text.clone()), None, vec![name.into()]);
-                (change, format!("{text} is a new label group with {name}"), format!("{name} stays in it"))
+                let said = match tracker.group(&text) {
+                    Some((group, _)) => format!("{name} comes into the label group {}", tracker.label_name(group)),
+                    None => format!("{text} is a new label group with {name}"),
+                };
+                (change, said, format!("{name} stays in it"))
             }
             Self::NewPoint(label) => {
                 let who = label.as_ref().map_or_else(|| "every issue".into(), |label| format!("every issue with {label}"));

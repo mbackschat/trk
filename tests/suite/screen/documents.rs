@@ -40,11 +40,12 @@ fn ui_51_documents_are_read_searched_and_decided_in_a_tab() {
     // The first tab asks for the decision, and here is what it is about.
     screen.shows("decide  PAY-1");
     screen.press(keys![View(Documents)]);
-    let text = screen.until("the documents", |text| text.contains("5 documents in this checkout · 2 to decide"));
+    // The page beside is drawn after the list.
+    let all = ["5 documents in this checkout · 2 to decide", "Issues named here", "EUR and USD."];
+    let text = screen.until("the documents", |text| all.iter().all(|part| text.contains(part)));
     let at = |words: &str| text.find(words).unwrap_or_else(|| panic!("{words} in {text}"));
     assert!(at("Proposed · 2") < at("Accepted · 1") && at("Accepted · 1") < at("The main folder · 1") && at("The main folder · 1") < at("docs · 1"), "{text}");
     assert!(text.contains("same number twice") && !text.contains("Hidden") && !text.contains("not committed"), "{text}");
-    assert!(text.contains("Issues named here") && text.contains("EUR and USD."), "the page beside: {text}");
     // Accepted in the file, which others get with a commit.
     screen.press(keys![First, Accept]);
     screen.until("accepted", |text| {

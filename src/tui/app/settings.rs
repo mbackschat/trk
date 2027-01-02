@@ -11,13 +11,14 @@ use tui_input::Input;
 pub struct Visit {
     /// The list that is open, or that the question leads back to.
     at: Option<At>,
-    /// What was typed and is not stored yet, for a way back or a refusal.
-    typed: Option<(Ask, String)>,
+    /// What stood there when somebody began to write. None after a refusal that has named the present one.
+    read: Option<String>,
+    /// The list from which something is being stored.
+    sent: Option<At>,
 }
 
 impl App {
     pub(super) fn settings(&mut self) -> Vec<Effect> {
-        self.visit.typed = None;
         self.asked_about.clear();
         self.open_setting(At::All);
         Vec::new()
@@ -52,26 +53,35 @@ impl App {
             Go::Sure(change, said, more) => {
                 let more = if more.is_empty() { String::new() } else { format!(". {more}") };
                 let words = format!("Store this for everybody: {said}{more}");
-                self.dialog = Some(Dialog::Sure { order: Order::Setting { change: Box::new(change), said }, words });
+                let read = self.shown.as_ref().and_then(|shown| change.replaces(&shown.tracker));
+                self.dialog = Some(Dialog::Sure { order: Order::Setting { change: Box::new(change), said, read, typed: None }, words });
             }
         }
         Vec::new()
     }
 
     fn ask_setting(&mut self, ask: Ask, text: String, wrong: Option<String>) {
-        self.visit.typed = None;
+        self.visit.read = self.shown.as_ref().filter(|_| wrong.is_none()).map(|shown| ask.present(&shown.tracker));
         self.dialog = Some(Dialog::Write { what: What::Setting(ask), input: Input::new(text), wrong });
     }
 
     pub(super) fn setting_written(&mut self, ask: &Ask, text: &str) -> Result<Vec<Effect>, String> {
         let Some(facts) = self.facts() else { return Ok(Vec::new()) };
+        let now = ask.present(facts.tracker);
+        if self.visit.read.as_ref().is_some_and(|read| *read != now) {
+            let why = format!("somebody has changed it since you have read it. Now it says: {}", if now.is_empty() { "nothing" } else { &now });
+            self.visit.read = Some(now);
+            return Err(why);
+        }
         let Some(go) = ask.goes(&facts, text)? else {
             self.message = Some(Said::no("nothing has changed".into()));
             self.back_to_setting();
             return Ok(Vec::new());
         };
         let effects = self.go_setting(go);
-        self.visit.typed = Some((ask.clone(), text.to_owned()));
+        if let Some(Dialog::Sure { order: Order::Setting { typed, .. }, .. }) = &mut self.dialog {
+            *typed = Some(Box::new((ask.clone(), text.to_owned())));
+        }
         Ok(effects)
     }
 
@@ -93,7 +103,7 @@ impl App {
                 self.open_setting(back);
             }
             Some(Dialog::Write { what: What::Setting(_), .. }) => self.back_to_setting(),
-            Some(Dialog::Sure { order: Order::Setting { .. }, .. }) => match self.visit.typed.take() {
+            Some(Dialog::Sure { order: Order::Setting { typed, .. }, .. }) => match typed.clone().map(|typed| *typed) {
                 Some((ask, text)) => self.ask_setting(ask, text, None),
                 None => self.back_to_setting(),
             },
@@ -110,6 +120,11 @@ impl App {
 
     /// The list from which a value was changed, and not the one with its values: there the new one is seen with all others.
     pub(super) fn after_setting(&mut self) {
+        self.leave_value();
+        self.visit.sent.clone_from(&self.visit.at);
+    }
+
+    fn leave_value(&mut self) {
         if let Some(At::Rule(_) | At::Kinds | At::Scopes | At::Into(_) | At::Member(_)) = self.visit.at
             && let Some(back) = self.visit.at.as_ref().and_then(At::back)
         {
@@ -118,14 +133,15 @@ impl App {
         self.back_to_setting();
     }
 
-    /// What was typed is not needed any more.
-    pub(super) fn visit_stored(&mut self) {
-        self.visit.typed = None;
-    }
-
-    /// It was refused, so it is corrected where it was typed.
-    pub(super) fn setting_refused(&mut self, why: &str) -> bool {
-        let Some((ask, text)) = self.visit.typed.take() else { return false };
+    /// It was refused, so it is corrected where it was typed. Whoever has gone on since then is only told: what they type now is meant for
+    /// another place.
+    pub(super) fn setting_refused(&mut self, order: &Order, why: &str) -> bool {
+        let Order::Setting { typed: Some(typed), .. } = order else { return false };
+        let waits = matches!(&self.dialog, Some(Dialog::Choose { what: Pick::Setting, narrow, .. }) if narrow.value().is_empty());
+        if !waits || self.visit.sent != self.visit.at {
+            return false;
+        }
+        let (ask, text) = (**typed).clone();
         self.ask_setting(ask, text, Some(why.into()));
         true
     }

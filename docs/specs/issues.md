@@ -120,11 +120,11 @@ An advisory request can be asked on any open issue, including during work or rev
 
 | The agent | Result |
 | --- | --- |
-| `trk ask 17 "Which currency?" --told "EUR only"` | Question and answer at once. An open question with the same words is answered, and a decision that is there already stays as it is. |
+| `trk ask 17 "Which currency?" --told "EUR only"` | Question and answer at once. An open question with the same words is answered first, and a decision that is there already stays as it is. |
 | `trk answer 17/Q1 "EUR only" --told` | Answers a question that is stored, also a blocking one. Work that it had stopped returns to Todo. |
 
 1. The author is `anna (told claude)`: anna said it, and claude has recorded it. That is a statement of the agent and no proof. It holds at once, so that the work can go on, and anna sees it in [`trk mine`](mine.md), in the [list of what waits for a person](mine.md#what-waits-for-a-person) and in the first tab of the [screen](screen.md) until the issue is closed. Others are not asked, because only anna knows whether it is right.
-2. `trk answer 17/Q1 --confirm 1` says that version 1 is right. It is stored as the next version with the same words and is no new decision: no run has to read it again, and no document from it is out of date. Other words with `--revise 1` are a new decision, which reaches the work like every other. Both are refused if somebody has changed the answer since. Only a person confirms.
+2. `trk answer 17/Q1 --confirm 1` says that version 1 is right. It is stored as the next version with the same words and is no new decision: no run has to read it again, and no document from it is out of date. Other words with `--revise 1` are a new decision, which reaches the work like every other. Both are refused if somebody has changed the answer since. Only the person it comes from confirms. Another person can decide it with `--revise`, and an agent changes it only with what it was `--told`.
 3. It is an answer and never an acceptance. It marks no point, accepts no work and closes nothing.
 4. A project that wants the answer to a blocking question only from the person at the terminal sets [`trk settings --told-answers false`](cli.md#settings-of-a-tracker).
 
@@ -339,8 +339,8 @@ proposed. A person closes it: trk milestone M1 --close
 ```
 
 1. The proposal stands in `trk mine` and `trk status --problems` as `1 milestone to close`, and on the [screen](screen.md) with the milestone. It is refused as long as an issue of it is open. What is not finished is carried on first, in one change: `trk set 7 9 --milestone M2`.
-2. The person closes it with `trk milestone M1 --close`, if they like with their own `--evidence "…"`. If something is missing, they put an issue into it. That ends the proposal, and after the work it takes a new one.
-3. `trk milestone M1` keeps all of it: who proposed, closed, opened and archived it, when and with which words, and which issues went to which other milestone. An issue that is opened again opens its milestone, and that is named too. `--json` has the same as `history` and `carried`.
+2. The person closes it with `trk milestone M1 --close`, if they like with their own `--evidence "…"`. If something is missing, they put an issue into it. That ends the proposal, also if the issue moves on to another milestone, and after the work it takes a new one. The same words are enough for that.
+3. `trk milestone M1` keeps all of it: who proposed, closed, opened, archived and restored it, when and with which words, and which issues went to which other milestone. An issue that is opened again opens its milestone, and that is named too. `trk undo` puts nothing back into a closed one, and an import cannot bring such a history along. `--json` has the same as `history` and `carried`.
 4. An agent removes a milestone only if it has no issues.
 
 How to get there, from the last findings to the acceptance: [the guide for teams](../guides/team.md#end-a-milestone).
@@ -396,7 +396,7 @@ Two people can move issues at the same time. Each move is judged by what is stor
 | IS-19 | Work with open points becomes neither Done nor Merging by a direct change, alone, with others or as part of a batch. The refusal names all points and changes nothing. One corrected call succeeds. Only a person can accept it with a reason, which is kept without inventing marks. |
 | IS-20 | A guarded change is refused if one field, or with a revision anything people decide, is not as it was read, on every store. For several issues all or none change. Notes of a running agent do not matter. |
 | IS-21 | An agent cannot change the state, assignee or marks of an issue that another run holds, neither its own points nor the common ones, alone, among others, as part of a batch or by taking an earlier change back. The refusal names the holder and the ways out, and nothing changes. The run itself and a person can. |
-| IS-22 | An agent records with one call what a person said, with both names in the author, also for a blocking question. The person finds it, and nobody else is asked, until they confirm or correct exactly the version they have read. A confirmation reaches no run again, a correction does. It marks no point and accepts nothing, an agent cannot confirm it, and a project can forbid it for blocking questions. |
+| IS-22 | An agent records with one call what a person said, with both names in the author, also for a blocking question. The person finds it, and nobody else is asked, until they confirm or correct exactly the version they have read. A confirmation reaches no run again, a correction does. It marks no point and accepts nothing, neither an agent nor another person confirms it, and a project can forbid it for blocking questions. |
 | TI-01 | The time in each state follows from the history alone. Repeated visits count for themselves, changes in the same second take no time, and what is not known is said to be unknown. |
 | TI-02 | A list finds issues that have been in their state for a given time, longest first. Other changes do not move them. |
 | UN-01 | An undo restores every field of one's own last change on all named issues, or changes nothing. Repeating it does not go further back than the creation, and each change is taken back once, also if several were made in the same second. |
@@ -450,5 +450,5 @@ Two people can move issues at the same time. Each move is judged by what is stor
 | MI-10 | Removing a milestone with issues needs one choice for all of them and is refused with count and choices otherwise. A repetition after a lost reply undoes no later decision, and a restored one collides with no title. |
 | MI-11 | If a person has turned it on, readiness, claims and steps follow the order of the milestones after urgent work, by the order that is stored when the claim is. Without it nothing changes. An agent cannot turn it on. |
 | MI-12 | One call shows all open milestones in order with their open issues, what each waits for, and how many issues have no milestone. |
-| MI-13 | Only a person closes, opens again and archives a milestone, and removes one that has issues. An agent proposes the end with its evidence, the person finds the proposal, and anything that is open in it afterwards makes it old. |
+| MI-13 | Only a person closes, opens again and archives a milestone, and removes one that has issues. An agent proposes the end with its evidence, the person finds the proposal, and anything that is open in it afterwards makes it old for good, until a new one. |
 | MI-14 | One call shows who proposed, closed and opened a milestone when and with which words, and which of its issues went to which other one, also after another version of trk has changed it. A milestone that never ended adds nothing to a reply. |

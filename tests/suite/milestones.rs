@@ -333,7 +333,8 @@ fn mi_13_mi_14_bu_86_an_agent_proposes_the_end_with_its_evidence_and_a_person_cl
     assert!(anna.ok(&["status", "--fresh"]).contains("waits for a person: 1 milestone to close (trk"));
     let listed = anna.ok(&["status", "--problems"]);
     assert!(listed.contains("M1 ") && listed.contains("anna (claude) proposes to close it  Refunds work"), "{listed}");
-    // Something is missing after all, and after that the old words prove nothing.
+    // Something is missing after all, and after that the old words prove nothing. The times of trk are whole seconds.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
     anna.ok(&["new", "four", "--milestone", "M1", "--state", "todo"]);
     assert!(!anna.ok(&["status"]).contains("milestone to close"));
     anna.ok(&["set", "4", "--state", "done"]);
@@ -357,4 +358,44 @@ fn mi_13_mi_14_bu_86_an_agent_proposes_the_end_with_its_evidence_and_a_person_cl
     // One without issues is a slip, and whoever made it can take it back.
     claude.ok(&["milestone", "Typo"]);
     claude.ok(&["milestone", "M3", "--remove"]);
+}
+
+/// MI-13, MI-14: the review of 2027-01-02. A repeated proposal was answered as stored and was not, and an old one came back by itself.
+#[test]
+fn mi_13_an_old_proposal_neither_hides_a_new_one_nor_comes_back() {
+    let (world, claude) = World::new("sqlite");
+    let anna = world.joins(&claude, "anna", "");
+    let waits = || anna.ok(&["status"]).contains("1 milestone to close");
+    claude.ok(&["milestone", "Alpha"]);
+    claude.ok(&["milestone", "Beta"]);
+    claude.ok(&["new", "One", "--state", "done", "--milestone", "M1"]);
+    let propose = ["milestone", "M1", "--propose", "All tests pass"];
+    claude.ok(&propose);
+    claude.ok(&propose);
+    assert!(waits());
+    let events = || {
+        let all: serde_json::Value = serde_json::from_str(&anna.ok(&["milestone", "M1", "--json"])).unwrap();
+        all["history"].as_array().unwrap().iter().map(|event| event["what"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(events(), ["proposed"]);
+    // What was open in it for a while makes it old, also after it has gone to another milestone. The times of trk are whole seconds.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    claude.ok(&["new", "Two", "--state", "todo", "--milestone", "M1"]);
+    assert!(!waits());
+    claude.ok(&["set", "2", "--milestone", "M2"]);
+    assert!(!waits());
+    claude.ok(&propose);
+    assert!(waits());
+    assert_eq!(events(), ["proposed", "proposed"]);
+    // Its end does not become untrue by an undo, and a restore is part of it.
+    anna.ok(&["milestone", "M1", "--close"]);
+    claude.fails(1, &["undo", "2"], &["M1 is closed", "--reopen"]);
+    anna.ok(&["milestone", "M1", "--archive"]);
+    anna.ok(&["milestone", "M1", "--restore"]);
+    assert_eq!(events()[2..], ["closed", "archived", "restored"]);
+    // Nobody brings along an end that nobody here has seen.
+    let file = world.root.0.join("ends.json");
+    let invented = r#"{"milestones":[{"number":9,"title":"Gamma","closed":"2027-01-01T10:00:00Z","history":[{"at":"2027-01-01T10:00:00Z","by":"anna","field":"closed","from":null,"to":"I have checked it"}]}],"issues":[]}"#;
+    std::fs::write(&file, invented).unwrap();
+    claude.fails(1, &["import", file.to_str().unwrap()], &["milestones[0].history", "Leave it out"]);
 }

@@ -23,6 +23,16 @@ pub struct Settings {
 }
 
 /// Only a person decides these, because they change what counts as finished, late or valid for everybody.
+/// What was decided on a value that somebody has changed since then is refused with the new one. `now` finds that value.
+pub fn unless_changed<T>(view: &dyn View, read: &Option<String>, now: impl Fn(&Tracker) -> Option<String>, decision: Decision<T>) -> Result<Decision<T>> {
+    let now = now(&super::settings(view.record("tracker")?.unwrap_or_default()).map_err(crate::storage::Error::Denied)?);
+    if now == *read || !matches!(decision, Decision::Change(..)) {
+        return Ok(decision);
+    }
+    let now = now.filter(|now| !now.is_empty()).unwrap_or_else(|| "nothing".into());
+    Ok(Decision::Refuse(format!("somebody has changed it since you have read it. Now it says: {now}").into()))
+}
+
 pub fn set_settings(view: &dyn View, context: &Context, wanted: &Settings) -> Result<Decision<Tracker>> {
     decide(view, context, |work| {
         let before = work.tracker.clone();

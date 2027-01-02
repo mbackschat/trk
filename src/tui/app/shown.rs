@@ -207,6 +207,13 @@ impl Shown {
         rows.into_iter().any(|row| !row.issue.is_open())
     }
 
+    /// What is closed in a milestone, the last one first.
+    pub fn closed_in(&self, milestone: u64) -> Vec<u64> {
+        let mut closed: Vec<u64> = self.issues.iter().filter(|issue| !issue.open && issue.milestone == Some(milestone)).map(|issue| issue.number).collect();
+        closed.sort_unstable_by(|a, b| b.cmp(a));
+        closed
+    }
+
     /// The milestones that wait for their end, each with who proposes it. A search is about issues and leaves them out.
     pub fn ending(&self) -> impl Iterator<Item = (&Progress, &rules::Event)> {
         let all = if self.searched { &[][..] } else { &self.milestones };

@@ -56,7 +56,8 @@ impl Page {
 
     /// Issues to open from here, each with its state.
     pub(super) fn issues(&mut self, shown: &Shown, issues: &[u64], theme: Theme, link: Option<usize>, width: usize) {
-        for (index, number) in issues.iter().enumerate() {
+        // Further links come after those that the page has.
+        for (index, number) in (self.links.len()..).zip(issues) {
             let Some(known) = shown.issues.iter().find(|known| known.number == *number) else { continue };
             let (stage, text) = (Stage::of_state(&shown.tracker, &known.state), format!("{}  {}", shown.tracker.name(*number), clean(&known.title)));
             self.link((0, stage, &text), (shown.tracker.state_name(&known.state), theme.stage(stage)), index, link, theme, width);
@@ -134,7 +135,9 @@ pub fn issue(shown: &Shown, detail: &Detail, evidence: Option<&Evidence>, screen
     }
     let standing = standing(shown, row);
     if standing != tracker.state_name(&issue.state) {
-        page.say(&standing, theme.stage(Stage::of_row(tracker, row)), width);
+        let held = row.claim.as_ref().filter(|_| matches!(row.can.get(&Action::Claim), Some(Err(rules::Reason::Obstacle(rules::Obstacle::Held { .. })))));
+        let begun = held.map(|claim| format!(", begun {} ago", since(shown.now, claim.since))).unwrap_or_default();
+        page.say(&format!("{standing}{begun}"), theme.stage(Stage::of_row(tracker, row)), width);
     }
     for (one, other) in detail.delivered().filter_map(|other| Some((evidence?.elsewhere.get(&other.number)?, other))) {
         page.say(&format!("{} is {}, but {}", tracker.name(other.number), tracker.state_name(&other.state), clean(one)), theme.alarm(), width);
@@ -330,10 +333,16 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
             "closed" => "closed it",
             "reopened" => "opened it again",
             "archived" => "archived it",
+            "restored" => "brought it back",
             _ => continue,
         };
         page.heading(&format!("{} {words}, {} ago", clean(&event.by), since(shown.now, event.at)), theme);
         blocks(&crate::work::blocks(event.to.as_str().unwrap_or_default()), &mut page.lines, theme, width, "");
+    }
+    if progress.proposed.is_some() {
+        page.lines.push(Line::default());
+        let add = super::keys::sign(super::keys::Act::New);
+        page.say(&format!("Not yet? {add} gives it an issue with what is missing, and then it no longer waits for its end"), theme.quiet(), width);
     }
     let mut before = None;
     for (index, row) in progress.open.iter().enumerate() {
@@ -343,6 +352,12 @@ pub fn milestone(shown: &Shown, progress: &Progress, theme: Theme, link: Option<
         }
         let (stage, text) = (Stage::of_row(&shown.tracker, row), format!("{}  {}", shown.tracker.name(row.issue.number), clean(&row.issue.title)));
         page.link((0, stage, &text), (&standing(shown, row), theme.stage(stage)), index, link, theme, width);
+    }
+    // Whoever decides about its end wants to see what was done.
+    let closed = shown.closed_in(progress.milestone.number);
+    if !closed.is_empty() {
+        page.heading("Closed", theme);
+        page.issues(shown, &closed, theme, link, width);
     }
     page
 }

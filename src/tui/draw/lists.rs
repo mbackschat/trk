@@ -206,7 +206,8 @@ fn above(app: &App, shown: &Shown, theme: Theme, width: usize) -> Vec<Line<'stat
         }
         View::Order => {
             let words = format!(
-                "Agents take the highest priority first, and within it the oldest. {up} and {down} move an issue, and agents follow that after trk settings --priorities-in-order true"
+                "Agents take the highest priority first, and within it the oldest. {up} and {down} move an issue, and agents follow that once the settings say so: {}",
+                keys::sign(Act::Settings)
             );
             lines.extend(page::wrap(vec![Span::styled(words, theme.quiet())], width));
         }

@@ -15,10 +15,15 @@ impl App {
     /// The issue that a key is about, with what can be done with it. On a page it is that one, in a list the chosen row.
     pub(super) fn about(&self) -> Option<&Row> {
         let Some(Item::Issue(number)) = self.subject() else { return None };
-        // An issue with two questions has two rows, and the chosen one is meant.
-        let place = self.items().iter().take(self.row()).filter(|(item, _)| matches!(item, Item::Issue(_))).count();
-        let row = if self.opened.is_empty() { self.rows().get(place).copied() } else { None };
+        let row = if self.opened.is_empty() { self.listed() } else { None };
         row.or_else(|| self.detail.iter().map(|detail| &detail.row).find(|row| row.issue.number == number))
+    }
+
+    /// The chosen row of the list, also while its issue is opened. An issue with two questions has two rows, and the chosen one is meant.
+    fn listed(&self) -> Option<&Row> {
+        let (items, row) = (self.items(), self.row());
+        let (Item::Issue(_), _) = items.get(row)? else { return None };
+        self.rows().get(items.iter().take(row).filter(|(item, _)| matches!(item, Item::Issue(_))).count()).copied()
     }
 
     /// Why this cannot be done now, in words for somebody at a screen.
@@ -73,12 +78,14 @@ impl App {
 
     /// Answers that an agent has recorded for this person, if only such are meant: the chosen row, or those of all selected issues.
     pub(super) fn recorded(&self) -> Vec<(Issue, usize)> {
-        if self.view != View::You || !self.opened.is_empty() {
+        if self.view != View::You {
             return Vec::new();
         }
         let told = |row: &Row| row.asks.as_ref().filter(|asked| asked.kind == Waits::Told).and_then(|asked| Some((row.issue.clone(), asked.question?)));
-        if self.selected.is_empty() {
-            return self.about().and_then(told).into_iter().collect();
+        if self.selected.is_empty() || !self.opened.is_empty() {
+            // An opened issue keeps what its row can do. Another one that it has led to has no row.
+            let row = self.listed().filter(|row| self.subject() == Some(Item::Issue(row.issue.number)));
+            return row.and_then(told).into_iter().collect();
         }
         self.reach().filter(|row| self.selected.contains(&row.issue.number)).map(told).collect::<Option<_>>().unwrap_or_default()
     }
@@ -182,6 +189,11 @@ impl App {
             Some(Dialog::Choose { .. } | Dialog::Check { .. }) => Ok(self.chosen()),
             // The list stays open, because whoever sorts out labels has several of them.
             Some(Dialog::Sure { order: order @ Order::Setting { .. }, .. }) => {
+                if self.running.is_some() {
+                    // The box stays, with what was typed for it.
+                    self.message = Some(Said::no("the last change is still being stored. Try again when it is".into()));
+                    return Vec::new();
+                }
                 let effects = self.run(order);
                 self.after_setting();
                 Ok(effects)

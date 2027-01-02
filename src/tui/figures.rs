@@ -171,7 +171,7 @@ fn forecast(speed: Speed, left: usize) -> String {
         Some(more) => {
             format!("about {} more: {} finished in the last {}", days(more), speed.finished, days(speed.days))
         }
-        None if speed.finished == 0 => format!("no forecast, as nothing was finished in the last {}", days(speed.days)),
+        None if speed.finished == 0 => format!("no forecast, as none of its issues was finished in the last {}", days(speed.days)),
         None => format!("no forecast from only {} finished in the last {}", speed.finished, days(speed.days)),
     }
 }

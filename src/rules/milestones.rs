@@ -192,6 +192,14 @@ pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &Mi
             super::projects::into(&mut work.tracker, number, key.as_deref())?;
         }
         let (now, evidence) = (work.context.now, edit.evidence.as_deref().unwrap_or_default().trim());
+        // The same words after further work are a new proposal.
+        let stands = match work.tracker.milestone(number) {
+            Some(known) if edit.propose.as_deref().is_some_and(|words| known.history.last().is_some_and(|last| last.to == *words.trim())) => {
+                let issues: Vec<Issue> = work.view.all_issues()?.into_iter().filter_map(|record| serde_json::from_value(record).ok()).collect();
+                known.proposed(&issues).is_some()
+            }
+            _ => false,
+        };
         let Some(found) = work.tracker.milestones.iter_mut().find(|m| m.number == number) else {
             return refuse(format!("there is no milestone M{number}"));
         };
@@ -218,7 +226,7 @@ pub fn edit_milestone(view: &dyn View, context: &Context, number: u64, edit: &Mi
             if found.closed.is_some() {
                 return refuse(format!("{} is closed already", found.name()));
             }
-            if found.history.last().is_none_or(|last| last.field != "proposed" || last.to != *words) {
+            if !stands {
                 found.tell(context, "proposed", words);
             }
         }
@@ -321,7 +329,9 @@ fn restore(work: &mut Work, number: u64) -> Rule<()> {
     // Its issues would otherwise be missing wherever people look for what is to be done.
     let open = work.open()?.values().any(|i| i.milestone == Some(number));
     if let Some(found) = work.tracker.milestones.iter_mut().find(|m| m.number == number) {
-        (found.archived, found.removed) = (None, None);
+        if found.archived.take().or(found.removed.take()).is_some() {
+            found.tell(work.context, "restored", "");
+        }
         if open && found.closed.take().is_some() {
             found.tell(work.context, "reopened", "");
         }
@@ -349,6 +359,15 @@ fn place(work: &mut Work, number: u64, next: Option<u64>) -> Rule<()> {
 }
 
 /// Puts an issue into a milestone.
+/// An issue in a closed milestone would be left out wherever people look for what is to be done.
+pub(super) fn takes(tracker: &Tracker, number: u64) -> Rule<()> {
+    match tracker.milestone(number).filter(|milestone| milestone.closed.is_some()) {
+        None => Ok(()),
+        Some(gone) if gone.removed.is_some() => refuse(format!("{0} was removed. trk milestone {0} --restore brings it back", gone.name())),
+        Some(closed) => refuse(format!("{0} is closed. Open it again with trk milestone {0} --reopen", closed.name())),
+    }
+}
+
 pub(super) fn assign(work: &mut Work, number: u64, wanted: Option<&str>) -> Rule<()> {
     let milestone = match wanted {
         Some(wanted) => Some(milestone_number(&work.tracker, wanted)?),
@@ -356,11 +375,8 @@ pub(super) fn assign(work: &mut Work, number: u64, wanted: Option<&str>) -> Rule
     };
     let before = work.issue(number)?.clone();
     let known = before.milestone;
-    if let Some(closed) = milestone.filter(|m| Some(*m) != known).and_then(|m| work.tracker.milestone(m)).filter(|m| m.closed.is_some()) {
-        if closed.removed.is_some() {
-            return refuse(format!("{0} was removed. trk milestone {0} --restore brings it back", closed.name()));
-        }
-        return refuse(format!("{0} is closed. Open it again with trk milestone {0} --reopen", closed.name()));
+    if let Some(wanted) = milestone.filter(|wanted| Some(*wanted) != known) {
+        takes(&work.tracker, wanted)?;
     }
     // With a milestone the issue follows its project. Without one it stays in the project that it had.
     let project = work.tracker.project_of(&before).map(|project| project.key.clone()).filter(|_| milestone.is_none());

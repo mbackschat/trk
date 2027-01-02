@@ -131,7 +131,14 @@ fn ui_55_a_proposed_end_is_seen_at_once_and_closed_with_its_evidence_in_sight() 
     screen.press(keys![View(Milestones), First]);
     screen.until("the evidence", |text| text.contains("anna (claude) says that its goal is reached. Close it?") && text.contains("All twelve passed"));
     screen.press(keys![View(You)]);
-    screen.until("the row again", |text| text.contains("> close   M1"));
+    // So does what was done for it, here and in a search for it, which would be empty without the closed ones.
+    screen.until("the row again", |text| text.contains("> close   M1") && text.contains("Closed") && text.contains("PAY-1  First"));
+    screen.press(keys![Only]);
+    screen.until("its issues", |text| text.contains("--all --milestone M1") && text.contains("nothing here fits the search. Look in"));
+    screen.press(keys![View(Work)]);
+    screen.shows("PAY-1  First");
+    screen.press(keys![View(You), Clear]);
+    screen.until("the row after the search", |text| text.contains("> close   M1"));
     screen.press(keys![Sort, Enter]);
     screen.until("the next one", |text| text.contains("M1 Alpha is closed") && text.contains("[1 For you 0]") && text.contains("nothing waits for you"));
     assert!(anna.ok(&["milestone", "M1"]).contains(" by anna\n"));

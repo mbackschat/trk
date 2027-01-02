@@ -519,9 +519,6 @@ impl App {
                     effects.push(self.load(false));
                     effects.extend(self.documents.is_some().then(|| self.wants_documents()).flatten());
                 }
-                if let Order::Setting { .. } = order {
-                    self.visit_stored();
-                }
                 if let Order::Ask { issue, .. } = order {
                     let place = format!("{issue} ask");
                     self.drafts.remove(&place);
@@ -540,10 +537,15 @@ impl App {
                     String::new()
                 };
                 // The box says it.
-                if matches!(order, Order::Setting { .. }) && self.setting_refused(&why) {
+                if self.setting_refused(order, &why) {
                     return vec![self.load(true)];
                 }
-                self.message = Some(Said::failed(why + &again));
+                // In the settings it is clear what is meant.
+                let what = match order {
+                    Order::Setting { said, .. } if self.setting_title().is_none() => format!("not stored: {said}. "),
+                    _ => String::new(),
+                };
+                self.message = Some(Said::failed(what + &why + &again));
             }
         }
         effects.push(self.load(true));

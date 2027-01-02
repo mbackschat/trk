@@ -267,7 +267,10 @@ pub fn ask(view: &dyn View, context: &Context, number: u64, request: &Asking) ->
 fn noted(work: &mut Work, number: u64, text: &str, told: &str, command: &str) -> Rule<Receipt> {
     let reply = Reply { text: told.trim().into(), revise: None, voice: Voice::Told };
     let issue = work.issue(number)?;
-    if let Some(i) = issue.questions().iter().position(|q| q.text == text) {
+    // One that is still open comes first, because it may be the one that stops the work.
+    let same = |q: &Question| q.text == text;
+    let open = issue.questions().iter().position(|q| same(q) && q.answers.is_empty());
+    if let Some(i) = open.or_else(|| issue.questions().iter().rposition(same)) {
         if issue.questions()[i].answers.last().is_some_and(|answer| answer.text == reply.text) {
             return Ok(Receipt { question: i + 1, state: issue.state.clone(), version: 0, left: Vec::new() });
         }
@@ -299,6 +302,21 @@ pub(super) fn answered(work: &mut Work, number: u64, position: usize, reply: &Re
         }
         (Some(_), Voice::Own) if q.blocking => {
             return refuse(format!("{name}/Q{position} is blocking. A person must answer it. If one has told you the answer, add --told"));
+        }
+        // Otherwise it would count as confirmed, and nobody would look at it again.
+        (Some(_), Voice::Own) if let Some((_, answer)) = q.unconfirmed() => {
+            let person = answer.told().map_or("a person", |(person, _)| person);
+            return refuse(format!(
+                "{name}/Q{position} has what {person} said, and only a person confirms or replaces it. If you were told something else, add --told"
+            ));
+        }
+        (None, Voice::Confirm)
+            if let Some((person, _)) = q.unconfirmed().and_then(|(_, answer)| answer.told()).filter(|(person, _)| *person != context.member) =>
+        {
+            return refuse(format!(
+                "{name}/Q{position} has what {person} said, so only {person} can confirm it. With --revise {} you decide it yourself",
+                q.answers.len()
+            ));
         }
         _ => {}
     }

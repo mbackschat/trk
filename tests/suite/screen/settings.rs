@@ -67,8 +67,8 @@ fn ui_56_labels_points_and_members_are_changed_by_the_rules_of_the_commands() {
     screen.shows("Part is a new label group with");
     screen.press(keys![Enter]);
     screen.until("the label again", |text| text.contains("The label api") && !text.contains("into a label group"));
-    screen.press(keys!["only by", Enter, Enter]);
-    screen.until("turned round", |text| text.contains("its issues can be accepted by anyone"));
+    screen.press(keys!["only a person", Enter, Enter]);
+    screen.until("turned round", |text| text.contains("let anyone accept its issues"));
     let labels = anna.ok(&["label"]);
     assert!(labels.contains("Part (multi): api"), "{labels}");
     // A point for all, and one that is only for a label.
@@ -89,4 +89,47 @@ fn ui_56_labels_points_and_members_are_changed_by_the_rules_of_the_commands() {
     assert!(anna.ok(&["settings"]).contains("ben"));
     screen.press(keys![Close, Close, Quit]);
     assert!(screen.ends().success());
+}
+
+/// UI-56: the review of 2027-01-02. A change that failed late took over the box in which somebody was typing something else.
+#[test]
+fn ui_56_a_late_refusal_disturbs_nobody_and_no_change_of_somebody_else_is_lost() {
+    use trk::tui::{Dialog, Effect, Message, What};
+    let (world, claude) = World::new("sqlite");
+    let (anna, ben) = (world.joins(&claude, "anna", ""), world.joins(&claude, "ben", ""));
+    anna.ok(&["label", "api"]);
+    anna.ok(&["label", "api", "--description", "The old words"]);
+    let mut board = Board::new(world);
+    let says = |board: &Board| board.app.message.as_ref().map(|said| said.words.clone()).unwrap_or_default();
+    let order = |effects: Vec<Effect>| effects.into_iter().find_map(|effect| if let Effect::Run(order) = effect { Some(order) } else { None }).unwrap();
+    board.press(keys![Settings, "labels", Enter, "api", Enter, "another name", Enter, WIPE, "web", Enter]);
+    let rename = order(board.press(keys![Enter]));
+    // Whoever still looks at the list corrects it there.
+    board.app.update(Message::Ran(rename.clone(), Err("no".into())));
+    assert!(matches!(&board.app.dialog, Some(Dialog::Write { what: What::Setting(_), input, .. }) if input.value() == "web"), "{:?}", board.app.dialog);
+    let rename = order(board.press(keys![Enter, Enter]));
+    // Whoever is at something else is only told.
+    board.press(keys![Close, Close, Close, New, "Receipt"]);
+    let before = board.app.dialog.clone();
+    board.app.update(Message::Ran(rename, Err("no".into())));
+    assert_eq!(format!("{:?}", board.app.dialog), format!("{before:?}"));
+    assert!(says(&board).contains("not stored: api is called web. no"), "{}", says(&board));
+    // What somebody else has written in the meantime is shown before it is replaced.
+    let mut screen = opened(&anna, (130, 40));
+    screen.press(keys![Settings, "labels", Enter, "api", Enter, "what it", Enter]);
+    screen.shows("The old words");
+    screen.press(keys![WIPE, "Mine", Enter]);
+    screen.shows("Store this for everybody: api stands for: Mine");
+    ben.ok(&["label", "api", "--description", "Words of ben"]);
+    screen.press(keys![Enter]);
+    screen.until("the words of ben", |text| text.contains("somebody has changed it") && text.contains("Words of ben"));
+    assert!(ben.ok(&["label", "api"]).contains("Words of ben"));
+    // Until the new words have been read, it would be refused once more.
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    screen.press(keys![Enter, Enter]);
+    screen.shows("stored: api stands for: Mine");
+    // A name that is there is no new one.
+    screen.press(keys![Close, Close, "labels", Enter, "a new label", Enter, "API", Enter]);
+    screen.shows("api is a label already");
+    screen.press(keys![Close, Close, Close, Quit]);
 }

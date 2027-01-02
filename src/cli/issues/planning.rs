@@ -71,7 +71,11 @@ pub struct Settings {
 }
 
 /// What a command and the screen do alike.
-pub fn change_settings(s: &mut Session, wanted: &rules::Settings) -> Result<Tracker, Exit> {
+pub fn change_settings(
+    s: &mut Session,
+    wanted: &rules::Settings,
+    check: impl Fn(&dyn rules::View, rules::Decision<Tracker>) -> crate::storage::Result<rules::Decision<Tracker>>,
+) -> Result<Tracker, Exit> {
     if let Some(zone) = &wanted.zone {
         // An unknown one would silently be UTC.
         let plain = !zone.is_empty() && !zone.starts_with('/') && zone.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
@@ -79,7 +83,7 @@ pub fn change_settings(s: &mut Session, wanted: &rules::Settings) -> Result<Trac
             return Err(Exit::usage(format!("no time zone {zone:?} in {ZONES}. Write it like Europe/Berlin")));
         }
     }
-    Ok(s.change(|copy, context| rules::set_settings(copy, context, wanted), |_| "settings".into())?)
+    Ok(s.change(|copy, context| check(copy, rules::set_settings(copy, context, wanted)?), |_| "settings".into())?)
 }
 
 /// What somebody has estimated is not changed behind their back.
@@ -115,7 +119,7 @@ pub fn settings(args: Settings) -> Result<String, Exit> {
     let mut s = Session::open()?;
     let mut age = String::new();
     let tracker = if changes {
-        change_settings(&mut s, &wanted)?
+        change_settings(&mut s, &wanted, |_, decision| Ok(decision))?
     } else {
         age = s.refresh(READ)?;
         s.tracker()?

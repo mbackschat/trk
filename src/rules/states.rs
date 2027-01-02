@@ -138,7 +138,7 @@ impl Tracker {
     }
 
     /// The key behind a key, a name or an earlier name.
-    pub(super) fn find_state(&self, wanted: &str) -> Option<&State> {
+    pub fn find_state(&self, wanted: &str) -> Option<&State> {
         let wanted = wanted.trim();
         self.states
             .iter()

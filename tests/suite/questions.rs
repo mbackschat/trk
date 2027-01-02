@@ -637,3 +637,25 @@ fn is_22_a_blocking_question_takes_what_a_person_said_if_the_project_allows_it()
     let last = |question: usize| record["questions"][question]["answers"].as_array().unwrap().last().unwrap().clone();
     assert!(last(0)["text"] == "UTC" && last(0)["by"] == "anna" && last(1)["text"] == "PDF" && last(1)["version"] == 2, "{record}");
 }
+
+/// IS-22: the review of 2027-01-02. An agent could settle what it had recorded itself, and so could any other person.
+#[test]
+fn is_22_only_the_person_it_comes_from_confirms_a_recorded_answer() {
+    let (world, claude) = World::new("sqlite");
+    let (anna, ben) = (world.joins(&claude, "anna", ""), world.joins(&claude, "ben", ""));
+    claude.ok(&["new", "Export", "--state", "todo"]);
+    claude.ok(&["ask", "1", "Which currency?", "--told", "EUR only"]);
+    for words in ["EUR only", "USD"] {
+        claude.fails(1, &["answer", "1/Q1", words, "--revise", "1"], &["what anna said", "--told"]);
+    }
+    ben.fails(1, &["answer", "1/Q1", "--confirm", "1"], &["only anna can confirm it", "--revise 1"]);
+    assert!(anna.ok(&["mine"]).contains("EUR only"));
+    anna.ok(&["answer", "1/Q1", "--confirm", "1"]);
+    assert!(!anna.ok(&["mine"]).contains("you said"));
+    // The same words were asked before, and now they stop the work.
+    claude.ok(&["next", "1"]);
+    claude.ok(&["ask", "1", "Go on?", "--told", "yes"]);
+    claude.ok(&["ask", "1", "Go on?", "--blocking"]);
+    let said = claude.ok(&["ask", "1", "Go on?", "--told", "yes"]);
+    assert!(said.contains("PAY-1/Q3 answered v1"), "{said}");
+}
