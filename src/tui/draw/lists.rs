@@ -411,7 +411,8 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
         return lines;
     };
     lines.extend(above(app, shown, theme, width).into_iter().map(|line| (None, line)));
-    if page.sections.iter().all(|section| section.rows.is_empty()) {
+    let ending: Vec<_> = shown.ending().filter(|_| app.view == View::You).collect();
+    if ending.is_empty() && page.sections.iter().all(|section| section.rows.is_empty()) {
         lines.extend(page::wrap(vec![Span::styled(nothing(app, shown), theme.quiet())], width).into_iter().map(|line| (None, line)));
     }
     let columns = Columns::of(shown, page.sections.iter().flat_map(|section| section.rows.iter().map(|row| (row, &section.by))), width.saturating_sub(2));
@@ -439,6 +440,13 @@ fn lines(app: &App, shown: &Shown, theme: Theme, width: usize, heads: &mut Vec<H
             texts.extend(kept(app, shown, one, theme));
             add(&mut lines, Some(one), "", texts);
         }
+    }
+    for (progress, event) in ending {
+        let mut words = vec![Span::styled(format!("{:7} ", "close"), theme.stage(Stage::Person))];
+        words.push(Span::raw(format!("{}  {}", progress.milestone.name(), page::clean(&progress.milestone.title))));
+        let since = vec![Span::styled(since(shown.now, event.at), theme.quiet())];
+        let evidence = format!("        {}: {}", page::clean(&event.by), page::clean(event.to.as_str().unwrap_or_default()));
+        add(&mut lines, None, "  ", vec![(words, since), (vec![Span::styled(evidence, theme.quiet())], Vec::new())]);
     }
     if let Some(earlier) = shown.earlier(app.view) {
         add(&mut lines, None, "  ", vec![quiet_ends(format!("{earlier} closed earlier"), format!("{} lists all", keys::sign(Act::Open)), theme)]);
@@ -609,7 +617,7 @@ fn milestone(shown: &Shown, progress: &Progress, theme: Theme) -> Vec<Ends> {
     let is_late = || rules::days_until(progress.milestone.due.as_deref()?, shown.today.as_deref()?).map(|days| days < 0);
     let style = if is_late() == Some(true) { theme.alarm() } else { theme.quiet() };
     lines.extend(due(shown, progress).map(|due| (vec![Span::styled(format!("  {due}"), style)], Vec::new())));
-    let proposed = progress.proposed.as_ref().map(|by| format!("  {} says that its goal is reached. Close it?", page::clean(by)));
+    let proposed = progress.proposed.as_ref().map(|event| format!("  {} says that its goal is reached. Close it?", page::clean(&event.by)));
     lines.extend(proposed.map(|words| (vec![Span::styled(words, theme.stage(Stage::Person))], Vec::new())));
     for (what, numbers, style) in [("waits for a person", asked, theme.stage(Stage::Person)), ("waits for others", others.into_iter().collect(), theme.quiet())]
     {

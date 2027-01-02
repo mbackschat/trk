@@ -37,6 +37,7 @@ impl App {
                 areas.iter().flat_map(|area| &area.entries).filter_map(|entry| entry.item).collect()
             }
             (Some(shown), View::Milestones) => rows.chain(shown.closed_milestones().map(|progress| Item::Milestone(progress.milestone.number))).collect(),
+            (Some(shown), View::You) => rows.chain(shown.ending().map(|(progress, _)| Item::Milestone(progress.milestone.number))).collect(),
             (Some(shown), view) => rows.chain(shown.earlier(view).map(|_| Item::Earlier)).collect(),
         };
         let mut counted = BTreeMap::new();

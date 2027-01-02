@@ -145,6 +145,10 @@ impl Shown {
             },
             rows,
         );
+        if view == View::You {
+            let proposed = self.milestones.iter().filter(|progress| progress.proposed.is_some()).count();
+            return (now + self.ending().count(), all + proposed);
+        }
         (now, all)
     }
 
@@ -201,6 +205,12 @@ impl Shown {
     pub fn finds_closed(&self) -> bool {
         let rows = self.found.iter().flat_map(|found| &found.work.sections).flat_map(|section| &section.rows);
         rows.into_iter().any(|row| !row.issue.is_open())
+    }
+
+    /// The milestones that wait for their end, each with who proposes it. A search is about issues and leaves them out.
+    pub fn ending(&self) -> impl Iterator<Item = (&Progress, &rules::Event)> {
+        let all = if self.searched { &[][..] } else { &self.milestones };
+        all.iter().filter_map(|progress| Some((progress, progress.proposed.as_ref()?)))
     }
 
     /// The last closed one first. A search is about issues and leaves them out.

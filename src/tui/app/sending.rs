@@ -136,11 +136,14 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let rows = shown.decisions.sections.iter().flat_map(|section| &section.rows);
         let asked: Vec<_> = rows.filter_map(|row| row.asks.as_ref()).map(|asked| (format!("{:?} {}", asked.kind, asked.name), asked)).collect();
+        let ends: Vec<_> =
+            shown.ending().map(|(progress, event)| (format!("end {} {}", progress.milestone.name(), event.at), progress.milestone.name())).collect();
         if let Some(before) = &self.waited {
+            self.news.extend(ends.iter().filter(|(key, _)| !before.contains(key)).map(|(_, name)| name.clone()));
             let new = asked.iter().filter(|(key, asked)| asked.calls && !before.contains(key));
             self.news.extend(new.map(|(_, asked)| asked.name.clone()));
         }
-        self.waited = Some(asked.into_iter().map(|(key, _)| key).collect());
+        self.waited = Some(asked.into_iter().map(|(key, _)| key).chain(ends.into_iter().map(|(key, _)| key)).collect());
     }
 
     /// Whether to call the person now. Several arrivals are one call.

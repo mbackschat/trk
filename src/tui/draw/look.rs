@@ -245,11 +245,11 @@ pub(super) fn pulse(shown: &Shown, theme: Theme, width: usize) -> (Line<'static>
     }
     let room = width.saturating_sub(wide(&spans) + 3);
     let open = || shown.milestones.iter().filter(|progress| progress.milestone.closed.is_none());
-    // One that an agent wants to end needs the person. Otherwise one whose issues are all done says nothing about what comes next.
-    let next = open().find(|progress| progress.proposed.is_some()).or_else(|| open().find(|progress| !progress.open.is_empty()));
+    // One whose issues are all done says nothing about what comes next.
+    let next = open().find(|progress| !progress.open.is_empty());
     if let Some(next) = next.filter(|_| room >= MILESTONE) {
         let due = super::due(shown, next).map(|due| format!(" · {due}")).unwrap_or_default();
-        let counted = if next.proposed.is_some() { " · close it?".into() } else { format!(" {}/{}{due}", next.done, next.all) };
+        let counted = format!(" {}/{}{due}", next.done, next.all);
         let words = format!("{}  {}", next.milestone.name(), page::clean(&next.milestone.title));
         let title = page::fit(&words, room.saturating_sub(Span::raw(counted.as_str()).width()).max(next.milestone.name().len() + 1));
         let part = page::cut(vec![Span::raw("   "), Span::styled(title, theme.place()), Span::raw(counted)], room + 3);

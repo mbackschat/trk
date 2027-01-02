@@ -121,11 +121,19 @@ fn ui_55_a_proposed_end_is_seen_at_once_and_closed_with_its_evidence_in_sight() 
     claude.ok(&["new", "Second", "--state", "todo", "--milestone", "M2"]);
     claude.ok(&["milestone", "M1", "--propose", "All twelve passed"]);
     let mut screen = opened(&anna, (130, 30));
-    screen.shows("M1  Alpha · close it?");
+    screen.until("a row of its own", |text| {
+        text.contains("[1 For you 1]")
+            && text.contains("> close   M1  Alpha")
+            && text.contains("anna (claude): All twelve passed")
+            && text.contains("1 waits for you")
+    });
+    // Its page says the same, and so does the schedule.
     screen.press(keys![View(Milestones), First]);
     screen.until("the evidence", |text| text.contains("anna (claude) says that its goal is reached. Close it?") && text.contains("All twelve passed"));
+    screen.press(keys![View(You)]);
+    screen.until("the row again", |text| text.contains("> close   M1"));
     screen.press(keys![Sort, Enter]);
-    screen.until("the next one", |text| text.contains("M1 Alpha is closed") && !text.contains("lose it?"));
+    screen.until("the next one", |text| text.contains("M1 Alpha is closed") && text.contains("[1 For you 0]") && text.contains("nothing waits for you"));
     assert!(anna.ok(&["milestone", "M1"]).contains(" by anna\n"));
     screen.press(keys![Quit]);
 }

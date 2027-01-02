@@ -91,7 +91,7 @@ Leave it open beside your agents. What they do in this checkout appears within a
 | See why an issue is not ready | `Enter` on it. Below `Waits for` stands what has to be done, step by step, and below `Parts` how far each one is. `Tab` and `Enter` open an issue that is named there, and `Esc` leads back. |
 | Find an issue | `/` and a word of it. The list follows while you type, and `Enter` goes back to it. The numbers in the tabs say where it is, and an empty list names the tabs that have it. `Esc` shows everything again, and the issue stays chosen. |
 | Plan a milestone | `5`, then `N`, its title and `Enter`. `Tab` goes to its goal and its date. |
-| Change a milestone | `5` and the milestone. `e` corrects its title, goal and date, `K` and `J` move it in the schedule, and `s` closes, reopens or archives it. An agent may have asked for it: then the first tab says `close it?`, and its proof is on the page of the milestone. |
+| Change a milestone | `5` and the milestone. `e` corrects its title, goal and date, `K` and `J` move it in the schedule, and `s` closes, reopens or archives it. An agent may have asked for it: then it stands in the first tab as `close` with its proof, and the same key works there. |
 | See only one milestone | `v` on it, or on an issue that belongs to it. It holds in every tab until `Esc`. |
 | Give a milestone to what has none | `5`, `Space` on each issue below `No milestone`, then `m`. `Space` goes on to the next row by itself. |
 | See how urgent and how far everything is | `3`. An exclamation mark, an arrow up and an arrow down beside the number are urgent, high and low. On the right stand labels, progress, the date and what an issue waits for, as far as your window has room. `next up` is what an agent gets next. |
